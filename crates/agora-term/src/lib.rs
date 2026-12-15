@@ -9,7 +9,7 @@ mod part;
 mod screens;
 pub use part::{find_parts, near_names, render_parts, render_parts_json};
 pub use screens::{
-    LogRow, finding_repo, render_change, render_check, render_first_entry, render_log,
+    LogRow, finding_repo, render_change, render_check, render_dupes, render_first_entry, render_log,
 };
 
 /// How to draw: colour on or off, ASCII only, and the line width.

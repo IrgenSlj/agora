@@ -1,0 +1,9 @@
+DUPES
+TOKENS  WHERE
+   351  alpha/core  src/parse.rs:53-82
+     ↔  beta/lib    …ers/of/modules/read.rs:98-127
+    64  alpha/core  src/a.rs:5-20
+     ↔  alpha/tool  src/b.rs:7-22
+
+──────────────────────────────────────────────────
+DUPES 2 pairs │ ACROSS REPOS 1 │ REPOS 2
