@@ -34,11 +34,14 @@ jobs:
         working-directory: agora
       - run: cargo build --release --locked
         working-directory: agora
-      - name: Fetch the repositories to draw
+      # Toolchains go in one at a time: agora reads every repository at once,
+      # and parallel installs of the same toolchain can fail.
+      - name: Fetch the repositories to draw, with their toolchains
         run: |
           for r in $REPOS; do
             case $r in *[!A-Za-z0-9._-]*) echo "bad repository name: $r"; exit 1;; esac
             git clone --quiet --depth 1 "https://github.com/$OWNER/$r.git" "$r"
+            if [ -f "$r/rust-toolchain.toml" ]; then (cd "$r" && rustup toolchain install); fi
           done
       - name: Draw the page
         run: |

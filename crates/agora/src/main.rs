@@ -404,6 +404,11 @@ fn run() -> Result<ExitCode, Failure> {
         .map(|r| (r.name.clone(), r.path.clone()))
         .collect();
     let graph = Graph::from_facts(&facts, &roots);
+    if matches!(command, Some("draw" | "catalogue")) {
+        for line in read_errors(&facts) {
+            eprintln!("agora: warning: {line}");
+        }
+    }
     if command == Some("catalogue") {
         return catalogue_cmd::catalogue(&graph, &config.public, args.output.as_deref())
             .map(|()| ExitCode::SUCCESS)
@@ -489,6 +494,20 @@ pub(crate) fn write_out(text: &str) -> Result<(), String> {
         }
         _ => Ok(()),
     }
+}
+
+/// The repositories a source could not read, one line each. A page or a catalogue
+/// leaves them out, so the commands that write one say so.
+fn read_errors(facts: &[Fact]) -> Vec<String> {
+    facts
+        .iter()
+        .filter(|f| f.key.ends_with(".error"))
+        .map(|f| {
+            let repo = f.subject.strip_prefix("repo:").unwrap_or(&f.subject);
+            let why = f.value.as_str().unwrap_or("unknown error");
+            format!("{} could not read {repo}: {why}", f.source)
+        })
+        .collect()
 }
 
 /// Reads the heading font, or says why it cannot be used and goes on without it.

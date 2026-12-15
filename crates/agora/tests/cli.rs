@@ -529,6 +529,29 @@ fn draw_public_writes_a_file_with_o() {
 }
 
 #[test]
+fn draw_and_catalogue_warn_about_a_repository_they_cannot_read() {
+    let dir = scratch("unreadable");
+    let broken = dir.join("broken");
+    std::fs::create_dir_all(&broken).expect("dir");
+    std::fs::write(broken.join("Cargo.toml"), "[package\n").expect("manifest");
+    let file = dir.join("config.json");
+    let text = format!(
+        r#"{{"v":1,"repos":[{{"name":"broken","path":{:?},"public":true}}]}}"#,
+        broken.to_string_lossy()
+    );
+    std::fs::write(&file, text).expect("config");
+    for args in [&["draw", "--public"][..], &["catalogue"]] {
+        let out = run(&file, None, args);
+        let err = String::from_utf8(out.stderr).expect("utf-8");
+        assert!(out.status.success(), "{err}");
+        assert!(
+            err.contains("warning: cargo could not read broken"),
+            "{err}"
+        );
+    }
+}
+
+#[test]
 fn draw_public_with_no_public_repository_exits_one() {
     let out = agora(&["draw", "--public"]);
     assert_eq!(out.status.code(), Some(1));
