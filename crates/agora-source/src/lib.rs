@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod cargo;
+pub mod files;
 pub mod git;
 
 use agora_model::Fact;
@@ -55,7 +56,11 @@ pub trait Source {
 
 /// The one plain list of sources.
 pub fn builtin() -> Vec<Box<dyn Source + Send + Sync>> {
-    vec![Box::new(git::Git), Box::new(cargo::Cargo)]
+    vec![
+        Box::new(git::Git),
+        Box::new(cargo::Cargo),
+        Box::new(files::Files),
+    ]
 }
 
 /// What a finished program left behind.

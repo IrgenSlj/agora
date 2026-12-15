@@ -85,6 +85,10 @@ impl Source for Cargo {
             put("cargo.version", field(p, "version").clone());
             put("cargo.description", field(p, "description").clone());
             put("cargo.license", field(p, "license").clone());
+            put("cargo.edition", field(p, "edition").clone());
+            if field(p, "rust_version").as_str().is_some() {
+                put("cargo.rust_version", field(p, "rust_version").clone());
+            }
             let mut targets: Vec<&str> = field(p, "targets")
                 .as_array()
                 .into_iter()
@@ -250,6 +254,10 @@ mod tests {
             all(&f, a, "cargo.description"),
             [json!("The lowest fixture crate")]
         );
+        assert_eq!(all(&f, a, "cargo.edition"), [json!("2024")]);
+        assert_eq!(all(&f, a, "cargo.rust_version"), [json!("1.95")]);
+        assert_eq!(all(&f, b, "cargo.edition"), [json!("2024")]);
+        assert!(all(&f, b, "cargo.rust_version").is_empty());
         assert_eq!(all(&f, a, "cargo.layer"), [json!(0)]);
         assert_eq!(all(&f, a, "cargo.kind"), [json!("component")]);
         assert_eq!(all(&f, a, "cargo.targets"), [json!(["lib"])]);

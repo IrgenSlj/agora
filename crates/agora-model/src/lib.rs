@@ -101,11 +101,47 @@ pub struct Edge {
     pub kind: EdgeKind,
 }
 
-/// What a check found. Unused until checks exist.
+/// How serious a finding is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    /// Breaks a rule. The check command exits 1.
+    Fail,
+    /// Worth fixing, not a broken rule.
+    Warn,
+}
+
+impl fmt::Display for Level {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Level::Fail => "fail",
+            Level::Warn => "warn",
+        })
+    }
+}
+
+impl ToJson for Level {
+    fn to_json(&self) -> Value {
+        self.to_string().to_json()
+    }
+}
+
+impl FromJson for Level {
+    fn from_json(v: &Value) -> Result<Self, FromJsonError> {
+        match v.as_str() {
+            Some("fail") => Ok(Level::Fail),
+            Some("warn") => Ok(Level::Warn),
+            _ => Err(FromJsonError::new("expected \"fail\" or \"warn\"")),
+        }
+    }
+}
+
+/// What a check found.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     /// The name of the check.
     pub check: String,
+    /// How serious it is.
+    pub level: Level,
     /// What it is about.
     pub subject: NodeId,
     /// What it says, in plain words.
@@ -285,6 +321,7 @@ impl ToJson for Finding {
         Value::Object(
             Object::new()
                 .with("check", &self.check)
+                .with("level", self.level)
                 .with("subject", &self.subject)
                 .with("message", &self.message),
         )
@@ -296,6 +333,7 @@ impl FromJson for Finding {
         let o = obj(v)?;
         Ok(Finding {
             check: o.req("check")?,
+            level: o.req("level")?,
             subject: o.req("subject")?,
             message: o.req("message")?,
         })
@@ -432,6 +470,24 @@ mod tests {
         glyphs.sort();
         glyphs.dedup();
         assert_eq!(glyphs.len(), 7);
+    }
+
+    #[test]
+    fn finding_round_trips() {
+        let f = Finding {
+            check: "licence".into(),
+            level: Level::Warn,
+            subject: NodeId("crate:r/c".into()),
+            message: "Set the licence.".into(),
+        };
+        let s = agora_json::to_string(&f.to_json());
+        assert_eq!(
+            s,
+            r#"{"check":"licence","level":"warn","subject":"crate:r/c","message":"Set the licence."}"#
+        );
+        let back = Finding::from_json(&agora_json::parse(&s).expect("parses")).expect("reads");
+        assert_eq!(back, f);
+        assert_eq!(Level::Fail.to_string(), "fail");
     }
 
     #[test]
