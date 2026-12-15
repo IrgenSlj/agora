@@ -6,7 +6,11 @@ use agora_layout::{StackLayout, depth_name};
 use agora_model::{Node, NodeId, Vocab};
 
 mod part;
+mod screens;
 pub use part::{find_parts, near_names, render_parts, render_parts_json};
+pub use screens::{
+    LogRow, finding_repo, render_change, render_check, render_first_entry, render_log,
+};
 
 /// How to draw: colour on or off, ASCII only, and the line width.
 #[derive(Clone, Copy, Debug)]
@@ -923,7 +927,7 @@ pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &St
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use agora_model::Fact;
     use agora_model::{Value, json};
@@ -1004,7 +1008,7 @@ mod tests {
         Graph::from_facts(&facts, &repos)
     }
 
-    fn style() -> Style {
+    pub(crate) fn style() -> Style {
         Style {
             colour: false,
             ascii: false,
@@ -1012,7 +1016,7 @@ mod tests {
         }
     }
 
-    fn golden(name: &str, actual: &str) {
+    pub(crate) fn golden(name: &str, actual: &str) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/golden")
             .join(name);

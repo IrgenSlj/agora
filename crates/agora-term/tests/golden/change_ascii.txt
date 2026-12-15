@@ -1,0 +1,13 @@
+DIFF  entry 3
+
+crate:alpha/core
+  + cargo.description "A long description that has to wrap when the screen is narrow, and it is cut
+    nowhere."
+  - cargo.layer 1
+  + cargo.layer 2
+
+repo:alpha
+  + git.branch "main"
+
+----------------------------------------------------------------------------------------------------
+ADDED 3 | REMOVED 1 | ENTRY 3

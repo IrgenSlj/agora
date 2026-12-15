@@ -145,21 +145,20 @@ fn agora_in(state: &Path, args: &[&str]) -> Output {
 #[test]
 fn diff_writes_one_entry_then_sees_no_change() {
     let state = state_dir("diff");
-    let first = agora_in(&state, &["diff"]);
+    let first = agora_in(&state, &["diff", "--plain"]);
     assert_eq!(first.status.code(), Some(0));
     let text = String::from_utf8(first.stdout).expect("utf-8");
-    assert!(text.starts_with("first entry: "), "{text}");
-    assert!(text.contains(" facts from 1 repos"), "{text}");
+    assert!(text.starts_with("DIFF  first entry\n"), "{text}");
+    assert!(text.contains(" facts from 1 repo\n"), "{text}");
+    assert!(!text.contains('\x1b'), "{text}");
     let log = state.join("log.jsonl");
     let lines = std::fs::read_to_string(&log).expect("log").lines().count();
     assert_eq!(lines, 1);
 
-    let second = agora_in(&state, &["diff"]);
+    let second = agora_in(&state, &["diff", "--plain"]);
     assert_eq!(second.status.code(), Some(0));
-    assert_eq!(
-        String::from_utf8(second.stdout).expect("utf-8"),
-        "no change\n"
-    );
+    let text = String::from_utf8(second.stdout).expect("utf-8");
+    assert!(text.starts_with("DIFF\nno change\n"), "{text}");
     assert_eq!(
         std::fs::read_to_string(&log).expect("log").lines().count(),
         1
@@ -171,12 +170,10 @@ fn diff_writes_one_entry_then_sees_no_change() {
 #[test]
 fn log_verify_passes_then_fails_after_a_corruption() {
     let state = state_dir("verify");
-    let none = agora_in(&state, &["log"]);
+    let none = agora_in(&state, &["log", "--plain"]);
     assert_eq!(none.status.code(), Some(0));
-    assert_eq!(
-        String::from_utf8(none.stdout).expect("utf-8"),
-        "no log yet: run agora diff\n"
-    );
+    let text = String::from_utf8(none.stdout).expect("utf-8");
+    assert!(text.contains("no log yet: run agora diff\n"), "{text}");
     assert_eq!(agora_in(&state, &["diff"]).status.code(), Some(0));
     let ok = agora_in(&state, &["log", "--verify"]);
     assert_eq!(ok.status.code(), Some(0));
@@ -280,10 +277,10 @@ fn check_json_counts_match_the_findings_and_the_exit_code() {
 
 #[test]
 fn check_text_names_the_repository() {
-    let out = agora(&["check", "fx"]);
+    let out = agora(&["check", "--plain", "fx"]);
     let text = String::from_utf8(out.stdout).expect("utf-8");
-    assert!(text.starts_with("fx\n"), "{text}");
-    assert!(text.contains(" fail, "), "{text}");
+    assert!(text.starts_with("CHECK  1 repo\n\nfx\n"), "{text}");
+    assert!(text.contains("CHECK 7 fail  3 warn"), "{text}");
     assert!(!text.contains('\x1b'));
 }
 
@@ -313,4 +310,19 @@ fn a_closed_pipe_ends_the_command_quietly() {
     let err = String::from_utf8(out.stderr).expect("utf-8");
     assert!(!err.contains("panicked"), "{err}");
     assert_eq!(out.status.code(), Some(0), "{err}");
+}
+
+#[test]
+fn log_lists_entries_as_a_table_and_check_follows_ascii() {
+    let state = state_dir("table");
+    assert_eq!(agora_in(&state, &["diff"]).status.code(), Some(0));
+    let log = agora_in(&state, &["log", "--ascii"]);
+    let text = String::from_utf8(log.stdout).expect("utf-8");
+    assert!(text.starts_with("LOG\nSEQ  TIME"), "{text}");
+    assert!(text.is_ascii() && !text.contains('\x1b'), "{text}");
+    let check = agora(&["check", "--ascii", "--width", "60"]);
+    let text = String::from_utf8(check.stdout).expect("utf-8");
+    assert!(text.is_ascii() && !text.contains('\x1b'), "{text}");
+    assert!(text.lines().all(|l| l.chars().count() <= 60), "{text}");
+    let _ = std::fs::remove_dir_all(&state);
 }

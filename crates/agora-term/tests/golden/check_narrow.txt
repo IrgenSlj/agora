@@ -1,0 +1,20 @@
+CHECK  3 repos
+
+alpha
+  core
+    fail  licence      alpha/core is licensed MIT.
+                       Change it to MIT OR
+                       Apache-2.0.
+  tool
+    warn  description  alpha/tool has no
+                       description. Add one to
+                       Cargo.toml.
+  fail  floor        alpha has no SECURITY.md. Add
+                     it.
+
+beta
+  lib
+    warn  plate        beta/lib needs a plate.
+
+──────────────────────────────────────────────────
+CHECK 2 fail  2 warn │ REPOS 3

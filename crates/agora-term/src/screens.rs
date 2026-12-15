@@ -1,0 +1,447 @@
+//! The diff, log and check screens, drawn from plain data.
+
+use super::{Style, Tone, footer, heading, len, pad, plural, wrap_words};
+use agora_model::agora_json;
+use agora_model::{Fact, Finding, Level};
+
+/// One entry of the log, as the log screen lists it.
+#[derive(Clone, Debug)]
+pub struct LogRow {
+    /// Position in the log, from 1.
+    pub seq: u64,
+    /// When the entry was written.
+    pub at: String,
+    /// How many facts appeared.
+    pub added: usize,
+    /// How many facts went away.
+    pub removed: usize,
+    /// The hash of the entry, in hexadecimal.
+    pub hash: String,
+}
+
+/// The repository a finding is about, read from its subject.
+pub fn finding_repo(finding: &Finding) -> &str {
+    let rest = finding
+        .subject
+        .0
+        .split_once(':')
+        .map_or(finding.subject.0.as_str(), |(_, r)| r);
+    rest.split_once('/').map_or(rest, |(repo, _)| repo)
+}
+
+/// The width left for text after an indent, never less than a few words.
+fn room(style: &Style, indent: usize) -> usize {
+    style.width.saturating_sub(indent).max(20)
+}
+
+/// The footer of the diff screens.
+fn diff_footer(style: &Style, added: usize, removed: usize, seq: Option<u64>) -> String {
+    footer(
+        style,
+        &[
+            ("ADDED", added.to_string(), Tone::Normal),
+            (
+                "REMOVED",
+                removed.to_string(),
+                if removed > 0 {
+                    Tone::Amber
+                } else {
+                    Tone::Normal
+                },
+            ),
+            (
+                "ENTRY",
+                seq.map_or("-".to_string(), |s| s.to_string()),
+                Tone::Normal,
+            ),
+        ],
+    )
+}
+
+/// The diff screen: what changed since the last entry, by subject. An added fact
+/// is in the normal colour and a removed fact is dim. `seq` is the entry that
+/// was written, or `None` when nothing changed.
+pub fn render_change(added: &[Fact], removed: &[Fact], seq: Option<u64>, style: &Style) -> String {
+    let note = seq.map_or(String::new(), |s| format!("entry {s}"));
+    let mut out = heading(style, "DIFF", Tone::Bright, &note);
+    let mut lines: Vec<(&str, &str, u8, String)> = Vec::new();
+    for f in removed {
+        lines.push((&f.subject, &f.key, 0, agora_json::to_string(&f.value)));
+    }
+    for f in added {
+        lines.push((&f.subject, &f.key, 1, agora_json::to_string(&f.value)));
+    }
+    lines.sort_by(|a, b| (a.0, a.1, a.2, &a.3).cmp(&(b.0, b.1, b.2, &b.3)));
+    if seq.is_none() {
+        out.push_str(&style.paint(Tone::Muted, "no change"));
+        out.push('\n');
+    }
+    let mut subject = "";
+    for (s, key, sign, value) in &lines {
+        if *s != subject {
+            out.push('\n');
+            out.push_str(&style.paint(Tone::Bright, s));
+            out.push('\n');
+            subject = s;
+        }
+        let (mark, tone) = if *sign == 0 {
+            ('-', Tone::Dim)
+        } else {
+            ('+', Tone::Normal)
+        };
+        let text = format!("{key} {value}");
+        for (i, piece) in wrap_words(&text, room(style, 4)).iter().enumerate() {
+            let lead = if i == 0 {
+                format!("  {mark} ")
+            } else {
+                "    ".to_string()
+            };
+            out.push_str(&style.paint(tone, &format!("{lead}{piece}")));
+            out.push('\n');
+        }
+    }
+    out.push('\n');
+    out.push_str(&diff_footer(style, added.len(), removed.len(), seq));
+    out
+}
+
+/// The diff screen for the first entry of a log: how many facts from how many
+/// repositories.
+pub fn render_first_entry(facts: usize, repos: usize, seq: u64, style: &Style) -> String {
+    let mut out = heading(style, "DIFF", Tone::Bright, "first entry");
+    let text = format!(
+        "{} from {}",
+        plural(facts, "fact", "facts"),
+        plural(repos, "repo", "repos")
+    );
+    out.push_str(&style.paint(Tone::Normal, &text));
+    out.push_str("\n\n");
+    out.push_str(&diff_footer(style, facts, 0, Some(seq)));
+    out
+}
+
+/// The log screen: one row per entry, with the first 12 characters of the hash.
+pub fn render_log(rows: &[LogRow], style: &Style) -> String {
+    let mut out = heading(style, "LOG", Tone::Bright, "");
+    if rows.is_empty() {
+        out.push_str(&style.paint(Tone::Muted, "no log yet: run agora diff"));
+        out.push_str("\n\n");
+        out.push_str(&footer(
+            style,
+            &[("ENTRIES", "0".to_string(), Tone::Normal)],
+        ));
+        return out;
+    }
+    let head = ["SEQ", "TIME", "ADDED", "REMOVED", "HASH"];
+    let body: Vec<[String; 5]> = rows
+        .iter()
+        .map(|r| {
+            [
+                r.seq.to_string(),
+                r.at.clone(),
+                r.added.to_string(),
+                r.removed.to_string(),
+                r.hash.chars().take(12).collect(),
+            ]
+        })
+        .collect();
+    let mut widths: Vec<usize> = head.iter().map(|h| len(h)).collect();
+    for row in &body {
+        for (w, c) in widths.iter_mut().zip(row) {
+            *w = (*w).max(len(c));
+        }
+    }
+    let header: Vec<String> = head
+        .iter()
+        .zip(&widths)
+        .map(|(h, w)| style.paint(Tone::Muted, &pad(h, *w)))
+        .collect();
+    out.push_str(header.join("  ").trim_end());
+    out.push('\n');
+    out.push_str(&style.rule(widths.iter().sum::<usize>() + 2 * (widths.len() - 1)));
+    out.push('\n');
+    let tones = [
+        Tone::Bright,
+        Tone::Normal,
+        Tone::Normal,
+        Tone::Normal,
+        Tone::Muted,
+    ];
+    for row in &body {
+        let cells: Vec<String> = row
+            .iter()
+            .zip(&widths)
+            .zip(tones)
+            .map(|((c, w), t)| {
+                format!(
+                    "{}{}",
+                    style.paint(t, c),
+                    " ".repeat(w.saturating_sub(len(c)))
+                )
+            })
+            .collect();
+        out.push_str(cells.join("  ").trim_end());
+        out.push('\n');
+    }
+    out.push('\n');
+    let added: usize = rows.iter().map(|r| r.added).sum();
+    let removed: usize = rows.iter().map(|r| r.removed).sum();
+    out.push_str(&footer(
+        style,
+        &[
+            ("ENTRIES", rows.len().to_string(), Tone::Normal),
+            ("ADDED", added.to_string(), Tone::Normal),
+            ("REMOVED", removed.to_string(), Tone::Normal),
+        ],
+    ));
+    out
+}
+
+/// The check screen: findings by repository, then crate, then level, check and
+/// message. A fail is in the alert colour and a warn in amber. `repos` lists the
+/// repositories to show, in order.
+pub fn render_check(found: &[&Finding], repos: &[&str], style: &Style) -> String {
+    let fail = found.iter().filter(|f| f.level == Level::Fail).count();
+    let warn = found.len() - fail;
+    let note = plural(repos.len(), "repo", "repos");
+    let mut out = heading(style, "CHECK", Tone::Bright, &note);
+    let check_w = found.iter().map(|f| len(&f.check)).max().unwrap_or(0);
+    for repo in repos {
+        let mine: Vec<&&Finding> = found.iter().filter(|f| finding_repo(f) == *repo).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        out.push('\n');
+        out.push_str(&style.paint(Tone::Bright, repo));
+        out.push('\n');
+        let mut last: Option<&str> = None;
+        for f in mine {
+            let subject = f.subject.0.as_str();
+            let own = subject.starts_with("repo:");
+            if !own && last != Some(subject) {
+                let name = subject.rsplit_once('/').map_or(subject, |(_, n)| n);
+                out.push_str(&format!("  {}\n", style.paint(Tone::Normal, name)));
+            }
+            last = Some(subject);
+            let indent = if own { 2 } else { 4 };
+            let prefix = indent + 4 + 2 + check_w + 2;
+            let tone = match f.level {
+                Level::Fail => Tone::Alert,
+                Level::Warn => Tone::Amber,
+            };
+            for (i, piece) in wrap_words(&f.message, room(style, prefix))
+                .iter()
+                .enumerate()
+            {
+                if i == 0 {
+                    out.push_str(&format!(
+                        "{}{}  {}  {}\n",
+                        " ".repeat(indent),
+                        style.paint(tone, &f.level.to_string()),
+                        style.paint(Tone::Muted, &pad(&f.check, check_w)),
+                        style.paint(Tone::Normal, piece),
+                    ));
+                } else {
+                    out.push_str(&format!(
+                        "{}{}\n",
+                        " ".repeat(prefix),
+                        style.paint(Tone::Normal, piece)
+                    ));
+                }
+            }
+        }
+    }
+    out.push('\n');
+    let (summary, tone) = if found.is_empty() {
+        ("all checks pass".to_string(), Tone::Bright)
+    } else {
+        (
+            format!("{fail} fail  {warn} warn"),
+            if fail > 0 { Tone::Alert } else { Tone::Amber },
+        )
+    };
+    out.push_str(&footer(
+        style,
+        &[
+            ("CHECK", summary, tone),
+            ("REPOS", repos.len().to_string(), Tone::Normal),
+        ],
+    ));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{golden, style};
+    use agora_model::{NodeId, Value, json};
+
+    fn fact(subject: &str, key: &str, value: Value) -> Fact {
+        Fact::new(subject, key, value, "t", "t")
+    }
+
+    fn added() -> Vec<Fact> {
+        vec![
+            fact("crate:alpha/core", "cargo.layer", json!(2)),
+            fact("repo:alpha", "git.branch", json!("main")),
+            fact(
+                "crate:alpha/core",
+                "cargo.description",
+                json!(
+                    "A long description that has to wrap when the screen is narrow, and it is cut nowhere."
+                ),
+            ),
+        ]
+    }
+
+    fn removed() -> Vec<Fact> {
+        vec![fact("crate:alpha/core", "cargo.layer", json!(1))]
+    }
+
+    fn narrow() -> Style {
+        Style {
+            width: 50,
+            ..style()
+        }
+    }
+
+    fn ascii() -> Style {
+        Style {
+            ascii: true,
+            ..style()
+        }
+    }
+
+    fn rows() -> Vec<LogRow> {
+        vec![
+            LogRow {
+                seq: 1,
+                at: "2026-01-02T03:04:05Z".into(),
+                added: 120,
+                removed: 0,
+                hash: "0123456789abcdef0123456789abcdef".into(),
+            },
+            LogRow {
+                seq: 2,
+                at: "2026-01-03T10:00:00Z".into(),
+                added: 3,
+                removed: 2,
+                hash: "fedcba9876543210fedcba9876543210".into(),
+            },
+        ]
+    }
+
+    fn finding(check: &str, level: Level, subject: &str, message: &str) -> Finding {
+        Finding {
+            check: check.into(),
+            level,
+            subject: NodeId(subject.into()),
+            message: message.into(),
+        }
+    }
+
+    fn findings() -> Vec<Finding> {
+        vec![
+            finding(
+                "licence",
+                Level::Fail,
+                "crate:alpha/core",
+                "alpha/core is licensed MIT. Change it to MIT OR Apache-2.0.",
+            ),
+            finding(
+                "description",
+                Level::Warn,
+                "crate:alpha/tool",
+                "alpha/tool has no description. Add one to Cargo.toml.",
+            ),
+            finding(
+                "floor",
+                Level::Fail,
+                "repo:alpha",
+                "alpha has no SECURITY.md. Add it.",
+            ),
+            finding(
+                "plate",
+                Level::Warn,
+                "crate:beta/lib",
+                "beta/lib needs a plate.",
+            ),
+        ]
+    }
+
+    fn check_with(style: &Style) -> String {
+        let all = findings();
+        let found: Vec<&Finding> = all.iter().collect();
+        render_check(&found, &["alpha", "beta", "quiet"], style)
+    }
+
+    #[test]
+    fn repo_comes_from_the_subject() {
+        let f = |s: &str| finding("c", Level::Warn, s, "m");
+        assert_eq!(finding_repo(&f("repo:a")), "a");
+        assert_eq!(finding_repo(&f("crate:a/x")), "a");
+    }
+
+    #[test]
+    fn change_goldens() {
+        let (a, r) = (added(), removed());
+        golden("change.txt", &render_change(&a, &r, Some(3), &style()));
+        let out = render_change(&a, &r, Some(3), &ascii());
+        assert!(out.is_ascii());
+        golden("change_ascii.txt", &out);
+        golden(
+            "change_narrow.txt",
+            &render_change(&a, &r, Some(3), &narrow()),
+        );
+    }
+
+    #[test]
+    fn no_change_and_first_entry_goldens() {
+        golden("change_none.txt", &render_change(&[], &[], None, &style()));
+        golden("change_first.txt", &render_first_entry(1, 2, 1, &style()));
+    }
+
+    #[test]
+    fn log_goldens() {
+        golden("log.txt", &render_log(&rows(), &style()));
+        let out = render_log(&rows(), &ascii());
+        assert!(out.is_ascii());
+        golden("log_ascii.txt", &out);
+        golden("log_narrow.txt", &render_log(&rows(), &narrow()));
+        golden("log_empty.txt", &render_log(&[], &style()));
+    }
+
+    #[test]
+    fn check_goldens() {
+        golden("check.txt", &check_with(&style()));
+        let out = check_with(&ascii());
+        assert!(out.is_ascii());
+        golden("check_ascii.txt", &out);
+        golden("check_narrow.txt", &check_with(&narrow()));
+        golden("check_pass.txt", &render_check(&[], &["alpha"], &style()));
+    }
+
+    #[test]
+    fn check_counts_agree_with_their_number() {
+        let one = [finding("c", Level::Fail, "repo:a", "m")];
+        let found: Vec<&Finding> = one.iter().collect();
+        let out = render_check(&found, &["a"], &style());
+        assert!(out.contains("1 fail  0 warn"), "{out}");
+    }
+
+    #[test]
+    fn colours_follow_the_level() {
+        let on = Style {
+            colour: true,
+            ..style()
+        };
+        let out = check_with(&on);
+        assert!(out.contains("\x1b[38;2;255;90;60mfail"), "{out}");
+        assert!(out.contains("\x1b[38;2;255;176;0mwarn"), "{out}");
+        let diff = render_change(&added(), &removed(), Some(1), &on);
+        assert!(
+            diff.contains("\x1b[38;2;15;107;64m  - cargo.layer 1"),
+            "{diff}"
+        );
+    }
+}

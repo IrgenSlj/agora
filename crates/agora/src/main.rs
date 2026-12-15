@@ -268,6 +268,24 @@ fn is_executable(p: &Path) -> bool {
     p.is_file()
 }
 
+/// Colour, glyphs and width from the flags and the environment.
+fn style_of(args: &Args) -> Style {
+    let env_set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+    let plain = args.plain
+        || args.ascii
+        || env_set("NO_COLOR")
+        || std::env::var("TERM").is_ok_and(|t| t == "dumb");
+    let width = args
+        .width
+        .or_else(|| std::env::var("COLUMNS").ok().and_then(|c| c.parse().ok()))
+        .unwrap_or(120);
+    Style {
+        colour: !plain,
+        ascii: args.ascii,
+        width,
+    }
+}
+
 fn run() -> Result<ExitCode, Failure> {
     let args = parse(std::env::args_os().skip(1).collect())?;
     if args.version {
@@ -291,8 +309,9 @@ fn run() -> Result<ExitCode, Failure> {
     if args.verify && command != Some("log") {
         return Err(Failure::Usage("--verify belongs to the log command".into()));
     }
+    let style = style_of(&args);
     if command == Some("log") {
-        return log_cmd::log(args.json, args.verify).map_err(Failure::Error);
+        return log_cmd::log(args.json, args.verify, &style).map_err(Failure::Error);
     }
 
     if command == Some("draw") && args.output.is_none() && std::io::stdout().is_terminal() {
@@ -322,7 +341,7 @@ fn run() -> Result<ExitCode, Failure> {
     let mut facts = scan(&repos);
     facts.extend(config::plate_facts(&config.plates));
     if command == Some("diff") {
-        return log_cmd::diff(&facts, repos.len(), args.json).map_err(Failure::Error);
+        return log_cmd::diff(&facts, repos.len(), args.json, &style).map_err(Failure::Error);
     }
     let millis = started.elapsed().as_millis();
     let roots: Vec<(String, PathBuf)> = repos
@@ -331,25 +350,11 @@ fn run() -> Result<ExitCode, Failure> {
         .collect();
     let graph = Graph::from_facts(&facts, &roots);
     if command == Some("check") {
-        let (out, failed) = check_cmd::check(&graph, &args.names, args.json);
+        let (out, failed) = check_cmd::check(&graph, &args.names, args.json, &style);
         write_out(&out).map_err(Failure::Error)?;
         return Ok(ExitCode::from(u8::from(failed)));
     }
 
-    let env_set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
-    let plain = args.plain
-        || args.ascii
-        || env_set("NO_COLOR")
-        || std::env::var("TERM").is_ok_and(|t| t == "dumb");
-    let width = args
-        .width
-        .or_else(|| std::env::var("COLUMNS").ok().and_then(|c| c.parse().ok()))
-        .unwrap_or(120);
-    let style = Style {
-        colour: !plain,
-        ascii: args.ascii,
-        width,
-    };
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
