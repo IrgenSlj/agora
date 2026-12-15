@@ -202,6 +202,7 @@ fn krate(name: &str, layer: Option<u8>, uses: &[&str]) -> agora_graph::catalogue
         targets: vec!["lib".to_string()],
         modules: Vec::new(),
         uses: uses.iter().map(|u| u.to_string()).collect(),
+        items: Vec::new(),
     }
 }
 

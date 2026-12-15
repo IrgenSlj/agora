@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod catalogue;
+pub mod library;
 
 use agora_model::Value;
 use agora_model::{Edge, EdgeKind, Fact, Node, NodeId};

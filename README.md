@@ -12,6 +12,7 @@ agora log       list the log of scans; `--verify` checks its hash chain
 agora check     run the checks over the map; exit 1 when one fails; `agora check <repo>` for one
 agora catalogue  write the public crates as JSON (`-o FILE`); needs `"public": true` on a repository
 agora dupes   code that appears in more than one crate (`--min N` tokens); `agora dupes <repo>` for one
+agora find    public items whose name holds every word (`--json`); exit 1 when none
 ```
 
 Status: early. See `PLAN.md` for the steps and `docs/architecture.md` for the design.
