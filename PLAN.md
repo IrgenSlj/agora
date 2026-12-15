@@ -13,45 +13,28 @@ each lane adds its own command.
 
 ## Done
 
-1. **Map.** Model, sources (git, Cargo), graph, stack layout, terminal renderer.
-   Commands: `agora`, `agora status`, `agora map`.
+1. **Map.** Model, git and Cargo sources, graph, stack layout, terminal; `agora`, `status`, `map`.
 
-- **S1. Screens.** Home, status and map follow the approved design: the Confu wordmark in half
-  blocks, counts, headings, a footer bar. The map shows each repository's crate prefix once and
-  wraps long names instead of cutting them.
-- **E1. JSON.** `agora-json` (layer 0, no dependencies): a strict reader (RFC 8259 and I-JSON),
-  compact, pretty and canonical (RFC 8785) writers, typed conversion without macros. On the
-  public parsing suite it accepts nothing invalid and never panics; it rejects duplicate names
-  on purpose. Two million random numbers read back exactly.
-- **E2. Own JSON everywhere.** Every crate moved off serde; `--json` output is unchanged. The only
-  outside dependency is lexopt. Clean release build 9 s to 5 s. Adds the `cargo.modules` fact.
-- **S2. Show.** `agora show <crate>...`: a part card with kind, repository, layer, depth,
-  description, uses and used by, outside crates, modules, release, checks, and how to add a
-  missing plate. Close names on a typo.
-- **E3. Plates in the configuration.** A `plates` member places a crate on a layer without
-  editing its repository; the crate's own plate wins. Stray plates and conflicts are reported.
-- **E4. Log.** `agora-hash` (SHA-256, layer 0) and `agora-log` (layer 4): a hash-chained JSON Lines
-  log of scan changes. `agora diff` records and shows changes; `agora log --verify` checks the
-  chain. Only `diff` writes, and only to Agora's state folder.
+- **S1. Screens.** Home, status and map in the approved design, with the Confu wordmark.
+- **E1. JSON.** `agora-json`: strict reader, canonical writer, typed conversion, no dependencies.
+- **E2. Own JSON everywhere.** serde gone; lexopt is the only outside dependency.
+- **S2. Show.** `agora show <crate>...`: one part card per crate.
+- **E3. Plates in the configuration.** Place a crate on a layer without editing its repository.
+- **E4. Log.** SHA-256 and a hash-chained log; `agora diff`, `agora log --verify`.
+- **S3. Plates on screen.** Cards, status and map say where a layer came from.
+- **S4. Draw.** `agora draw`: the stack and every card as one HTML page, no script, no network.
 
 ## Next
 
-Screen lane, in order:
+Screen lane:
 
-- **S3. Plates on screen.** Cards and the map say where a layer came from (the crate or the
-  configuration); a missing plate offers both ways to add one; stray plates and conflicts show
-  in status and map. The card's JSON uses agora-json. Singular and plural counts.
-- **S4. Draw.** `agora draw [-o file]`: one static HTML file with inline SVG: the stack, then a
-  card for every crate, linked both ways. No script: links and `:target` do the clicking.
-  Headings in Confu when the configuration names a font file (read at run time, embedded in
-  the output, never stored here); otherwise a monospace face. Green phosphor screen. The page
-  makes no network requests.
+- **S5. Finish the edges.** `diff`, `log` and `check` in the house style; no panic when the
+  output pipe closes (`agora map | head`).
 
-Engine lane, in order:
+Engine lane:
 
 - **E5. Check.** Five rules over the graph as `Check` modules: the layer rule, plates, licences,
-  descriptions, the house floor (expected values in `floor.json`). `agora check`, exit 1 on
-  a failing rule.
+  descriptions, the house floor (`floor.json`). `agora check`, exit 1 on a failing rule.
 
 ## Later
 
