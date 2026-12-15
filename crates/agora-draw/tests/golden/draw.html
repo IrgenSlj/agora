@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agora</title>
+<style>
+:root{--head:ui-monospace, monospace}
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#030806;color:#1FCC77;font:14px/1.5 ui-monospace, monospace}
+a{color:#33FF99}
+h1,h2,h3{font-family:var(--head);font-weight:normal;color:#33FF99;margin:0}
+h1{font-size:44px;letter-spacing:.08em}
+h2{font-size:20px;margin:32px 0 8px}
+h3{font-size:18px}
+.counts{margin:4px 0 0;color:#2A9960}
+.counts b,.badge,b{color:#33FF99;font-weight:normal}
+.muted{color:#2A9960}
+.dim{color:#0F6B40}
+.amber{color:#FFB000}
+.alert{color:#FF5A3C}
+.small{font-size:10px}
+.note{color:#FFB000;margin:8px 0 0}
+.legend{color:#2A9960;margin:8px 0 0}
+.scroll{overflow-x:auto;border:1px solid #0F6B40;padding:8px}
+svg text{font:12px ui-monospace, monospace;fill:#1FCC77}
+svg .bright{fill:#33FF99}
+svg .muted{fill:#2A9960}
+svg .amber{fill:#FFB000}
+svg .small{font-size:10px}
+svg .rule{stroke:#0F6B40;stroke-width:1}
+svg .box{fill:#06140D;stroke:#1FCC77}
+svg .box.plate{stroke:#FFB000}
+svg a:hover .box{fill:#0B2A1B;stroke:#33FF99}
+svg .bad{stroke:#FF5A3C;stroke-width:1.5}
+svg .head{fill:#FF5A3C}
+.card{border:1px solid #0F6B40;padding:12px 16px;margin:12px 0}
+.card:target{border-color:#33FF99;background:#06140D;box-shadow:0 0 0 1px #33FF99}
+.back{margin:0 0 8px;font-size:12px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 16px;margin:0}
+dt{color:#2A9960}
+dd{margin:0;overflow-wrap:anywhere}
+ul{margin:0;padding:0;list-style:none}
+li.ok{color:#33FF99}
+li.alert{color:#FF5A3C}
+li.amber{color:#FFB000}
+.hint{color:#2A9960;margin:8px 0 0}
+code{color:#1FCC77}
+</style>
+</head>
+<body>
+<header>
+<h1>AGORA</h1>
+<p class="counts"><b>3</b> repos &middot; <b>6</b> crates &middot; <b>4</b> on layers &middot; <b>2</b> need a plate &middot; <b>2</b> layer violations</p>
+<p class="note">PLATES  1 stray plate: crate:alpha/ghost names no crate. 1 plate conflict: core crate L1, config L5</p>
+</header>
+<main>
+<section id="map">
+<h2>STACK MAP</h2>
+<div class="scroll">
+<svg id="stack" viewBox="0 0 629 422" width="629" height="422" role="img" aria-label="The stack: layers down, repositories across">
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 z" class="head"/></marker></defs>
+<text x="158" y="18" class="bright"><title>alpha</title>alpha</text>
+<text x="278" y="18" class="bright"><title>beta</title>beta</text>
+<text x="278" y="34" class="muted small">beta-</text>
+<text x="517" y="18" class="bright"><title>gone</title>gone</text>
+<text x="517" y="34" class="muted small">git only</text>
+<line x1="0" y1="44" x2="629" y2="44" class="rule"/>
+<text x="4" y="60" class="bright">L7</text>
+<text x="4" y="74" class="muted small">Interface</text>
+<line x1="0" y1="80" x2="629" y2="80" class="rule"/>
+<text x="4" y="96" class="bright">L6</text>
+<text x="4" y="110" class="muted small">Hosts</text>
+<line x1="0" y1="116" x2="629" y2="116" class="rule"/>
+<text x="4" y="132" class="bright">L5</text>
+<text x="4" y="146" class="muted small">Control, surface,</text>
+<text x="4" y="158" class="muted small">render</text>
+<line x1="0" y1="164" x2="629" y2="164" class="rule"/>
+<text x="4" y="180" class="bright">L4</text>
+<text x="4" y="194" class="muted small">Session</text>
+<line x1="0" y1="200" x2="629" y2="200" class="rule"/>
+<text x="4" y="216" class="bright">L3</text>
+<text x="4" y="230" class="muted small">Engines</text>
+<line x1="0" y1="236" x2="629" y2="236" class="rule"/>
+<text x="4" y="252" class="bright">L2</text>
+<text x="4" y="266" class="muted small">Modules and</text>
+<text x="4" y="278" class="muted small">adapters</text>
+<line x1="0" y1="284" x2="629" y2="284" class="rule"/>
+<text x="4" y="300" class="bright">L1</text>
+<text x="4" y="314" class="muted small">Contracts</text>
+<line x1="0" y1="320" x2="629" y2="320" class="rule"/>
+<text x="4" y="336" class="bright">L0</text>
+<text x="4" y="350" class="muted small">Primitives</text>
+<line x1="0" y1="356" x2="629" y2="356" class="rule"/>
+<text x="4" y="372" class="amber">?</text>
+<text x="4" y="386" class="muted small">needs a plate</text>
+<line x1="203" y1="206" x2="203" y2="108" class="bad" marker-end="url(#arrow)"><title>engine uses app</title></line>
+<line x1="382" y1="326" x2="203" y2="312" class="bad" marker-end="url(#arrow)"><title>a-really-quite-long-crate-name-that-must-be-shortened uses core</title></line>
+<a href="#card-alpha-app"><title>alpha/app</title><rect x="158" y="86" width="90" height="22" rx="2" class="box"/><text x="166" y="101" class="bright">app</text></a>
+<a href="#card-alpha-engine"><title>alpha/engine</title><rect x="158" y="206" width="90" height="22" rx="2" class="box"/><text x="166" y="221" class="bright">engine</text></a>
+<a href="#card-alpha-core"><title>alpha/core</title><rect x="158" y="290" width="90" height="22" rx="2" class="box"/><text x="166" y="305" class="bright">core</text></a>
+<a href="#card-beta-a-really-quite-long-crate-name-that-must-be-shortened"><title>beta/a-really-quite-long-crate-name-that-must-be-shortened</title><rect x="278" y="326" width="209" height="22" rx="2" class="box"/><text x="286" y="341" class="bright">a-really-quite-long-crate…</text></a>
+<a href="#card-beta-beta-one"><title>beta/beta-one</title><rect x="278" y="362" width="209" height="22" rx="2" class="box plate"/><text x="286" y="377" class="bright">one</text></a>
+<a href="#card-beta-beta-two"><title>beta/beta-two</title><rect x="278" y="390" width="209" height="22" rx="2" class="box plate"/><text x="286" y="405" class="bright">two</text></a>
+</svg>
+</div>
+<p class="legend">Parts placed by layer, one column per repository. A red arrow is a use that depends upward. Click a crate for its card.</p>
+</section>
+<section id="cards">
+<h2>PART CARDS</h2>
+<article class="card" id="card-alpha-app">
+<h3>app <span class="badge">L6</span></h3>
+<p class="back"><a href="#map">back to the map</a></p>
+<dl>
+<dt>KIND</dt><dd>▸ <b>tool</b> <span class="muted">a program that runs and ends</span></dd>
+<dt>REPO</dt><dd>alpha</dd>
+<dt>LAYER</dt><dd><b>L6</b> Hosts</dd>
+<dt>DEPTH</dt><dd><b>d1,</b> <span class="muted">one step up</span></dd>
+<dt>SAYS</dt><dd><span class="dim">no description yet</span></dd>
+<dt>USES</dt><dd><a href="#card-alpha-core">core</a> <span class="muted">L1</span></dd>
+<dt>USED BY</dt><dd><a href="#card-alpha-engine">engine</a> <span class="muted">L3</span></dd>
+<dt>OUTSIDE</dt><dd>1 crate: <b>lexopt</b></dd>
+<dt>PARTS</dt><dd><span class="dim">not read</span></dd>
+<dt>RELEASE</dt><dd><span class="dim">not set</span></dd>
+<dt>CHECKS</dt><dd><ul><li class="ok">layer rule ok: every dependency points down</li><li class="ok">plate ok: layer 6, kind tool</li></ul></dd>
+</dl>
+</article>
+<article class="card" id="card-alpha-core">
+<h3>core <span class="badge">L1</span></h3>
+<p class="back"><a href="#map">back to the map</a></p>
+<dl>
+<dt>KIND</dt><dd>■ <b>component</b> <span class="muted">a library crate</span></dd>
+<dt>REPO</dt><dd>alpha  <span class="muted">core</span></dd>
+<dt>LAYER</dt><dd><b>L1</b> Contracts</dd>
+<dt>DEPTH</dt><dd><b>d0,</b> <span class="muted">rests on nothing</span></dd>
+<dt>SAYS</dt><dd>The core</dd>
+<dt>USES</dt><dd><span class="dim">nothing</span></dd>
+<dt>USED BY</dt><dd><a href="#card-beta-a-really-quite-long-crate-name-that-must-be-shortened">beta/a-really-quite-long-crate-name-that-must-be-shortened</a> <span class="muted">L0</span>  <a href="#card-alpha-app">app</a> <span class="muted">L6</span>  <a href="#card-beta-beta-one">beta/beta-one</a></dd>
+<dt>OUTSIDE</dt><dd>2 crates</dd>
+<dt>PARTS</dt><dd>2 modules: <b>graph</b> <b>model</b></dd>
+<dt>RELEASE</dt><dd>0.2.0 MIT</dd>
+<dt>CHECKS</dt><dd><ul><li class="ok">layer rule ok: every dependency points down</li><li class="ok">plate ok: layer 1, kind component</li><li class="amber">plate conflict: crate says L1, config says L5; the crate wins</li></ul></dd>
+</dl>
+</article>
+<article class="card" id="card-alpha-engine">
+<h3>engine <span class="badge">L3</span></h3>
+<p class="back"><a href="#map">back to the map</a></p>
+<dl>
+<dt>KIND</dt><dd>◎ <b>machine</b> <span class="muted">a long-running program: a daemon, an engine, a server</span></dd>
+<dt>REPO</dt><dd>alpha</dd>
+<dt>LAYER</dt><dd><b>L3</b> Engines  <span class="muted">from config</span></dd>
+<dt>DEPTH</dt><dd><b>d2,</b> <span class="muted">two steps up</span></dd>
+<dt>SAYS</dt><dd><span class="dim">no description yet</span></dd>
+<dt>USES</dt><dd><a href="#card-alpha-app">app</a> <span class="muted">L6</span></dd>
+<dt>USED BY</dt><dd><span class="dim">nothing in its repo</span></dd>
+<dt>OUTSIDE</dt><dd><span class="dim">not read</span></dd>
+<dt>PARTS</dt><dd><span class="dim">not read</span></dd>
+<dt>RELEASE</dt><dd><span class="dim">not set</span></dd>
+<dt>CHECKS</dt><dd><ul><li class="alert">layer rule broken: L3 depends upward on app (L6)</li><li class="ok">plate ok: layer 3, kind machine (config)</li></ul></dd>
+</dl>
+</article>
+<article class="card" id="card-beta-a-really-quite-long-crate-name-that-must-be-shortened">
+<h3>a-really-quite-long-crate-name-that-must-be-shortened <span class="badge">L0</span></h3>
+<p class="back"><a href="#map">back to the map</a></p>
+<dl>
+<dt>KIND</dt><dd>■ <b>component</b> <span class="muted">a library crate</span></dd>
+<dt>REPO</dt><dd>beta</dd>
+<dt>LAYER</dt><dd><b>L0</b> Primitives</dd>
+<dt>DEPTH</dt><dd><b>d0,</b> <span class="muted">rests on nothing</span></dd>
+<dt>SAYS</dt><dd><span class="dim">no description yet</span></dd>
+<dt>USES</dt><dd><a href="#card-alpha-core">alpha/core</a> <span class="muted">L1</span></dd>
+<dt>USED BY</dt><dd><span class="dim">nothing in its repo</span></dd>
+<dt>OUTSIDE</dt><dd><span class="dim">not read</span></dd>
+<dt>PARTS</dt><dd><span class="dim">not read</span></dd>
+<dt>RELEASE</dt><dd><span class="dim">not set</span></dd>
+<dt>CHECKS</dt><dd><ul><li class="alert">layer rule broken: L0 depends upward on alpha/core (L1)</li><li class="ok">plate ok: layer 0, kind component</li></ul></dd>
+</dl>
+</article>
+<article class="card" id="card-beta-beta-one">
+<h3>beta-one <span class="badge amber">NEEDS A PLATE</span></h3>
+<p class="back"><a href="#map">back to the map</a></p>
+<dl>
+<dt>KIND</dt><dd>■ <b>component</b> <span class="muted">a library crate</span></dd>
+<dt>REPO</dt><dd>beta</dd>
+<dt>LAYER</dt><dd><span class="amber">not labelled</span></dd>
+<dt>DEPTH</dt><dd><b>d0,</b> <span class="muted">rests on nothing</span></dd>
+<dt>SAYS</dt><dd><span class="dim">no description yet</span></dd>
+<dt>USES</dt><dd><a href="#card-alpha-core">alpha/core</a> <span class="muted">L1</span></dd>
+<dt>USED BY</dt><dd><a href="#card-beta-beta-two">beta-two</a></dd>
+<dt>OUTSIDE</dt><dd><span class="dim">not read</span></dd>
+<dt>PARTS</dt><dd><span class="dim">not read</span></dd>
+<dt>RELEASE</dt><dd><span class="dim">not set</span></dd>
+</dl>
+<p class="hint">To place it, add to its Cargo.toml: <code>[package.metadata.agora]</code> <code>layer = N</code> (0 to 7), or to the configuration: <code>&quot;plates&quot;: {&quot;beta&quot;: {&quot;beta-one&quot;: N}}</code></p>
+</article>
+<article class="card" id="card-beta-beta-two">
+<h3>beta-two <span class="badge amber">NEEDS A PLATE</span></h3>
+<p class="back"><a href="#map">back to the map</a></p>
+<dl>
+<dt>KIND</dt><dd>■ <b>component</b> <span class="muted">a library crate</span></dd>
+<dt>REPO</dt><dd>beta</dd>
+<dt>LAYER</dt><dd><span class="amber">not labelled</span></dd>
+<dt>DEPTH</dt><dd><b>d1,</b> <span class="muted">one step up</span></dd>
+<dt>SAYS</dt><dd><span class="dim">no description yet</span></dd>
+<dt>USES</dt><dd><a href="#card-beta-beta-one">beta-one</a></dd>
+<dt>USED BY</dt><dd><span class="dim">nothing in its repo</span></dd>
+<dt>OUTSIDE</dt><dd><span class="dim">not read</span></dd>
+<dt>PARTS</dt><dd><span class="dim">not read</span></dd>
+<dt>RELEASE</dt><dd><span class="dim">not set</span></dd>
+</dl>
+<p class="hint">To place it, add to its Cargo.toml: <code>[package.metadata.agora]</code> <code>layer = N</code> (0 to 7), or to the configuration: <code>&quot;plates&quot;: {&quot;beta&quot;: {&quot;beta-two&quot;: N}}</code></p>
+</article>
+</section>
+</main>
+</body>
+</html>

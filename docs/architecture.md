@@ -26,9 +26,10 @@ sources → facts → log → graph → checks → views → commands
 | 3 | `agora-graph` | the graph and its queries |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |
+| 5 | `agora-draw` | the page renderer: the stack and part cards as one HTML file |
 | 6 | `agora` | the binary: commands, arguments, configuration |
 
-Next: `agora-log` (4), `agora-check` (3), `agora-draw` (5). Reserved: catalogue,
+Next: `agora-log` (4), `agora-check` (3). Reserved: catalogue,
 bench, foundry, contract, door.
 
 ## Kinds of part

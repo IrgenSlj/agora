@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 pub struct Config {
     pub repos: Vec<RepoConfig>,
     pub plates: Vec<Plate>,
+    pub font: Option<PathBuf>,
 }
 
 /// A crate's place on the layers, given by the user.
@@ -54,6 +55,7 @@ pub fn plate_facts(plates: &[Plate]) -> Vec<Fact> {
 struct File {
     repos: Vec<Entry>,
     plates: Vec<Plate>,
+    font: Option<String>,
 }
 
 struct Entry {
@@ -69,7 +71,12 @@ impl FromJson for File {
             Some(p) => read_plates(&p, &repos).map_err(|e| e.in_key("plates"))?,
             None => Vec::new(),
         };
-        Ok(File { repos, plates })
+        let font = o.opt::<String>("font")?;
+        Ok(File {
+            repos,
+            plates,
+            font,
+        })
     }
 }
 
@@ -140,6 +147,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
         return Ok(Config {
             repos: vec![repo(name, cwd.to_path_buf())],
             plates: Vec::new(),
+            font: None,
         });
     };
     let text = std::fs::read_to_string(path)
@@ -155,6 +163,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
             .map(|e| repo(e.name, expand(&e.path, home)))
             .collect(),
         plates: file.plates,
+        font: file.font.map(|f| expand(&f, home)),
     })
 }
 
@@ -253,6 +262,34 @@ mod tests {
                 .iter()
                 .any(|f| f.subject == "crate:a/daemon" && f.key == "plate.kind")
         );
+    }
+
+    #[test]
+    fn the_font_is_an_optional_path_with_home_expanded() {
+        let none = load_text(r#"{"v":1,"repos":[{"name":"a","path":"x"}]}"#).expect("loads");
+        assert_eq!(none.font, None);
+        let some =
+            load_text(r#"{"v":1,"repos":[{"name":"a","path":"x"}],"font":"~/f/Face.woff2"}"#)
+                .expect("loads");
+        assert_eq!(some.font, Some(PathBuf::from("~/f/Face.woff2")));
+        let dir = std::env::temp_dir().join(format!("agora-config-font-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("c.json");
+        std::fs::write(
+            &file,
+            r#"{"v":1,"repos":[{"name":"a","path":"x"}],"font":"~/f/Face.woff2"}"#,
+        )
+        .expect("write");
+        let c = load(Some(&file), Some(Path::new("/h")), &dir).expect("loads");
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+        assert_eq!(c.font, Some(PathBuf::from("/h/f/Face.woff2")));
+    }
+
+    #[test]
+    fn a_font_that_is_not_a_string_names_the_path() {
+        let err =
+            load_text(r#"{"v":1,"repos":[{"name":"a","path":"x"}],"font":3}"#).expect_err("is bad");
+        assert!(err.contains("font: expected a string"), "{err}");
     }
 
     #[test]

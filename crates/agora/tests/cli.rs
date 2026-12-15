@@ -134,3 +134,63 @@ fn show_json_says_where_the_layer_came_from() {
     );
     assert!(cards[1].get("layer_from").is_some_and(|v| v.is_null()));
 }
+
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("agora-cli-draw-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    dir
+}
+
+#[test]
+fn draw_writes_one_html_file() {
+    let dir = scratch("file");
+    let file = dir.join("page.html");
+    let out = agora(&["draw", "-o", file.to_str().expect("utf-8")]);
+    assert_eq!(out.status.code(), Some(0));
+    let err = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(err.contains("2 crates  headings in monospace"), "{err}");
+    let html = std::fs::read_to_string(&file).expect("file written");
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(!html.contains("<script"));
+}
+
+#[test]
+fn draw_to_a_pipe_writes_html_to_stdout() {
+    let out = agora(&["draw"]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(out.stdout.starts_with(b"<!DOCTYPE html>"));
+}
+
+#[test]
+fn draw_embeds_a_configured_font_and_warns_about_a_missing_one() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../agora-source/tests/fixtures/ws");
+    let fixture = std::fs::canonicalize(fixture).expect("fixture exists");
+    let dir = scratch("font");
+    let font = dir.join("Made-up.woff2");
+    std::fs::write(&font, [1u8, 2, 3, 4]).expect("write font");
+    let run = |font: &Path| {
+        let config = dir.join("config.json");
+        let text = format!(
+            r#"{{"v":1,"repos":[{{"name":"fx","path":{:?}}}],"font":{:?}}}"#,
+            fixture.to_string_lossy(),
+            font.to_string_lossy()
+        );
+        std::fs::write(&config, text).expect("write config");
+        Command::new(env!("CARGO_BIN_EXE_agora"))
+            .args(["draw"])
+            .env("AGORA_CONFIG", &config)
+            .output()
+            .expect("agora runs")
+    };
+    let with = run(&font);
+    let html = String::from_utf8(with.stdout).expect("utf-8");
+    assert!(html.contains("url(data:font/woff2;base64,AQIDBA==)"));
+    let without = run(&dir.join("missing.woff2"));
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+    assert_eq!(without.status.code(), Some(0));
+    let err = String::from_utf8(without.stderr).expect("utf-8");
+    assert!(err.contains("warning: cannot use font"), "{err}");
+    let html = String::from_utf8(without.stdout).expect("utf-8");
+    assert!(!html.contains("@font-face"));
+}

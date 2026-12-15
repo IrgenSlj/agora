@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/agora",
+    "crates/agora-draw",
     "crates/agora-graph",
     "crates/agora-json",
     "crates/agora-layout",
@@ -27,6 +28,7 @@ missing_docs = "warn"
 undocumented_unsafe_blocks = "warn"
 
 [workspace.dependencies]
+agora-draw = { path = "crates/agora-draw" }
 agora-graph = { path = "crates/agora-graph" }
 agora-json = { path = "crates/agora-json" }
 agora-layout = { path = "crates/agora-layout" }
