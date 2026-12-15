@@ -30,13 +30,15 @@ each lane adds its own command.
 - **E7. Duplicates.** `agora dupes`: code shared by crates, found by token fingerprints, so renamed
   copies still match.
 - **S6. Public page.** `agora draw --public`: the page built from the catalogue alone.
+- **S7. Duplicates on screen.** `agora dupes` in the house style: two lines per pair, a footer
+  with the counts.
 
 ## Next
 
 Screen lane:
 
-- **S7. Duplicates on screen.** `agora dupes` in the house style: two lines per pair, sized to the
-  width, and a footer with the counts. Then `agora find` in the house style, once E8 lands.
+- **S8. Find on screen.** `agora find` in the house style, once E8 lands: kind, name and place per
+  item, grouped by repository.
 
 Engine lane:
 
