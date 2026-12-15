@@ -24,6 +24,7 @@ each lane adds its own command.
 - **S3. Plates on screen.** Cards, status and map say where a layer came from.
 - **S4. Draw.** `agora draw`: the stack and every card as one HTML page, no script, no network.
 - **E5. Check.** `agora check`: five rules (layer rule, plates, licences, descriptions, the floor).
+- **E6. Catalogue.** `agora catalogue`: the public crates as canonical JSON, safe to publish.
 
 ## Next
 
@@ -34,12 +35,12 @@ Screen lane:
 
 Engine lane:
 
-- **E6. Catalogue.** `catalogue.json` and a public view of public repositories.
+- **E7. Duplicates.** `agora dupes`: code that appears in more than one crate, found by token
+  fingerprints (winnowing), so renamed copies still match. Pure logic in `agora-dupe`.
 
 ## Later
 
-7. **Labels.** Plates and descriptions in every mapped crate, added in each repository.
-8. **Duplicates.** Duplicate code across repositories.
+6. **Labels.** Plates and descriptions in every mapped crate, added in each repository.
 
 Reserved: bench (keep-or-revert experiments), foundry (build, sign, release), contract (preview,
 grant, receipt, undo for agents), door (agents query the map).
