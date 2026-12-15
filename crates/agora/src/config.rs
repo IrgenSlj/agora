@@ -11,6 +11,9 @@ pub struct Config {
     pub repos: Vec<RepoConfig>,
     pub plates: Vec<Plate>,
     pub font: Option<PathBuf>,
+    /// The names of the repositories marked public.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the catalogue command"))]
+    pub public: Vec<String>,
 }
 
 /// A crate's place on the layers, given by the user.
@@ -61,6 +64,7 @@ struct File {
 struct Entry {
     name: String,
     path: String,
+    public: bool,
 }
 
 impl FromJson for File {
@@ -113,6 +117,7 @@ impl FromJson for Entry {
         Ok(Entry {
             name: o.req("name")?,
             path: o.req("path")?,
+            public: o.opt::<bool>("public")?.unwrap_or(false),
         })
     }
 }
@@ -148,6 +153,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
             repos: vec![repo(name, cwd.to_path_buf())],
             plates: Vec::new(),
             font: None,
+            public: Vec::new(),
         });
     };
     let text = std::fs::read_to_string(path)
@@ -156,6 +162,12 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
         .map_err(|e| e.to_string())
         .and_then(|v| File::from_json(&v).map_err(|e| e.to_string()))
         .map_err(|e| format!("bad configuration {}: {e}", path.display()))?;
+    let public = file
+        .repos
+        .iter()
+        .filter(|e| e.public)
+        .map(|e| e.name.clone())
+        .collect();
     Ok(Config {
         repos: file
             .repos
@@ -164,6 +176,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
             .collect(),
         plates: file.plates,
         font: file.font.map(|f| expand(&f, home)),
+        public,
     })
 }
 
@@ -274,6 +287,19 @@ mod tests {
         let err =
             load_text(r#"{"v":1,"repos":[{"name":"a","path":"x"}],"font":3}"#).expect_err("is bad");
         assert!(err.contains("font: expected a string"), "{err}");
+    }
+
+    #[test]
+    fn a_repository_can_be_public() {
+        let text = r#"{"v":1,"repos":[{"name":"a","path":"x","public":true},{"name":"b","path":"y"},{"name":"c","path":"z","public":false}]}"#;
+        assert_eq!(load_text(text).expect("loads").public, ["a"]);
+    }
+
+    #[test]
+    fn public_that_is_not_a_boolean_names_the_path() {
+        let text = r#"{"v":1,"repos":[{"name":"a","path":"x","public":"yes"}]}"#;
+        let err = load_text(text).expect_err("is bad");
+        assert!(err.contains("repos[0].public: expected a boolean"), "{err}");
     }
 
     #[test]

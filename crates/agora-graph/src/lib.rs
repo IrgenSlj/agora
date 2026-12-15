@@ -1,6 +1,8 @@
 //! The graph of parts, built from facts on every run.
 #![forbid(unsafe_code)]
 
+pub mod catalogue;
+
 use agora_model::Value;
 use agora_model::{Edge, EdgeKind, Fact, Node, NodeId};
 use std::collections::{BTreeMap, HashMap, HashSet};
