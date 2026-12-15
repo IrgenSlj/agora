@@ -10,6 +10,7 @@ struct Ctx<'a> {
     graph: &'a Graph,
     vocab: &'a Vocab,
     slugs: &'a BTreeMap<NodeId, String>,
+    public: bool,
 }
 
 fn attr_str<'a>(n: &'a Node, key: &str) -> Option<&'a str> {
@@ -191,7 +192,9 @@ impl Ctx<'_> {
         row(&mut out, "KIND", &kind);
 
         let mut repo = esc(&n.repo);
-        if let Some(dir) = attr_str(n, "cargo.manifest_dir").filter(|d| *d != ".") {
+        if !self.public
+            && let Some(dir) = attr_str(n, "cargo.manifest_dir").filter(|d| *d != ".")
+        {
             repo.push_str(&format!("  <span class=\"muted\">{}</span>", esc(dir)));
         }
         row(&mut out, "REPO", &repo);
@@ -217,11 +220,11 @@ impl Ctx<'_> {
                 esc(&depth_name(depth))
             ),
         );
-        let says = n
-            .description
-            .as_deref()
-            .map_or_else(|| dim("no description yet"), esc);
-        row(&mut out, "SAYS", &says);
+        match (&n.description, self.public) {
+            (Some(d), _) => row(&mut out, "SAYS", &esc(d)),
+            (None, false) => row(&mut out, "SAYS", &dim("no description yet")),
+            (None, true) => {}
+        }
 
         let uses = self.graph.uses(&n.id);
         row(
@@ -243,9 +246,19 @@ impl Ctx<'_> {
                 self.links(&used_by, n)
             },
         );
-        row(&mut out, "OUTSIDE", &self.outside(n));
-        row(&mut out, "PARTS", &self.modules(n));
-        row(&mut out, "RELEASE", &self.release(n));
+        if !self.public {
+            row(&mut out, "OUTSIDE", &self.outside(n));
+        }
+        if !self.public || n.attrs.contains_key("cargo.modules") {
+            row(&mut out, "PARTS", &self.modules(n));
+        }
+        if !self.public
+            || ["cargo.version", "cargo.license"]
+                .iter()
+                .any(|k| attr_str(n, k).is_some())
+        {
+            row(&mut out, "RELEASE", &self.release(n));
+        }
         if let Some(layer) = plated(n) {
             let items: String = self
                 .checks(n, layer)
@@ -255,7 +268,7 @@ impl Ctx<'_> {
             row(&mut out, "CHECKS", &format!("<ul>{items}</ul>"));
         }
         out.push_str("</dl>\n");
-        if plated(n).is_none() {
+        if plated(n).is_none() && !self.public {
             out.push_str(&format!(
                 "<p class=\"hint\">To place it, add to its Cargo.toml: \
 <code>[package.metadata.agora]</code> <code>layer = N</code> (0 to 7), \
@@ -277,11 +290,13 @@ pub fn cards(
     vocab: &Vocab,
     nodes: &[&Node],
     slugs: &BTreeMap<NodeId, String>,
+    public: bool,
 ) -> String {
     let ctx = Ctx {
         graph,
         vocab,
         slugs,
+        public,
     };
     let depth = depths(graph);
     nodes

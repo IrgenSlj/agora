@@ -27,7 +27,9 @@ commands:
   map [--json]     the stack: every crate by layer and repository
   show [--json] <crate>...
                    one card per crate: kind, layer, uses, used by
-  draw [-o FILE]   the stack and a card for every crate, as one HTML page
+  draw [--public] [-o FILE]
+                   the stack and a card for every crate, as one HTML page;
+                   --public draws the public crates only
   diff [--json]    scan, show what changed since the last entry, append one
   log [--json] [--verify]
                    list the log entries; --verify checks the hash chain
@@ -61,6 +63,7 @@ struct Args {
     names: Vec<String>,
     json: bool,
     verify: bool,
+    public: bool,
     plain: bool,
     ascii: bool,
     width: Option<usize>,
@@ -84,6 +87,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         names: Vec::new(),
         json: false,
         verify: false,
+        public: false,
         plain: false,
         ascii: false,
         width: None,
@@ -96,6 +100,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         match arg {
             Long("json") => a.json = true,
             Long("verify") => a.verify = true,
+            Long("public") => a.public = true,
             Long("plain") => a.plain = true,
             Long("ascii") => a.ascii = true,
             Long("version") | Short('V') => a.version = true,
@@ -338,6 +343,11 @@ fn run() -> Result<ExitCode, Failure> {
     if args.verify && command != Some("log") {
         return Err(Failure::Usage("--verify belongs to the log command".into()));
     }
+    if args.public && command != Some("draw") {
+        return Err(Failure::Usage(
+            "--public belongs to the draw command".into(),
+        ));
+    }
     let style = style_of(&args);
     if command == Some("log") {
         return log_cmd::log(args.json, args.verify, &style).map_err(Failure::Error);
@@ -359,7 +369,8 @@ fn run() -> Result<ExitCode, Failure> {
     let config =
         config::load(config_path.as_deref(), home.as_deref(), &cwd).map_err(Failure::Error)?;
     let repos = config.repos;
-    if command == Some("catalogue") && config.public.is_empty() {
+    let wants_public = command == Some("catalogue") || (command == Some("draw") && args.public);
+    if wants_public && config.public.is_empty() {
         return Err(Failure::Error(catalogue_cmd::NO_PUBLIC.into()));
     }
     if matches!(command, Some("check" | "dupes")) {
@@ -413,7 +424,13 @@ fn run() -> Result<ExitCode, Failure> {
         Vec::new()
     };
     if command == Some("draw") {
-        return draw(&graph, config.font.as_deref(), args.output.as_deref());
+        let public = args.public.then_some(config.public.as_slice());
+        return draw(
+            &graph,
+            public,
+            config.font.as_deref(),
+            args.output.as_deref(),
+        );
     }
     let out = match command {
         Some("show") if args.json => agora_term::render_parts_json(&graph, &shown),
@@ -471,15 +488,31 @@ fn heading_font(path: &Path) -> Option<agora_draw::FontFace> {
 }
 
 /// Writes the page to the file, or to standard output.
-fn draw(graph: &Graph, font: Option<&Path>, output: Option<&Path>) -> Result<ExitCode, Failure> {
+fn draw(
+    graph: &Graph,
+    public: Option<&[String]>,
+    font: Option<&Path>,
+    output: Option<&Path>,
+) -> Result<ExitCode, Failure> {
     let face = font.and_then(heading_font);
-    let layout = StackLayout::build(graph);
-    let html = agora_draw::render_html(graph, &layout, &Vocab::builtin(), face.as_ref());
+    let (html, crates) = match public {
+        Some(names) => {
+            let cat = agora_graph::catalogue::catalogue(graph, names);
+            let crates = cat.repos.iter().map(|r| r.crates.len()).sum::<usize>();
+            let html = agora_draw::render_public(&cat, &Vocab::builtin(), face.as_ref());
+            (html, crates)
+        }
+        None => {
+            let layout = StackLayout::build(graph);
+            let html = agora_draw::render_html(graph, &layout, &Vocab::builtin(), face.as_ref());
+            let crates = graph.nodes().iter().filter(|n| n.kind != "repo").count();
+            (html, crates)
+        }
+    };
     match output {
         Some(file) => {
             std::fs::write(file, html)
                 .map_err(|e| Failure::Error(format!("cannot write {}: {e}", file.display())))?;
-            let crates = graph.nodes().iter().filter(|n| n.kind != "repo").count();
             let headings = if face.is_some() {
                 "in Confu"
             } else {
