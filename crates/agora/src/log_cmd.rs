@@ -1,8 +1,10 @@
 //! The `diff` and `log` commands.
 
-use agora_log::{Change, Entry, Log};
+use crate::write_out;
+use agora_log::Log;
 use agora_model::agora_json::{self, Object, ToJson, Value};
 use agora_model::{Fact, now_rfc3339};
+use agora_term::{LogRow, Style};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -31,7 +33,7 @@ fn facts_json(facts: &[Fact]) -> Value {
 }
 
 /// Scans were made by the caller; this compares them with the log, appends and prints.
-pub fn diff(facts: &[Fact], repos: usize, json: bool) -> Result<ExitCode, String> {
+pub fn diff(facts: &[Fact], repos: usize, json: bool, style: &Style) -> Result<ExitCode, String> {
     let path = log_path()?;
     let mut log = Log::open(&path).map_err(|e| e.to_string())?;
     let first = log.entries().is_empty();
@@ -49,55 +51,22 @@ pub fn diff(facts: &[Fact], repos: usize, json: bool) -> Result<ExitCode, String
         s.push('\n');
         s
     } else if first && entry.is_some() {
-        format!(
-            "first entry: {} facts from {} repos\n",
+        agora_term::render_first_entry(
             change.added.len(),
-            repos
+            repos,
+            entry.as_ref().map_or(0, |e| e.seq),
+            style,
         )
     } else {
-        render_change(&change, entry.as_ref())
+        let seq = entry.as_ref().map(|e| e.seq);
+        agora_term::render_change(&change.added, &change.removed, seq, style)
     };
-    print!("{out}");
+    write_out(&out)?;
     Ok(ExitCode::SUCCESS)
 }
 
-fn render_change(change: &Change, entry: Option<&Entry>) -> String {
-    let Some(entry) = entry else {
-        return "no change\n".to_string();
-    };
-    let mut lines: Vec<(&str, &str, u8, String)> = Vec::new();
-    for f in &change.removed {
-        lines.push((&f.subject, &f.key, 0, agora_json::to_string(&f.value)));
-    }
-    for f in &change.added {
-        lines.push((&f.subject, &f.key, 1, agora_json::to_string(&f.value)));
-    }
-    lines.sort_by(|a, b| (a.0, a.1, a.2, &a.3).cmp(&(b.0, b.1, b.2, &b.3)));
-    let mut out = String::new();
-    let mut subject = "";
-    for (s, key, sign, value) in &lines {
-        if *s != subject {
-            if !out.is_empty() {
-                out.push('\n');
-            }
-            out.push_str(s);
-            out.push('\n');
-            subject = s;
-        }
-        let mark = if *sign == 0 { '-' } else { '+' };
-        out.push_str(&format!("  {mark} {key} {value}\n"));
-    }
-    out.push_str(&format!(
-        "\n{} added, {} removed, entry {}\n",
-        change.added.len(),
-        change.removed.len(),
-        entry.seq
-    ));
-    out
-}
-
 /// Lists the entries, or checks the chain with `verify`.
-pub fn log(json: bool, verify: bool) -> Result<ExitCode, String> {
+pub fn log(json: bool, verify: bool, style: &Style) -> Result<ExitCode, String> {
     let path = log_path()?;
     let opened = Log::open(&path);
     if verify {
@@ -108,9 +77,12 @@ pub fn log(json: bool, verify: bool) -> Result<ExitCode, String> {
                         .with("v", 1u8)
                         .with("ok", true)
                         .with("entries", log.entries().len());
-                    println!("{}", agora_json::to_string_pretty(&Value::Object(o)));
+                    write_out(&format!(
+                        "{}\n",
+                        agora_json::to_string_pretty(&Value::Object(o))
+                    ))?;
                 } else {
-                    println!("chain ok: {} entries", log.entries().len());
+                    write_out(&format!("chain ok: {} entries\n", log.entries().len()))?;
                 }
                 ExitCode::SUCCESS
             }
@@ -120,7 +92,10 @@ pub fn log(json: bool, verify: bool) -> Result<ExitCode, String> {
                         .with("v", 1u8)
                         .with("ok", false)
                         .with("error", e.to_string());
-                    println!("{}", agora_json::to_string_pretty(&Value::Object(o)));
+                    write_out(&format!(
+                        "{}\n",
+                        agora_json::to_string_pretty(&Value::Object(o))
+                    ))?;
                 } else {
                     eprintln!("agora: {e}");
                 }
@@ -129,8 +104,8 @@ pub fn log(json: bool, verify: bool) -> Result<ExitCode, String> {
         });
     }
     let log = opened.map_err(|e| e.to_string())?;
-    if log.entries().is_empty() {
-        println!("no log yet: run agora diff");
+    if json && log.entries().is_empty() {
+        write_out("no log yet: run agora diff\n")?;
         return Ok(ExitCode::SUCCESS);
     }
     if json {
@@ -149,18 +124,23 @@ pub fn log(json: bool, verify: bool) -> Result<ExitCode, String> {
             })
             .collect();
         let o = Object::new().with("v", 1u8).with("entries", entries);
-        println!("{}", agora_json::to_string_pretty(&Value::Object(o)));
+        write_out(&format!(
+            "{}\n",
+            agora_json::to_string_pretty(&Value::Object(o))
+        ))?;
     } else {
-        for e in log.entries() {
-            println!(
-                "{:>4}  {}  +{} -{}  {}",
-                e.seq,
-                e.at,
-                e.added.len(),
-                e.removed.len(),
-                &e.hash[..12]
-            );
-        }
+        let rows: Vec<LogRow> = log
+            .entries()
+            .iter()
+            .map(|e| LogRow {
+                seq: e.seq,
+                at: e.at.clone(),
+                added: e.added.len(),
+                removed: e.removed.len(),
+                hash: e.hash.clone(),
+            })
+            .collect();
+        write_out(&agora_term::render_log(&rows, style))?;
     }
     Ok(ExitCode::SUCCESS)
 }

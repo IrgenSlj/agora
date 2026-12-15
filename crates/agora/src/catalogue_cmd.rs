@@ -23,9 +23,6 @@ pub fn catalogue(graph: &Graph, public: &[String], output: Option<&Path>) -> Res
         Some(file) => {
             std::fs::write(file, text).map_err(|e| format!("cannot write {}: {e}", file.display()))
         }
-        None => {
-            print!("{text}");
-            Ok(())
-        }
+        None => crate::write_out(&text),
     }
 }
