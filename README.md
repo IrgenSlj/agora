@@ -9,6 +9,7 @@ agora status    branch, changes and crates per repository
 agora map       the stack: every crate by layer and repository
 agora diff      scan, show what changed since the last scan, and log it
 agora log       list the log of scans; `--verify` checks its hash chain
+agora check     run the checks over the map; exit 1 when one fails; `agora check <repo>` for one
 ```
 
 Status: early. See `PLAN.md` for the steps and `docs/architecture.md` for the design.

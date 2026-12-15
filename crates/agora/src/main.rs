@@ -1,6 +1,7 @@
 //! The agora command.
 #![forbid(unsafe_code)]
 
+mod check_cmd;
 mod config;
 mod log_cmd;
 
@@ -28,13 +29,15 @@ commands:
   diff [--json]    scan, show what changed since the last entry, append one
   log [--json] [--verify]
                    list the log entries; --verify checks the hash chain
+  check [--json] [<repo>...]
+                   run the checks; exit 1 when one fails
   help             this text
   --version        the version
 
 An unknown command runs `agora-<command>` from PATH, if there is one.";
 
 /// The commands built in; any other name runs `agora-<name>` from PATH.
-const BUILTIN: [&str; 6] = ["status", "map", "show", "draw", "diff", "log"];
+const BUILTIN: [&str; 7] = ["status", "map", "show", "draw", "diff", "log", "check"];
 
 struct Args {
     command: Option<String>,
@@ -90,7 +93,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
             Short('o') | Long("output") if a.command.as_deref() == Some("draw") => {
                 a.output = Some(PathBuf::from(p.value().map_err(usage)?));
             }
-            Value(v) if a.command.as_deref() == Some("show") => {
+            Value(v) if matches!(a.command.as_deref(), Some("show" | "check")) => {
                 a.names.push(v.string().map_err(usage)?);
             }
             Value(v) if a.command.is_none() => {
@@ -308,6 +311,12 @@ fn run() -> Result<ExitCode, Failure> {
     let config =
         config::load(config_path.as_deref(), home.as_deref(), &cwd).map_err(Failure::Error)?;
     let repos = config.repos;
+    if command == Some("check") {
+        let known: Vec<String> = repos.iter().map(|r| r.name.clone()).collect();
+        if let Some(m) = check_cmd::unknown_repos(&args.names, &known) {
+            return Err(Failure::Usage(m));
+        }
+    }
 
     let started = Instant::now();
     let mut facts = scan(&repos);
@@ -321,6 +330,11 @@ fn run() -> Result<ExitCode, Failure> {
         .map(|r| (r.name.clone(), r.path.clone()))
         .collect();
     let graph = Graph::from_facts(&facts, &roots);
+    if command == Some("check") {
+        let (out, failed) = check_cmd::check(&graph, &args.names, args.json);
+        print!("{out}");
+        return Ok(ExitCode::from(u8::from(failed)));
+    }
 
     let env_set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
     let plain = args.plain

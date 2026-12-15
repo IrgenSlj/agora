@@ -21,6 +21,7 @@ workspace = true
 [dependencies]
 agora-model.workspace = true
 agora-source.workspace = true
+agora-check.workspace = true
 agora-graph.workspace = true
 agora-layout.workspace = true
 agora-log.workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "agora-check"
+description = "Rules over the graph: the layer rule, the house floor, licences and descriptions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.agora]
+layer = 3
+kind = "component"
+
+[lints]
+workspace = true
+
+[dependencies]
+agora-model.workspace = true
+agora-graph.workspace = true
