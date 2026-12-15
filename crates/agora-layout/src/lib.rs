@@ -3,6 +3,7 @@
 
 use agora_graph::Graph;
 use agora_model::NodeId;
+use std::collections::BTreeMap;
 
 /// One layer across all repositories.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,6 +26,45 @@ pub struct StackLayout {
     pub layered: Vec<Row>,
     /// Per column, the unlabelled crates grouped by depth, shallowest first.
     pub unlabelled: Vec<Vec<DepthRow>>,
+    /// Per column, the crate name prefix its crates share (such as `june-`), if any.
+    pub prefixes: Vec<Option<String>>,
+}
+
+/// The most common `<word>-` start among the names, if at least two names share it.
+/// On a tie the prefix that sorts first wins.
+pub fn shared_prefix<'a>(names: impl Iterator<Item = &'a str>) -> Option<String> {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for name in names {
+        if let Some(i) = name.find('-').filter(|i| *i > 0 && *i + 1 < name.len()) {
+            *counts.entry(&name[..=i]).or_insert(0) += 1;
+        }
+    }
+    let mut best: Option<(&str, usize)> = None;
+    for (prefix, n) in counts {
+        if n >= 2 && best.is_none_or(|b| n > b.1) {
+            best = Some((prefix, n));
+        }
+    }
+    best.map(|b| b.0.to_string())
+}
+
+/// The plain-English name of a dependency depth: `rests on nothing`, `one step up`, ...
+pub fn depth_name(depth: usize) -> String {
+    const WORDS: [&str; 10] = [
+        "rests on nothing",
+        "one step up",
+        "two steps up",
+        "three steps up",
+        "four steps up",
+        "five steps up",
+        "six steps up",
+        "seven steps up",
+        "eight steps up",
+        "nine steps up",
+    ];
+    WORDS
+        .get(depth)
+        .map_or_else(|| format!("{depth} steps up"), |w| (*w).to_string())
 }
 
 impl StackLayout {
@@ -65,10 +105,15 @@ impl StackLayout {
                 rows
             })
             .collect();
+        let prefixes = crates
+            .iter()
+            .map(|col| shared_prefix(col.iter().map(|n| n.name.as_str())))
+            .collect();
         StackLayout {
             columns,
             layered,
             unlabelled,
+            prefixes,
         }
     }
 }
@@ -115,5 +160,23 @@ mod tests {
         assert_eq!(l.unlabelled[0][0].0, 0);
         assert_eq!(l.unlabelled[0][1].0, 1);
         assert!(l.unlabelled[1].is_empty());
+    }
+
+    #[test]
+    fn shared_prefix_needs_two_crates() {
+        let p = |v: &[&str]| shared_prefix(v.iter().copied());
+        assert_eq!(p(&["june-a", "june-b", "xtask"]), Some("june-".into()));
+        assert_eq!(p(&["june-a", "xtask"]), None);
+        assert_eq!(p(&["a-x", "a-y", "b-x", "b-y"]), Some("a-".into()));
+        assert_eq!(p(&["a-x", "a-y", "b-x", "b-y", "b-z"]), Some("b-".into()));
+        assert_eq!(p(&["solo", "alone"]), None);
+    }
+
+    #[test]
+    fn depth_names() {
+        assert_eq!(depth_name(0), "rests on nothing");
+        assert_eq!(depth_name(2), "two steps up");
+        assert_eq!(depth_name(9), "nine steps up");
+        assert_eq!(depth_name(12), "12 steps up");
     }
 }

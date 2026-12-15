@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 
 use agora_graph::Graph;
-use agora_layout::StackLayout;
+use agora_layout::{StackLayout, depth_name};
 use agora_model::{Node, NodeId, Vocab};
 
 /// How to draw: colour on or off, ASCII only, and the line width.
@@ -23,9 +23,12 @@ pub struct ScanSummary {
     pub millis: u128,
     /// The current time as unix seconds, for relative dates.
     pub now: u64,
+    /// The program version, shown under the wordmark.
+    pub version: &'static str,
 }
 
 /// The wordmark. Kept in one place so it can be replaced by artwork later.
+/// It may have any number of lines and any width.
 pub const LOGO: [&str; 3] = [
     "▄▀▀▄ ▄▀▀▀ ▄▀▀▄ █▀▀▄ ▄▀▀▄",
     "█▀▀█ █ ▀█ █  █ █▀▀▄ █▀▀█",
@@ -37,6 +40,7 @@ pub const LOGO: [&str; 3] = [
 enum Tone {
     Bright,
     Normal,
+    Muted,
     Dim,
     Amber,
     Alert,
@@ -47,6 +51,7 @@ impl Tone {
         match self {
             Tone::Bright => (0x33, 0xFF, 0x99),
             Tone::Normal => (0x1F, 0xCC, 0x77),
+            Tone::Muted => (0x2A, 0x99, 0x60),
             Tone::Dim => (0x0F, 0x6B, 0x40),
             Tone::Amber => (0xFF, 0xB0, 0x00),
             Tone::Alert => (0xFF, 0x5A, 0x3C),
@@ -67,6 +72,10 @@ impl Style {
         if self.ascii { "|" } else { "·" }
     }
 
+    fn bar(&self) -> &'static str {
+        if self.ascii { "|" } else { "│" }
+    }
+
     fn arrow(&self) -> &'static str {
         if self.ascii { "->" } else { "→" }
     }
@@ -74,26 +83,89 @@ impl Style {
     fn rule_char(&self) -> char {
         if self.ascii { '-' } else { '─' }
     }
+
+    fn rule(&self, width: usize) -> String {
+        self.paint(Tone::Dim, &self.rule_char().to_string().repeat(width))
+    }
 }
 
 /// A piece of text and its tone.
 struct Cell(String, Tone);
 
+/// One line of a screen: pieces side by side.
+type Line = Vec<Cell>;
+
+fn cell(text: &str, tone: Tone) -> Cell {
+    Cell(text.to_string(), tone)
+}
+
 fn len(s: &str) -> usize {
     s.chars().count()
+}
+
+fn line_len(line: &Line) -> usize {
+    line.iter().map(|c| len(&c.0)).sum()
+}
+
+/// Paints a line and pads it with plain spaces to `width`.
+fn paint_line(style: &Style, line: &Line, width: usize) -> String {
+    let mut out: String = line.iter().map(|c| style.paint(c.1, &c.0)).collect();
+    out.push_str(&" ".repeat(width.saturating_sub(line_len(line))));
+    out
 }
 
 fn pad(s: &str, w: usize) -> String {
     format!("{s}{}", " ".repeat(w.saturating_sub(len(s))))
 }
 
-fn truncate(s: &str, w: usize, ascii: bool) -> String {
-    if len(s) <= w {
-        return s.to_string();
+/// Cuts a word into pieces of at most `w` characters. Nothing is dropped.
+fn chunks(s: &str, w: usize) -> Vec<String> {
+    let chars: Vec<char> = s.chars().collect();
+    chars.chunks(w.max(1)).map(|c| c.iter().collect()).collect()
+}
+
+/// Cuts a name into pieces of at most `w` characters, after a hyphen when one fits.
+fn split_name(name: &str, w: usize) -> Vec<String> {
+    let w = w.max(1);
+    let mut rest: Vec<char> = name.chars().collect();
+    let mut pieces = Vec::new();
+    while rest.len() > w {
+        let cut = rest[..w]
+            .iter()
+            .rposition(|c| *c == '-')
+            .map_or(w, |i| i + 1);
+        pieces.push(rest.drain(..cut).collect());
     }
-    let mark = if ascii { '~' } else { '…' };
-    let keep: String = s.chars().take(w.saturating_sub(1)).collect();
-    format!("{keep}{mark}")
+    pieces.push(rest.into_iter().collect());
+    pieces
+}
+
+/// Wraps text on spaces into lines of at most `w` characters. A word longer than
+/// `w` continues on the next line.
+fn wrap_words(s: &str, w: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for word in s.split_whitespace() {
+        let pieces = if len(word) <= w {
+            vec![word.to_string()]
+        } else {
+            chunks(word, w)
+        };
+        for piece in pieces {
+            if cur.is_empty() {
+                cur = piece;
+            } else if len(&cur) + 1 + len(&piece) <= w {
+                cur.push(' ');
+                cur.push_str(&piece);
+            } else {
+                lines.push(std::mem::replace(&mut cur, piece));
+            }
+        }
+    }
+    if !cur.is_empty() || lines.is_empty() {
+        lines.push(cur);
+    }
+    lines
 }
 
 fn attr_str(n: &Node, key: &str) -> Option<String> {
@@ -102,6 +174,10 @@ fn attr_str(n: &Node, key: &str) -> Option<String> {
 
 fn attr_u64(n: &Node, key: &str) -> Option<u64> {
     n.attrs.get(key)?.as_u64()
+}
+
+fn is_missing(n: &Node) -> bool {
+    n.attrs.get("repo.missing").and_then(|v| v.as_bool()) == Some(true)
 }
 
 /// How long ago, in one short unit: `now`, `5m`, `3h`, `2d`, `5w`.
@@ -116,42 +192,233 @@ pub fn relative(then: u64, now: u64) -> String {
     }
 }
 
-/// The home screen: logo, summary, status table and next steps.
-pub fn render_home(graph: &Graph, summary: &ScanSummary, style: &Style) -> String {
-    let mut out = String::new();
-    if style.ascii {
-        out.push_str(&style.paint(Tone::Bright, "AGORA"));
-        out.push('\n');
+/// The numbers shown in the counts line and the footer bars.
+struct Totals {
+    repos: usize,
+    crates: usize,
+    labelled: usize,
+    described: usize,
+    on_layers: usize,
+    violations: usize,
+    missing: usize,
+    changes: u64,
+    unpushed: u64,
+}
+
+fn totals(graph: &Graph) -> Totals {
+    let repos = graph.repos();
+    let crates: Vec<&Node> = repos
+        .iter()
+        .flat_map(|r| graph.crates_in(&r.name))
+        .collect();
+    Totals {
+        repos: repos.len(),
+        crates: crates.len(),
+        labelled: crates.iter().filter(|c| c.layer.is_some()).count(),
+        described: crates.iter().filter(|c| c.description.is_some()).count(),
+        on_layers: crates
+            .iter()
+            .filter(|c| c.layer.is_some_and(|l| l <= 7))
+            .count(),
+        violations: graph.layer_violations().len(),
+        missing: repos.iter().filter(|r| is_missing(r)).count(),
+        changes: repos
+            .iter()
+            .filter_map(|r| attr_u64(r, "git.changes"))
+            .sum(),
+        unpushed: repos
+            .iter()
+            .filter_map(|r| attr_u64(r, "git.unpushed"))
+            .sum(),
+    }
+}
+
+/// Bright when nothing needs attention, amber when something does.
+fn attention(n: u64) -> Tone {
+    if n > 0 { Tone::Amber } else { Tone::Bright }
+}
+
+/// Bright when `part` is complete, amber when it falls short of `whole`.
+fn complete(part: usize, whole: usize) -> Tone {
+    if part < whole {
+        Tone::Amber
     } else {
-        for line in LOGO {
-            out.push_str(&style.paint(Tone::Bright, line));
+        Tone::Bright
+    }
+}
+
+fn violation_tone(n: usize) -> Tone {
+    if n > 0 { Tone::Alert } else { Tone::Bright }
+}
+
+/// A heading with its note beside it.
+fn heading(style: &Style, title: &str, tone: Tone, note: &str) -> String {
+    let mut line = style.paint(tone, title);
+    if !note.is_empty() {
+        line.push_str("  ");
+        line.push_str(&style.paint(Tone::Muted, note));
+    }
+    line.push('\n');
+    line
+}
+
+/// The footer bar: a rule, then fields as `NAME value` split by a dim bar.
+/// Fields that do not fit on one line continue on the next.
+fn footer(style: &Style, fields: &[(&str, String, Tone)]) -> String {
+    let sep_width = 3;
+    let mut lines: Vec<Vec<String>> = vec![Vec::new()];
+    let mut used = 0;
+    for (name, value, tone) in fields {
+        let size = len(name) + 1 + len(value);
+        if used > 0 && used + sep_width + size > style.width {
+            lines.push(Vec::new());
+            used = 0;
+        }
+        if used > 0 {
+            used += sep_width;
+        }
+        used += size;
+        let text = format!(
+            "{} {}",
+            style.paint(Tone::Muted, name),
+            style.paint(*tone, value)
+        );
+        lines.last_mut().expect("one line exists").push(text);
+    }
+    let sep = style.paint(Tone::Dim, &format!(" {} ", style.bar()));
+    let mut out = format!("{}\n", style.rule(style.width));
+    for line in lines {
+        out.push_str(&line.join(&sep));
+        out.push('\n');
+    }
+    out
+}
+
+/// The home screen: wordmark, counts, status table, next steps and footer.
+pub fn render_home(graph: &Graph, summary: &ScanSummary, style: &Style) -> String {
+    render_home_with(graph, summary, style, &LOGO)
+}
+
+fn render_home_with(graph: &Graph, summary: &ScanSummary, style: &Style, logo: &[&str]) -> String {
+    let t = totals(graph);
+    let mut out = String::new();
+
+    let logo_lines: Vec<&str> = if style.ascii {
+        vec!["AGORA"]
+    } else {
+        logo.to_vec()
+    };
+    let logo_w = logo_lines.iter().map(|l| len(l)).max().unwrap_or(0);
+    let side: Vec<Cell> = vec![
+        cell(
+            &format!("MAP {s} CHECK {s} DRAW", s = style.sep()),
+            Tone::Bright,
+        ),
+        cell("Rust workspaces across repositories.", Tone::Muted),
+        cell("Reads every repo, changes none.", Tone::Muted),
+        cell(&format!("version {}", summary.version), Tone::Muted),
+    ];
+    if logo_w + 4 + 40 <= style.width {
+        let rows = logo_lines.len().max(side.len());
+        let logo_top = (rows - logo_lines.len()) / 2;
+        let side_top = (rows - side.len()) / 2;
+        for row in 0..rows {
+            let l = row
+                .checked_sub(logo_top)
+                .and_then(|i| logo_lines.get(i))
+                .copied()
+                .unwrap_or("");
+            let mut line = style.paint(Tone::Bright, &pad(l, logo_w));
+            if let Some(c) = row.checked_sub(side_top).and_then(|i| side.get(i)) {
+                line.push_str("    ");
+                line.push_str(&style.paint(c.1, &c.0));
+            }
+            out.push_str(line.trim_end());
+            out.push('\n');
+        }
+    } else {
+        for l in &logo_lines {
+            out.push_str(&style.paint(Tone::Bright, l));
+            out.push('\n');
+        }
+        for c in &side {
+            out.push_str(&style.paint(c.1, &c.0));
             out.push('\n');
         }
     }
     out.push('\n');
-    let repos = graph.repos().len();
-    let crates = graph.nodes().len() - repos;
-    let sep = style.paint(Tone::Dim, &format!(" {} ", style.sep()));
+
+    let word = |s: &str| style.paint(Tone::Normal, s);
+    let count = |n: usize, tone: Tone| style.paint(tone, &n.to_string());
     out.push_str(&format!(
-        "{}{sep}{}{sep}{}\n\n",
-        style.paint(Tone::Normal, &format!("{repos} repos")),
-        style.paint(Tone::Normal, &format!("{crates} crates")),
-        style.paint(Tone::Normal, &format!("scanned in {} ms", summary.millis)),
+        "{} {}   {} {}   {} {}   {} {}   {} {}\n\n",
+        count(t.repos, Tone::Bright),
+        word("repos"),
+        count(t.crates, Tone::Bright),
+        word("crates"),
+        count(t.labelled, complete(t.labelled, t.crates)),
+        word("labelled"),
+        count(t.described, complete(t.described, t.crates)),
+        word("described"),
+        count(t.violations, violation_tone(t.violations)),
+        word("layer violations"),
     ));
+
     out.push_str(&render_status(graph, summary.now, style));
     out.push('\n');
-    out.push_str(&style.paint(
-        Tone::Dim,
-        &format!(
-            "next: agora map {s} agora status --json {s} agora help",
-            s = style.sep()
-        ),
+    let cmds: Vec<String> = ["agora map", "agora status --json", "agora help"]
+        .iter()
+        .map(|c| style.paint(Tone::Normal, c))
+        .collect();
+    out.push_str(&format!(
+        "{}   {}\n\n",
+        style.paint(Tone::Muted, "next"),
+        cmds.join("   ")
     ));
-    out.push('\n');
+
+    let (scan_value, scan_tone) = if t.missing == 0 {
+        (
+            format!("ok, read only, {} ms", summary.millis),
+            Tone::Bright,
+        )
+    } else {
+        (
+            format!("{} missing, read only, {} ms", t.missing, summary.millis),
+            Tone::Alert,
+        )
+    };
+    out.push_str(&footer(
+        style,
+        &[
+            ("SCAN", scan_value, scan_tone),
+            ("CHANGES", t.changes.to_string(), attention(t.changes)),
+            ("UNPUSHED", t.unpushed.to_string(), attention(t.unpushed)),
+            (
+                "VIOLATIONS",
+                t.violations.to_string(),
+                violation_tone(t.violations),
+            ),
+            (
+                "LABELLED",
+                format!("{} of {}", t.labelled, t.crates),
+                complete(t.labelled, t.crates),
+            ),
+        ],
+    ));
     out
 }
 
-/// One row per repository.
+/// A fraction such as `3/6`: normal when complete, amber when not.
+fn fraction(part: usize, whole: usize) -> Cell {
+    let tone = if part < whole {
+        Tone::Amber
+    } else {
+        Tone::Normal
+    };
+    Cell(format!("{part}/{whole}"), tone)
+}
+
+/// The heading and one row per repository.
 pub fn render_status(graph: &Graph, now: u64, style: &Style) -> String {
     let head = [
         "REPO",
@@ -167,7 +434,7 @@ pub fn render_status(graph: &Graph, now: u64, style: &Style) -> String {
     let mut rows: Vec<Vec<Cell>> = Vec::new();
     for r in graph.repos() {
         let name = Cell(r.name.clone(), Tone::Bright);
-        if r.attrs.get("repo.missing").and_then(|v| v.as_bool()) == Some(true) {
+        if is_missing(r) {
             let mut row = vec![name, Cell("missing".into(), Tone::Alert)];
             row.extend((0..7).map(|_| Cell(String::new(), Tone::Dim)));
             rows.push(row);
@@ -184,15 +451,28 @@ pub fn render_status(graph: &Graph, now: u64, style: &Style) -> String {
         let text = |key: &str| {
             attr_str(r, key).map_or(Cell("?".into(), Tone::Dim), |s| Cell(s, Tone::Normal))
         };
+        let (n_crates, n_labelled, n_described) = if crates.is_empty() {
+            (
+                cell("no crates", Tone::Muted),
+                cell("-", Tone::Muted),
+                cell("-", Tone::Muted),
+            )
+        } else {
+            (
+                Cell(crates.len().to_string(), Tone::Normal),
+                fraction(labelled, crates.len()),
+                fraction(described, crates.len()),
+            )
+        };
         rows.push(vec![
             name,
             text("git.branch"),
             text("git.head"),
             count("git.changes"),
             count("git.unpushed"),
-            Cell(crates.len().to_string(), Tone::Normal),
-            Cell(format!("{labelled}/{}", crates.len()), Tone::Normal),
-            Cell(format!("{described}/{}", crates.len()), Tone::Normal),
+            n_crates,
+            n_labelled,
+            n_described,
             attr_u64(r, "git.last_commit").map_or(Cell("?".into(), Tone::Dim), |t| {
                 Cell(relative(t, now), Tone::Normal)
             }),
@@ -204,16 +484,16 @@ pub fn render_status(graph: &Graph, now: u64, style: &Style) -> String {
             *w = (*w).max(len(&c.0));
         }
     }
-    let mut out = String::new();
+    let mut out = heading(style, "STATUS", Tone::Bright, "");
     let header: Vec<String> = head
         .iter()
         .zip(&widths)
-        .map(|(h, w)| style.paint(Tone::Dim, &pad(h, *w)))
+        .map(|(h, w)| style.paint(Tone::Muted, &pad(h, *w)))
         .collect();
     out.push_str(header.join("  ").trim_end());
     out.push('\n');
     let total = widths.iter().sum::<usize>() + 2 * (widths.len() - 1);
-    out.push_str(&style.paint(Tone::Dim, &style.rule_char().to_string().repeat(total)));
+    out.push_str(&style.rule(total));
     out.push('\n');
     for row in &rows {
         let cells: Vec<String> = row
@@ -230,22 +510,132 @@ pub fn render_status(graph: &Graph, now: u64, style: &Style) -> String {
     out
 }
 
+/// Packs `glyph name` entries into lines of at most `w` characters. An entry that
+/// is too long for a line continues on the next lines, indented under its name.
+fn pack(entries: &[(String, String)], w: usize) -> Vec<Line> {
+    let mut lines: Vec<Line> = Vec::new();
+    let mut cur: Line = Vec::new();
+    for (glyph, name) in entries {
+        let size = 2 + len(name);
+        if size > w {
+            if !cur.is_empty() {
+                lines.push(std::mem::take(&mut cur));
+            }
+            for (i, piece) in split_name(name, w.saturating_sub(2))
+                .into_iter()
+                .enumerate()
+            {
+                let lead = if i == 0 {
+                    cell(&format!("{glyph} "), Tone::Normal)
+                } else {
+                    cell("  ", Tone::Normal)
+                };
+                lines.push(vec![lead, cell(&piece, Tone::Bright)]);
+            }
+            continue;
+        }
+        if !cur.is_empty() && line_len(&cur) + 2 + size > w {
+            lines.push(std::mem::take(&mut cur));
+        }
+        if !cur.is_empty() {
+            cur.push(cell("  ", Tone::Normal));
+        }
+        cur.push(cell(&format!("{glyph} "), Tone::Normal));
+        cur.push(cell(name, Tone::Bright));
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    lines
+}
+
+/// What the map needs to draw its grid.
+struct Grid<'a> {
+    style: &'a Style,
+    label_w: usize,
+    col_w: usize,
+    columns: usize,
+}
+
+impl Grid<'_> {
+    fn rule(&self) -> String {
+        let cross = if self.style.ascii { "+" } else { "┼" };
+        let seg = |w: usize| self.style.rule_char().to_string().repeat(w);
+        let mut s = seg(self.label_w);
+        for _ in 0..self.columns {
+            s.push_str(&format!("{}{cross}{}{}", seg(1), seg(1), seg(self.col_w)));
+        }
+        self.style.paint(Tone::Dim, &s) + "\n"
+    }
+
+    /// One band: the label lines and the cells, as tall as the tallest of them.
+    fn band(&self, label: &[Line], cells: &[Vec<Line>]) -> String {
+        let height = cells
+            .iter()
+            .map(Vec::len)
+            .chain([label.len()])
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        let none: Line = Vec::new();
+        let mut out = String::new();
+        for i in 0..height {
+            out.push_str(&paint_line(
+                self.style,
+                label.get(i).unwrap_or(&none),
+                self.label_w,
+            ));
+            for c in cells {
+                out.push_str(
+                    &self
+                        .style
+                        .paint(Tone::Dim, &format!(" {} ", self.style.bar())),
+                );
+                out.push_str(&paint_line(
+                    self.style,
+                    c.get(i).unwrap_or(&none),
+                    self.col_w,
+                ));
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    /// A row label such as `L5` over the wrapped name.
+    fn label(&self, id: &str, id_tone: Tone, name: &str) -> Vec<Line> {
+        let lead = len(id) + 1;
+        wrap_words(name, self.label_w.saturating_sub(lead).max(4))
+            .into_iter()
+            .enumerate()
+            .map(|(i, w)| {
+                if i == 0 {
+                    vec![
+                        cell(id, id_tone),
+                        cell(" ", Tone::Normal),
+                        cell(&w, Tone::Muted),
+                    ]
+                } else {
+                    vec![cell(&" ".repeat(lead), Tone::Normal), cell(&w, Tone::Muted)]
+                }
+            })
+            .collect()
+    }
+}
+
 /// The stack as a grid: layers down, repositories across.
 pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &Style) -> String {
+    let t = totals(graph);
     let n = layout.columns.len().max(1);
-    let label_w = 14;
+    let label_w = 16;
     let col_w = (style.width.saturating_sub(label_w) / n)
         .saturating_sub(3)
         .max(6);
-    let bar = if style.ascii { "|" } else { "│" };
-    let cross = if style.ascii { "+" } else { "┼" };
-    let rule = || {
-        let seg = |w: usize| style.rule_char().to_string().repeat(w);
-        let mut s = seg(label_w);
-        for _ in 0..n {
-            s.push_str(&format!("{}{cross}{}{}", seg(1), seg(1), seg(col_w)));
-        }
-        style.paint(Tone::Dim, &s) + "\n"
+    let grid = Grid {
+        style,
+        label_w,
+        col_w,
+        columns: layout.columns.len(),
     };
     let glyph = |kind: &str| -> String {
         vocab.kind(kind).map_or("?".to_string(), |k| {
@@ -256,112 +646,187 @@ pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &St
             }
         })
     };
-    let crate_text = |id: &NodeId| -> String {
-        graph
-            .node(id)
-            .map_or(String::new(), |c| format!("{} {}", glyph(&c.kind), c.name))
-    };
-    // Prints one band: a label, then as many lines as the fullest cell needs.
-    let band = |label: &str, cells: &[Vec<NodeId>]| -> String {
-        let height = cells.iter().map(Vec::len).max().unwrap_or(1).max(1);
-        let mut out = String::new();
-        for i in 0..height {
-            let l = if i == 0 { label } else { "" };
-            out.push_str(&style.paint(Tone::Normal, &pad(l, label_w)));
-            for cell in cells {
-                out.push_str(&style.paint(Tone::Dim, &format!(" {bar} ")));
-                let text = cell.get(i).map(&crate_text).unwrap_or_default();
-                let text = truncate(&text, col_w, style.ascii);
-                let used = len(&text);
-                let mut chars = text.chars();
-                let g: String = chars.by_ref().take(2).collect();
-                out.push_str(&style.paint(Tone::Normal, &g));
-                out.push_str(&style.paint(Tone::Bright, chars.as_str()));
-                out.push_str(&" ".repeat(col_w.saturating_sub(used)));
-            }
-            out.push('\n');
-        }
-        out
+    let prefix_of = |col: usize| layout.prefixes.get(col).and_then(Option::as_ref);
+    // The cell for one column: crate names without the shared prefix, packed.
+    let cell_lines = |col: usize, ids: &[NodeId]| -> Vec<Line> {
+        let entries: Vec<(String, String)> = ids
+            .iter()
+            .filter_map(|id| graph.node(id))
+            .map(|c| {
+                let name = prefix_of(col)
+                    .and_then(|p| c.name.strip_prefix(p.as_str()))
+                    .filter(|rest| !rest.is_empty())
+                    .unwrap_or(&c.name);
+                (glyph(&c.kind), name.to_string())
+            })
+            .collect();
+        pack(&entries, col_w)
     };
 
     let mut out = String::new();
-    out.push_str(&pad("", label_w));
-    for name in &layout.columns {
-        out.push_str(&style.paint(Tone::Dim, &format!(" {bar} ")));
-        let name = truncate(name, col_w, style.ascii);
-        out.push_str(&style.paint(Tone::Bright, &name));
-        out.push_str(&" ".repeat(col_w.saturating_sub(len(&name))));
-    }
+    out.push_str(&heading(
+        style,
+        "STACK MAP",
+        Tone::Bright,
+        "parts placed by layer, one column per repository",
+    ));
     out.push('\n');
-    out.push_str(&rule());
-    for row in &layout.layered {
-        let name = vocab.layer(row.layer).map_or("", |l| l.name.as_str());
-        let label = truncate(&format!("L{} {name}", row.layer), label_w, style.ascii);
-        out.push_str(&band(&label, &row.cells));
-        out.push_str(&rule());
+    out.push_str(&heading(
+        style,
+        "ON LAYERS",
+        Tone::Bright,
+        "from each crate's plate",
+    ));
+
+    // Column heads: the repository, then its shared prefix.
+    let heads: Vec<Vec<Line>> = layout
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let mut lines: Vec<Line> = chunks(name, col_w)
+                .into_iter()
+                .map(|c| vec![cell(&c, Tone::Bright)])
+                .collect();
+            let has_crates = !graph.crates_in(name).is_empty();
+            let note = match prefix_of(i) {
+                Some(p) => p.clone(),
+                None if !has_crates => "git only".to_string(),
+                None => String::new(),
+            };
+            if !note.is_empty() {
+                lines.extend(
+                    chunks(&note, col_w)
+                        .into_iter()
+                        .map(|c| vec![cell(&c, Tone::Muted)]),
+                );
+            }
+            lines
+        })
+        .collect();
+    out.push_str(&grid.band(&[vec![cell("layer", Tone::Muted)]], &heads));
+    out.push_str(&grid.rule());
+    for layer in (0..=7u8).rev() {
+        let row = layout.layered.iter().find(|r| r.layer == layer);
+        let cells: Vec<Vec<Line>> = (0..layout.columns.len())
+            .map(|col| row.map_or(Vec::new(), |r| cell_lines(col, &r.cells[col])))
+            .collect();
+        let name = vocab.layer(layer).map_or("", |l| l.name.as_str());
+        out.push_str(&grid.band(
+            &grid.label(&format!("L{layer}"), Tone::Bright, name),
+            &cells,
+        ));
+        out.push_str(&grid.rule());
     }
 
-    let depths = layout.unlabelled.iter().flatten().map(|r| r.0).max();
     out.push('\n');
-    out.push_str(&style.paint(Tone::Bright, "not yet labelled (rows by dependency depth)"));
-    out.push('\n');
-    if let Some(max) = depths {
-        out.push_str(&rule());
+    out.push_str(&heading(
+        style,
+        "NOT YET LABELLED",
+        Tone::Amber,
+        "rows by dependency depth: d0 rests on nothing in its repo",
+    ));
+    let max_depth = layout.unlabelled.iter().flatten().map(|r| r.0).max();
+    if let Some(max) = max_depth {
+        out.push_str(&grid.rule());
         for d in 0..=max {
-            let cells: Vec<Vec<NodeId>> = layout
+            let cells: Vec<Vec<Line>> = layout
                 .unlabelled
                 .iter()
-                .map(|col| {
-                    col.iter()
+                .enumerate()
+                .map(|(col, rows)| {
+                    rows.iter()
                         .find(|r| r.0 == d)
-                        .map(|r| r.1.clone())
-                        .unwrap_or_default()
+                        .map_or(Vec::new(), |r| cell_lines(col, &r.1))
                 })
                 .collect();
             if cells.iter().all(Vec::is_empty) {
                 continue;
             }
-            out.push_str(&band(&format!("d{d}"), &cells));
-            out.push_str(&rule());
+            out.push_str(&grid.band(
+                &grid.label(&format!("d{d}"), Tone::Amber, &depth_name(d)),
+                &cells,
+            ));
+            out.push_str(&grid.rule());
         }
     } else {
-        out.push_str(&style.paint(Tone::Dim, "none\n"));
+        out.push_str(&style.paint(Tone::Muted, "none\n"));
     }
 
-    out.push('\n');
-    out.push_str(&style.paint(Tone::Bright, "layer violations"));
     out.push('\n');
     let violations = graph.layer_violations();
     if violations.is_empty() {
-        out.push_str(&style.paint(Tone::Dim, "none\n"));
-    }
-    for (a, b) in &violations {
-        let name = |id: &NodeId| graph.node(id).map_or(id.0.clone(), |c| c.name.clone());
-        out.push_str(&style.paint(
-            Tone::Alert,
-            &format!("{} {} {}", name(a), style.arrow(), name(b)),
+        out.push_str(&heading(
+            style,
+            "LAYER VIOLATIONS",
+            Tone::Bright,
+            &format!("none ({} crates on layers checked)", t.on_layers),
         ));
-        out.push('\n');
+    } else {
+        out.push_str(&heading(style, "LAYER VIOLATIONS", Tone::Alert, ""));
+        for (a, b) in &violations {
+            let describe = |id: &NodeId| {
+                graph.node(id).map_or(id.0.clone(), |c| {
+                    let layer = c.layer.map_or(String::new(), |l| format!(" (L{l})"));
+                    format!("{}{layer}", c.name)
+                })
+            };
+            out.push_str(&style.paint(
+                Tone::Alert,
+                &format!("{} {} {}", describe(a), style.arrow(), describe(b)),
+            ));
+            out.push('\n');
+        }
     }
 
     out.push('\n');
-    let mut legend = Vec::new();
+    let mut legend: Vec<Line> = Vec::new();
+    let mut cur: Line = Vec::new();
     for k in &vocab.kinds {
-        if graph
+        if !graph
             .nodes()
             .iter()
             .any(|c| c.kind != "repo" && c.kind == k.id)
         {
-            let g = if style.ascii { &k.ascii } else { &k.glyph };
-            legend.push(format!(
-                "{} {}",
-                style.paint(Tone::Normal, g),
-                style.paint(Tone::Dim, &k.label)
-            ));
+            continue;
         }
+        let g = if style.ascii { &k.ascii } else { &k.glyph };
+        let item: Line = vec![
+            cell(&format!("{g} "), Tone::Normal),
+            cell(&k.label, Tone::Bright),
+            cell(&format!(", {}", k.meaning), Tone::Muted),
+        ];
+        if !cur.is_empty() && line_len(&cur) + 3 + line_len(&item) > style.width {
+            legend.push(std::mem::take(&mut cur));
+        }
+        if !cur.is_empty() {
+            cur.push(cell("   ", Tone::Normal));
+        }
+        cur.extend(item);
     }
-    out.push_str(&legend.join("  "));
+    legend.extend((!cur.is_empty()).then_some(cur));
+    for line in &legend {
+        out.push_str(&paint_line(style, line, 0));
+        out.push('\n');
+    }
     out.push('\n');
+    out.push_str(&footer(
+        style,
+        &[
+            ("CRATES", t.crates.to_string(), Tone::Bright),
+            ("ON LAYERS", t.on_layers.to_string(), Tone::Bright),
+            (
+                "BY DEPTH",
+                (t.crates - t.on_layers).to_string(),
+                attention((t.crates - t.on_layers) as u64),
+            ),
+            (
+                "VIOLATIONS",
+                t.violations.to_string(),
+                violation_tone(t.violations),
+            ),
+        ],
+    ));
     // Padding leaves spaces at line ends; drop them.
     let mut trimmed: Vec<&str> = out.lines().map(str::trim_end).collect();
     trimmed.push("");
@@ -430,6 +895,18 @@ mod tests {
                 ("cargo.uses", json!("crate:alpha/core")),
             ],
         );
+        for name in ["beta-one", "beta-two"] {
+            krate(
+                &mut facts,
+                &format!("crate:beta/{name}"),
+                vec![("cargo.targets", json!(["lib"]))],
+            );
+        }
+        krate(
+            &mut facts,
+            "crate:alpha/render-surface-with-a-long-name",
+            vec![("cargo.layer", json!(5)), ("cargo.targets", json!(["lib"]))],
+        );
         let repos = [
             ("alpha".to_string(), PathBuf::from("/r/alpha")),
             ("beta".to_string(), PathBuf::from("/r/beta")),
@@ -467,8 +944,124 @@ mod tests {
         let s = ScanSummary {
             millis: 42,
             now: NOW,
+            version: "0.1.0",
         };
         golden("home.txt", &render_home(&graph(), &s, &style()));
+    }
+
+    fn summary() -> ScanSummary {
+        ScanSummary {
+            millis: 42,
+            now: NOW,
+            version: "0.1.0",
+        }
+    }
+
+    #[test]
+    fn home_narrow_golden() {
+        let st = Style {
+            width: 60,
+            ..style()
+        };
+        golden("home_narrow.txt", &render_home(&graph(), &summary(), &st));
+    }
+
+    #[test]
+    fn home_ascii_golden() {
+        let st = Style {
+            ascii: true,
+            ..style()
+        };
+        let out = render_home(&graph(), &summary(), &st);
+        assert!(out.is_ascii());
+        golden("home_ascii.txt", &out);
+    }
+
+    #[test]
+    fn home_takes_a_logo_of_any_size() {
+        let tall: Vec<String> = (0..6).map(|_| "#".repeat(50)).collect();
+        let tall: Vec<&str> = tall.iter().map(String::as_str).collect();
+        let wide = Style {
+            width: 100,
+            ..style()
+        };
+        let out = render_home_with(&graph(), &summary(), &wide, &tall);
+        assert!(out.lines().take(6).all(|l| l.starts_with(&"#".repeat(50))));
+        assert!(out.lines().nth(1).unwrap().contains("MAP · CHECK · DRAW"));
+        let narrow = Style {
+            width: 60,
+            ..style()
+        };
+        let out = render_home_with(&graph(), &summary(), &narrow, &tall);
+        assert_eq!(out.lines().nth(6), Some("MAP · CHECK · DRAW"));
+        let one = render_home_with(&graph(), &summary(), &wide, &["AB"]);
+        assert!(one.lines().any(|l| l.starts_with("AB ")));
+        assert!(one.contains("version 0.1.0"));
+    }
+
+    #[test]
+    fn no_crates_shows_a_dash() {
+        let g = graph();
+        let out = render_status(&g, NOW, &style());
+        assert!(out.starts_with("STATUS\n"));
+        let gone = out.lines().find(|l| l.starts_with("gone")).unwrap();
+        assert!(gone.contains("missing"));
+    }
+
+    #[test]
+    fn wrapping_cuts_nothing() {
+        assert_eq!(
+            wrap_words("Control, surface, render", 13),
+            ["Control,", "surface,", "render"]
+        );
+        assert_eq!(wrap_words("abcdefghij", 4), ["abcd", "efgh", "ij"]);
+        assert_eq!(wrap_words("", 4), [""]);
+    }
+
+    #[test]
+    fn packing_fits_several_per_line() {
+        let e = |n: &str| ("■".to_string(), n.to_string());
+        let text = |lines: Vec<Line>| -> Vec<String> {
+            lines
+                .iter()
+                .map(|l| l.iter().map(|c| c.0.as_str()).collect())
+                .collect()
+        };
+        assert_eq!(
+            text(pack(&[e("a"), e("b"), e("cc")], 14)),
+            ["■ a  ■ b  ■ cc"]
+        );
+        assert_eq!(
+            text(pack(&[e("a"), e("b"), e("cc")], 9)),
+            ["■ a  ■ b", "■ cc"]
+        );
+        assert_eq!(text(pack(&[e("abcdefgh")], 6)), ["■ abcd", "  efgh"]);
+        assert_eq!(text(pack(&[e("ab-cd-ef")], 7)), ["■ ab-", "  cd-ef"]);
+    }
+
+    #[test]
+    fn map_names_are_never_cut() {
+        let g = graph();
+        let l = StackLayout::build(&g);
+        for width in [40, 60, 80] {
+            let st = Style { width, ..style() };
+            let out = render_map(&g, &l, &Vocab::builtin(), &st);
+            assert!(!out.contains('…'), "width {width}");
+        }
+    }
+
+    #[test]
+    fn map_narrow_golden() {
+        let g = graph();
+        let l = StackLayout::build(&g);
+        let st = Style {
+            width: 60,
+            ..style()
+        };
+        golden(
+            "map_narrow.txt",
+            &render_map(&g, &l, &Vocab::builtin(), &st),
+        );
     }
 
     #[test]
@@ -514,12 +1107,5 @@ mod tests {
         assert_eq!(relative(NOW - 3 * 3600, NOW), "3h");
         assert_eq!(relative(NOW - 2 * 86_400, NOW), "2d");
         assert_eq!(relative(NOW - 5 * 604_800, NOW), "5w");
-    }
-
-    #[test]
-    fn truncation() {
-        assert_eq!(truncate("abcdef", 4, false), "abc…");
-        assert_eq!(truncate("abcdef", 4, true), "abc~");
-        assert_eq!(truncate("abc", 4, false), "abc");
     }
 }

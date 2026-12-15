@@ -254,7 +254,15 @@ fn run() -> Result<ExitCode, Failure> {
             let layout = StackLayout::build(&graph);
             agora_term::render_map(&graph, &layout, &Vocab::builtin(), &style)
         }
-        _ => agora_term::render_home(&graph, &ScanSummary { millis, now }, &style),
+        _ => agora_term::render_home(
+            &graph,
+            &ScanSummary {
+                millis,
+                now,
+                version: env!("CARGO_PKG_VERSION"),
+            },
+            &style,
+        ),
     };
     print!("{out}");
     Ok(ExitCode::SUCCESS)

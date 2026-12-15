@@ -1,0 +1,43 @@
+STACK MAP  parts placed by layer, one column per repository
+
+ON LAYERS  from each crate's plate
+layer            │ alpha       │ beta        │ gone
+                 │             │ beta-       │ git only
+─────────────────┼─────────────┼─────────────┼────────────
+L7 Interface     │             │             │
+─────────────────┼─────────────┼─────────────┼────────────
+L6 Hosts         │ ▸ app       │             │
+─────────────────┼─────────────┼─────────────┼────────────
+L5 Control,      │ ■ render-   │             │
+   surface,      │   surface-  │             │
+   render        │   with-a-   │             │
+                 │   long-name │             │
+─────────────────┼─────────────┼─────────────┼────────────
+L4 Session       │             │             │
+─────────────────┼─────────────┼─────────────┼────────────
+L3 Engines       │             │             │
+─────────────────┼─────────────┼─────────────┼────────────
+L2 Modules and   │             │             │
+   adapters      │             │             │
+─────────────────┼─────────────┼─────────────┼────────────
+L1 Contracts     │ ■ core      │             │
+─────────────────┼─────────────┼─────────────┼────────────
+L0 Primitives    │             │ ■ inverted  │
+─────────────────┼─────────────┼─────────────┼────────────
+
+NOT YET LABELLED  rows by dependency depth: d0 rests on nothing in its repo
+─────────────────┼─────────────┼─────────────┼────────────
+d0 rests on      │ ■ a-rather- │ ■ one       │
+   nothing       │   long-     │ ■ two       │
+                 │   crate-    │             │
+                 │   name      │             │
+─────────────────┼─────────────┼─────────────┼────────────
+
+LAYER VIOLATIONS
+inverted (L0) → core (L1)
+
+▸ tool, a program that runs and ends
+■ component, a library crate
+
+────────────────────────────────────────────────────────────
+CRATES 7 │ ON LAYERS 4 │ BY DEPTH 3 │ VIOLATIONS 1
