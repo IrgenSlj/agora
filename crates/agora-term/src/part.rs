@@ -1,0 +1,776 @@
+//! Part cards: what one crate is, where it sits and what it leans on.
+
+use super::*;
+use agora_layout::depths;
+use agora_model::Value;
+
+/// The width of the field names, and the gap after them.
+const LABEL_W: usize = 9;
+/// Where values start: two spaces of indent plus the field name column.
+const VALUE_COL: usize = 2 + LABEL_W;
+
+/// Crates whose name is `name`, or whose `repo/name` is `name`, in graph order.
+pub fn find_parts<'a>(graph: &'a Graph, name: &str) -> Vec<&'a Node> {
+    graph
+        .nodes()
+        .iter()
+        .filter(|n| n.kind != "repo")
+        .filter(|n| n.name == name || format!("{}/{}", n.repo, n.name) == name)
+        .collect()
+}
+
+/// Up to three crate names that start like `text` or contain it, sorted.
+pub fn near_names(graph: &Graph, text: &str) -> Vec<String> {
+    let text = text.to_lowercase();
+    let mut names: Vec<String> = graph
+        .nodes()
+        .iter()
+        .filter(|n| n.kind != "repo")
+        .filter(|n| {
+            let name = n.name.to_lowercase();
+            name.contains(&text) || common_prefix(&name, &text) >= 3
+        })
+        .map(|n| n.name.clone())
+        .collect();
+    names.sort();
+    names.dedup();
+    names.truncate(3);
+    names
+}
+
+fn common_prefix(a: &str, b: &str) -> usize {
+    a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count()
+}
+
+/// A crate with what the card shows about its neighbours.
+struct Part<'a> {
+    node: &'a Node,
+    depth: usize,
+    uses: Vec<&'a Node>,
+    used_by: Vec<&'a Node>,
+}
+
+fn collect<'a>(graph: &'a Graph, ids: &[NodeId]) -> Vec<Part<'a>> {
+    let depth = depths(graph);
+    let nodes = |list: Vec<&NodeId>| -> Vec<&'a Node> {
+        let mut v: Vec<&'a Node> = list.into_iter().filter_map(|id| graph.node(id)).collect();
+        v.sort_by(|a, b| (&a.name, &a.repo).cmp(&(&b.name, &b.repo)));
+        v.dedup_by(|a, b| a.id == b.id);
+        v
+    };
+    ids.iter()
+        .filter_map(|id| graph.node(id))
+        .map(|node| Part {
+            node,
+            depth: depth.get(&node.id).copied().unwrap_or(0),
+            uses: nodes(graph.uses(&node.id)),
+            used_by: nodes(graph.used_by(&node.id)),
+        })
+        .collect()
+}
+
+fn plated(n: &Node) -> Option<u8> {
+    n.layer.filter(|l| *l <= 7)
+}
+
+/// A name as the card writes it: with its repository when that differs.
+fn shown_name(of: &Node, from: &Node) -> String {
+    if of.repo == from.repo {
+        of.name.clone()
+    } else {
+        format!("{}/{}", of.repo, of.name)
+    }
+}
+
+fn words(text: &str, tone: Tone) -> Vec<Line> {
+    text.split_whitespace()
+        .map(|w| vec![cell(w, tone)])
+        .collect()
+}
+
+/// Cuts one atom that is wider than `w` into lines.
+fn split_atom(atom: Line, w: usize) -> Vec<Line> {
+    if atom.len() == 1 {
+        let Cell(text, tone) = &atom[0];
+        return chunks(text, w)
+            .into_iter()
+            .map(|c| vec![cell(&c, *tone)])
+            .collect();
+    }
+    let mut cells = atom.into_iter();
+    let glyph = cells.next().expect("an atom has a glyph");
+    let name = cells.next().expect("an atom has a name");
+    let rest: Vec<Cell> = cells.collect();
+    let mut lines: Vec<Line> = split_name(&name.0, w.saturating_sub(2))
+        .into_iter()
+        .enumerate()
+        .map(|(i, piece)| {
+            let lead = if i == 0 {
+                Cell(glyph.0.clone(), glyph.1)
+            } else {
+                cell("  ", Tone::Normal)
+            };
+            vec![lead, Cell(piece, name.1)]
+        })
+        .collect();
+    if !rest.is_empty() {
+        let last = lines.last_mut().expect("a name has one piece");
+        if line_len(last) + line_len(&rest) <= w {
+            last.extend(rest);
+        } else {
+            let mut next: Line = vec![cell("  ", Tone::Normal)];
+            next.extend(rest);
+            lines.push(next);
+        }
+    }
+    lines
+}
+
+/// Lays atoms side by side, `sep` between them, in lines of at most `w`.
+fn flow(atoms: Vec<Line>, sep: &str, w: usize) -> Vec<Line> {
+    let mut lines: Vec<Line> = Vec::new();
+    let mut cur: Line = Vec::new();
+    for atom in atoms {
+        if line_len(&atom) > w {
+            if !cur.is_empty() {
+                lines.push(std::mem::take(&mut cur));
+            }
+            let mut pieces = split_atom(atom, w);
+            cur = pieces.pop().unwrap_or_default();
+            lines.extend(pieces);
+            continue;
+        }
+        if cur.is_empty() {
+            cur = atom;
+        } else if line_len(&cur) + len(sep) + line_len(&atom) <= w {
+            cur.push(cell(sep, Tone::Normal));
+            cur.extend(atom);
+        } else {
+            lines.push(std::mem::replace(&mut cur, atom));
+        }
+    }
+    if !cur.is_empty() || lines.is_empty() {
+        lines.push(cur);
+    }
+    lines
+}
+
+fn row(out: &mut String, style: &Style, label: &str, lines: &[Line]) {
+    for (i, line) in lines.iter().enumerate() {
+        out.push_str("  ");
+        if i == 0 {
+            out.push_str(&style.paint(Tone::Muted, &pad(label, LABEL_W)));
+        } else {
+            out.push_str(&" ".repeat(LABEL_W));
+        }
+        out.push_str(&paint_line(style, line, 0));
+        out.push('\n');
+    }
+}
+
+fn glyph_of(vocab: &Vocab, style: &Style, kind: &str) -> String {
+    vocab.kind(kind).map_or("?".to_string(), |k| {
+        if style.ascii {
+            k.ascii.clone()
+        } else {
+            k.glyph.clone()
+        }
+    })
+}
+
+/// A list of crates as `glyph name` atoms, with ` L1` after a labelled one.
+fn crate_atoms(list: &[&Node], from: &Node, vocab: &Vocab, style: &Style) -> Vec<Line> {
+    list.iter()
+        .map(|n| {
+            let mut atom: Line = vec![
+                cell(
+                    &format!("{} ", glyph_of(vocab, style, &n.kind)),
+                    Tone::Normal,
+                ),
+                cell(&shown_name(n, from), Tone::Bright),
+            ];
+            if let Some(l) = plated(n) {
+                atom.push(cell(&format!(" L{l}"), Tone::Muted));
+            }
+            atom
+        })
+        .collect()
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn strings(v: &Value) -> Option<Vec<String>> {
+    v.as_array()?
+        .iter()
+        .map(|x| x.as_str().map(str::to_string))
+        .collect()
+}
+
+/// What `cargo.third_party` says: a count, or a list of names.
+fn outside_line(n: &Node, w: usize) -> Vec<Line> {
+    let dim = |t: &str| vec![vec![cell(t, Tone::Dim)]];
+    match n.attrs.get("cargo.third_party") {
+        None => dim("not read"),
+        Some(v) => {
+            if let Some(names) = strings(v) {
+                if names.is_empty() {
+                    return dim("none");
+                }
+                let head = format!("{}:", plural(names.len(), "crate", "crates"));
+                let mut atoms = words(&head, Tone::Normal);
+                atoms.extend(names.iter().map(|s| vec![cell(s, Tone::Bright)]));
+                flow(atoms, " ", w)
+            } else {
+                match v.as_u64() {
+                    Some(0) => dim("none"),
+                    Some(c) => vec![vec![cell(
+                        &plural(c as usize, "crate", "crates"),
+                        Tone::Normal,
+                    )]],
+                    None => dim("not read"),
+                }
+            }
+        }
+    }
+}
+
+fn modules_line(n: &Node, w: usize) -> Vec<Line> {
+    let Some(mods) = n.attrs.get("cargo.modules").and_then(strings) else {
+        return vec![vec![cell("not read", Tone::Dim)]];
+    };
+    if mods.is_empty() {
+        return vec![vec![cell("none", Tone::Dim)]];
+    }
+    let head = format!("{}:", plural(mods.len(), "module", "modules"));
+    let mut atoms = words(&head, Tone::Normal);
+    atoms.extend(mods.iter().map(|s| vec![cell(s, Tone::Bright)]));
+    flow(atoms, " ", w)
+}
+
+fn release_line(n: &Node, w: usize) -> Vec<Line> {
+    let mut atoms: Vec<Line> = Vec::new();
+    if let Some(v) = attr_str(n, "cargo.version") {
+        atoms.push(vec![cell(&v, Tone::Normal)]);
+    }
+    if let Some(l) = attr_str(n, "cargo.license") {
+        atoms.extend(words(&l, Tone::Muted));
+    }
+    if atoms.is_empty() {
+        return vec![vec![cell("not set", Tone::Dim)]];
+    }
+    flow(atoms, " ", w)
+}
+
+/// The two checks a card can show, each as words.
+fn check_groups(graph: &Graph, p: &Part, vocab: &Vocab) -> Vec<Vec<Line>> {
+    let Some(layer) = plated(p.node) else {
+        return Vec::new();
+    };
+    let mut groups = Vec::new();
+    let broken: Vec<&Node> = graph
+        .layer_violations()
+        .into_iter()
+        .filter(|(from, _)| *from == p.node.id)
+        .filter_map(|(_, to)| graph.node(&to))
+        .collect();
+    if broken.is_empty() {
+        groups.push(words(
+            "layer rule ok: every dependency points down",
+            Tone::Bright,
+        ));
+    } else {
+        let names: Vec<String> = broken
+            .iter()
+            .map(|b| format!("{} (L{})", shown_name(b, p.node), b.layer.unwrap_or(0)))
+            .collect();
+        groups.push(words(
+            &format!(
+                "layer rule broken: L{layer} depends upward on {}",
+                names.join(", ")
+            ),
+            Tone::Alert,
+        ));
+    }
+    if vocab.kind(&p.node.kind).is_some() {
+        groups.push(words(
+            &format!("plate ok: layer {layer}, kind {}", p.node.kind),
+            Tone::Bright,
+        ));
+    } else {
+        groups.push(words(
+            &format!("plate wrong: kind {} is not in the vocabulary", p.node.kind),
+            Tone::Alert,
+        ));
+    }
+    groups
+}
+
+fn card(graph: &Graph, p: &Part, vocab: &Vocab, style: &Style) -> String {
+    let w = style.width.saturating_sub(VALUE_COL).max(12);
+    let n = p.node;
+    let mut out = String::new();
+
+    let (badge, badge_tone) = match plated(n) {
+        Some(l) => (format!("L{l}"), Tone::Bright),
+        None => ("NEEDS A PLATE".to_string(), Tone::Amber),
+    };
+    let mut head: Vec<Line> = split_name(&n.name, style.width.max(1))
+        .into_iter()
+        .map(|piece| vec![cell(&piece, Tone::Bright)])
+        .collect();
+    let last = head.last_mut().expect("a name has one piece");
+    if line_len(last) + 2 + len(&badge) <= style.width {
+        last.push(cell("  ", Tone::Normal));
+        last.push(cell(&badge, badge_tone));
+    } else {
+        head.push(vec![cell(&badge, badge_tone)]);
+    }
+    for line in &head {
+        out.push_str(&paint_line(style, line, 0));
+        out.push('\n');
+    }
+
+    let kind = match vocab.kind(&n.kind) {
+        Some(k) => {
+            let g = if style.ascii { &k.ascii } else { &k.glyph };
+            let mut atoms: Vec<Line> = vec![
+                vec![cell(g, Tone::Normal)],
+                vec![cell(&k.label, Tone::Bright), cell(",", Tone::Muted)],
+            ];
+            atoms.extend(words(&k.meaning, Tone::Muted));
+            flow(atoms, " ", w)
+        }
+        None => vec![vec![cell(&n.kind, Tone::Bright)]],
+    };
+    row(&mut out, style, "KIND", &kind);
+
+    let mut repo: Vec<Line> = vec![vec![cell(&n.repo, Tone::Normal)]];
+    if let Some(dir) = attr_str(n, "cargo.manifest_dir").filter(|d| d != ".") {
+        repo.push(vec![cell(&dir, Tone::Muted)]);
+    }
+    row(&mut out, style, "REPO", &flow(repo, "  ", w));
+
+    let layer = match plated(n) {
+        Some(l) => {
+            let mut atoms = vec![vec![cell(&format!("L{l}"), Tone::Bright)]];
+            if let Some(def) = vocab.layer(l) {
+                atoms.extend(words(&def.name, Tone::Normal));
+            }
+            flow(atoms, " ", w)
+        }
+        None => vec![vec![cell("not labelled", Tone::Amber)]],
+    };
+    row(&mut out, style, "LAYER", &layer);
+
+    let mut atoms = vec![vec![cell(&format!("d{},", p.depth), Tone::Bright)]];
+    atoms.extend(words(&depth_name(p.depth), Tone::Muted));
+    row(&mut out, style, "DEPTH", &flow(atoms, " ", w));
+
+    let says = match &n.description {
+        Some(d) => flow(words(d, Tone::Normal), " ", w),
+        None => vec![vec![cell("no description yet", Tone::Dim)]],
+    };
+    row(&mut out, style, "SAYS", &says);
+
+    let uses = if p.uses.is_empty() {
+        vec![vec![cell("nothing", Tone::Dim)]]
+    } else {
+        flow(crate_atoms(&p.uses, n, vocab, style), "  ", w)
+    };
+    row(&mut out, style, "USES", &uses);
+    let used_by = if p.used_by.is_empty() {
+        vec![vec![cell("nothing in its repo", Tone::Dim)]]
+    } else {
+        flow(crate_atoms(&p.used_by, n, vocab, style), "  ", w)
+    };
+    row(&mut out, style, "USED BY", &used_by);
+    row(&mut out, style, "OUTSIDE", &outside_line(n, w));
+    row(&mut out, style, "PARTS", &modules_line(n, w));
+    row(&mut out, style, "RELEASE", &release_line(n, w));
+
+    let groups = check_groups(graph, p, vocab);
+    if !groups.is_empty() {
+        let one_line = groups
+            .iter()
+            .map(|g| g.iter().map(line_len).sum::<usize>() + g.len() - 1)
+            .sum::<usize>()
+            + 3 * (groups.len() - 1);
+        let lines: Vec<Line> = if one_line <= w {
+            let atoms: Vec<Line> = groups
+                .into_iter()
+                .enumerate()
+                .map(|(i, g)| {
+                    let mut text: Line = Vec::new();
+                    if i > 0 {
+                        text.push(cell("   ", Tone::Normal));
+                    }
+                    for (j, word) in g.into_iter().flatten().enumerate() {
+                        if j > 0 {
+                            text.push(cell(" ", Tone::Normal));
+                        }
+                        text.push(word);
+                    }
+                    text
+                })
+                .collect();
+            vec![atoms.into_iter().flatten().collect()]
+        } else {
+            groups.into_iter().flat_map(|g| flow(g, " ", w)).collect()
+        };
+        row(&mut out, style, "checks", &lines);
+    }
+
+    if plated(n).is_none() {
+        out.push_str(&format!(
+            "  {}\n",
+            style.paint(Tone::Muted, "to place it, add to its Cargo.toml:")
+        ));
+        out.push_str(&format!(
+            "    {}\n",
+            style.paint(Tone::Normal, "[package.metadata.agora]")
+        ));
+        out.push_str(&format!(
+            "    {}\n",
+            style.paint(Tone::Normal, "layer = N   # 0 to 7")
+        ));
+    }
+    out
+}
+
+/// One card per named crate, then the kinds of part and a footer.
+pub fn render_parts(graph: &Graph, ids: &[NodeId], vocab: &Vocab, style: &Style) -> String {
+    let parts = collect(graph, ids);
+    let note = "what each part is, where it sits, what it leans on";
+    let mut out = if len("PART CARDS") + 2 + len(note) <= style.width {
+        heading(style, "PART CARDS", Tone::Bright, note)
+    } else {
+        let mut head = heading(style, "PART CARDS", Tone::Bright, "");
+        head.push_str(&style.paint(Tone::Muted, note));
+        head.push('\n');
+        head
+    };
+    for p in &parts {
+        out.push('\n');
+        out.push_str(&card(graph, p, vocab, style));
+    }
+
+    out.push('\n');
+    out.push_str(&heading(style, "KINDS OF PART", Tone::Bright, ""));
+    let label_w = vocab.kinds.iter().map(|k| len(&k.label)).max().unwrap_or(0);
+    let w = style.width.saturating_sub(4 + label_w + 2).max(12);
+    for k in &vocab.kinds {
+        let g = if style.ascii { &k.ascii } else { &k.glyph };
+        let meaning = flow(words(&k.meaning, Tone::Muted), " ", w);
+        for (i, line) in meaning.iter().enumerate() {
+            if i == 0 {
+                out.push_str(&format!(
+                    "  {} {}  ",
+                    style.paint(Tone::Normal, g),
+                    style.paint(Tone::Bright, &pad(&k.label, label_w))
+                ));
+            } else {
+                out.push_str(&" ".repeat(4 + label_w + 2));
+            }
+            out.push_str(&paint_line(style, line, 0));
+            out.push('\n');
+        }
+    }
+
+    out.push('\n');
+    let on_layers = parts.iter().filter(|p| plated(p.node).is_some()).count();
+    let need = parts.len() - on_layers;
+    out.push_str(&footer(
+        style,
+        &[
+            ("SHOWN", parts.len().to_string(), Tone::Bright),
+            ("ON LAYERS", on_layers.to_string(), Tone::Bright),
+            ("NEED A PLATE", need.to_string(), attention(need as u64)),
+        ],
+    ));
+    let mut trimmed: Vec<&str> = out.lines().map(str::trim_end).collect();
+    trimmed.push("");
+    trimmed.join("\n")
+}
+
+/// A JSON value, written by hand so the card owns its field order.
+enum Json {
+    Null,
+    Num(u64),
+    Str(String),
+    List(Vec<Json>),
+    Obj(Vec<(&'static str, Json)>),
+}
+
+impl Json {
+    fn write(&self, indent: usize, out: &mut String) {
+        let pad = |n: usize| " ".repeat(n * 2);
+        match self {
+            Json::Null => out.push_str("null"),
+            Json::Num(n) => out.push_str(&n.to_string()),
+            Json::Str(s) => {
+                out.push('"');
+                for c in s.chars() {
+                    match c {
+                        '"' => out.push_str("\\\""),
+                        '\\' => out.push_str("\\\\"),
+                        '\n' => out.push_str("\\n"),
+                        '\r' => out.push_str("\\r"),
+                        '\t' => out.push_str("\\t"),
+                        c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                        c => out.push(c),
+                    }
+                }
+                out.push('"');
+            }
+            Json::List(items) if items.is_empty() => out.push_str("[]"),
+            Json::List(items) => {
+                out.push_str("[\n");
+                for (i, item) in items.iter().enumerate() {
+                    out.push_str(&pad(indent + 1));
+                    item.write(indent + 1, out);
+                    out.push_str(if i + 1 < items.len() { ",\n" } else { "\n" });
+                }
+                out.push_str(&pad(indent));
+                out.push(']');
+            }
+            Json::Obj(fields) => {
+                out.push_str("{\n");
+                for (i, (key, value)) in fields.iter().enumerate() {
+                    out.push_str(&pad(indent + 1));
+                    Json::Str((*key).to_string()).write(0, out);
+                    out.push_str(": ");
+                    value.write(indent + 1, out);
+                    out.push_str(if i + 1 < fields.len() { ",\n" } else { "\n" });
+                }
+                out.push_str(&pad(indent));
+                out.push('}');
+            }
+        }
+    }
+}
+
+fn json_of(v: Option<&Value>) -> Json {
+    match v {
+        Some(v) => {
+            if let Some(s) = v.as_str() {
+                Json::Str(s.to_string())
+            } else if let Some(n) = v.as_u64() {
+                Json::Num(n)
+            } else if let Some(items) = v.as_array() {
+                Json::List(items.iter().map(|i| json_of(Some(i))).collect())
+            } else {
+                Json::Null
+            }
+        }
+        None => Json::Null,
+    }
+}
+
+fn names_json(list: &[&Node], from: &Node) -> Json {
+    Json::List(
+        list.iter()
+            .map(|n| Json::Str(shown_name(n, from)))
+            .collect(),
+    )
+}
+
+/// The same fields as the cards, as a pretty JSON array with a closing newline.
+pub fn render_parts_json(graph: &Graph, ids: &[NodeId]) -> String {
+    let items: Vec<Json> = collect(graph, ids)
+        .iter()
+        .map(|p| {
+            let n = p.node;
+            Json::Obj(vec![
+                ("name", Json::Str(n.name.clone())),
+                ("repo", Json::Str(n.repo.clone())),
+                ("kind", Json::Str(n.kind.clone())),
+                (
+                    "layer",
+                    plated(n).map_or(Json::Null, |l| Json::Num(l.into())),
+                ),
+                ("depth", Json::Num(p.depth as u64)),
+                (
+                    "description",
+                    n.description.clone().map_or(Json::Null, Json::Str),
+                ),
+                ("uses", names_json(&p.uses, n)),
+                ("used_by", names_json(&p.used_by, n)),
+                ("outside", json_of(n.attrs.get("cargo.third_party"))),
+                ("modules", json_of(n.attrs.get("cargo.modules"))),
+                ("version", json_of(n.attrs.get("cargo.version"))),
+                ("license", json_of(n.attrs.get("cargo.license"))),
+            ])
+        })
+        .collect();
+    let mut out = String::new();
+    Json::List(items).write(0, &mut out);
+    out.push('\n');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use agora_model::Fact;
+    use std::path::{Path, PathBuf};
+
+    const LONG: &str = "alpha-a-deliberately-long-crate-name-that-keeps-going-and-going-on";
+
+    fn graph() -> Graph {
+        let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
+        let list = |items: &[&str]| -> Value {
+            items
+                .iter()
+                .map(|s| Value::from(*s))
+                .collect::<Vec<_>>()
+                .into()
+        };
+        let facts = vec![
+            f("crate:alpha/core", "cargo.layer", 1u32.into()),
+            f("crate:alpha/core", "cargo.kind", "component".into()),
+            f("crate:alpha/core", "cargo.description", "The core".into()),
+            f(
+                "crate:alpha/core",
+                "cargo.manifest_dir",
+                "crates/core".into(),
+            ),
+            f("crate:alpha/core", "cargo.version", "0.2.0".into()),
+            f(
+                "crate:alpha/core",
+                "cargo.license",
+                "MIT OR Apache-2.0".into(),
+            ),
+            f("crate:alpha/core", "cargo.third_party", 2u32.into()),
+            f(
+                "crate:alpha/core",
+                "cargo.modules",
+                list(&["graph", "model", "view"]),
+            ),
+            f("crate:alpha/app", "cargo.layer", 6u32.into()),
+            f("crate:alpha/app", "cargo.targets", list(&["bin"])),
+            f("crate:alpha/app", "cargo.uses", "crate:alpha/core".into()),
+            f(
+                "crate:alpha/app",
+                "cargo.uses",
+                format!("crate:alpha/{LONG}").into(),
+            ),
+            f("crate:alpha/app", "cargo.manifest_dir", "app".into()),
+            f("crate:alpha/app", "cargo.third_party", list(&["lexopt"])),
+            f(
+                &format!("crate:alpha/{LONG}"),
+                "cargo.targets",
+                list(&["lib"]),
+            ),
+            f(
+                &format!("crate:alpha/{LONG}"),
+                "cargo.manifest_dir",
+                "long".into(),
+            ),
+            f(
+                &format!("crate:alpha/{LONG}"),
+                "cargo.uses",
+                "crate:alpha/core".into(),
+            ),
+            f(
+                &format!("crate:alpha/{LONG}"),
+                "cargo.third_party",
+                0u32.into(),
+            ),
+            f("crate:alpha/low", "cargo.layer", 0u32.into()),
+            f("crate:alpha/low", "cargo.targets", list(&["lib"])),
+            f("crate:alpha/low", "cargo.uses", "crate:alpha/core".into()),
+            f("crate:beta/core", "cargo.targets", list(&["lib"])),
+        ];
+        let repos = [
+            ("alpha".to_string(), PathBuf::from("/r/alpha")),
+            ("beta".to_string(), PathBuf::from("/r/beta")),
+        ];
+        Graph::from_facts(&facts, &repos)
+    }
+
+    fn style() -> Style {
+        Style {
+            colour: false,
+            ascii: false,
+            width: 100,
+        }
+    }
+
+    fn ids(g: &Graph, names: &[&str]) -> Vec<NodeId> {
+        names
+            .iter()
+            .flat_map(|n| find_parts(g, n))
+            .map(|n| n.id.clone())
+            .collect()
+    }
+
+    fn golden(name: &str, actual: &str) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden")
+            .join(name);
+        if std::env::var("AGORA_BLESS").is_ok_and(|v| v == "1") {
+            std::fs::write(&path, actual).expect("write golden");
+            return;
+        }
+        let want =
+            std::fs::read_to_string(&path).expect("golden file exists; run with AGORA_BLESS=1");
+        assert_eq!(
+            actual, want,
+            "{name} differs; run with AGORA_BLESS=1 to update"
+        );
+    }
+
+    fn show(g: &Graph, style: &Style) -> String {
+        let all = ids(g, &["app", "alpha/core", LONG, "beta/core"]);
+        render_parts(g, &all, &Vocab::builtin(), style)
+    }
+
+    #[test]
+    fn part_golden() {
+        golden("part.txt", &show(&graph(), &style()));
+    }
+
+    #[test]
+    fn part_ascii_golden() {
+        let st = Style {
+            ascii: true,
+            ..style()
+        };
+        let out = show(&graph(), &st);
+        assert!(out.is_ascii());
+        golden("part_ascii.txt", &out);
+    }
+
+    #[test]
+    fn part_narrow_golden() {
+        let st = Style {
+            width: 60,
+            ..style()
+        };
+        let out = show(&graph(), &st);
+        golden("part_narrow.txt", &out);
+        assert!(out.lines().all(|l| len(l) <= 60), "a line is too wide");
+    }
+
+    #[test]
+    fn names_match_by_name_or_repo_slash_name() {
+        let g = graph();
+        assert_eq!(find_parts(&g, "core").len(), 2);
+        assert_eq!(find_parts(&g, "beta/core").len(), 1);
+        assert!(find_parts(&g, "nothing").is_empty());
+        assert_eq!(near_names(&g, "cor"), ["core"]);
+        assert_eq!(near_names(&g, "app"), ["app"]);
+    }
+
+    #[test]
+    fn json_keeps_field_order() {
+        let g = graph();
+        let out = render_parts_json(&g, &ids(&g, &["beta/core"]));
+        assert!(out.starts_with("[\n  {\n    \"name\": \"core\",\n    \"repo\": \"beta\","));
+        assert!(out.contains("\"layer\": null"));
+        assert!(out.contains("\"uses\": []"));
+        assert!(out.ends_with("}\n]\n"));
+    }
+}

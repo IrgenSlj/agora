@@ -51,3 +51,38 @@ fn unknown_command_exits_two() {
     let out = agora(&["no-such-command-xyz"]);
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn show_prints_a_card_for_a_known_crate() {
+    let out = agora(&["show", "--plain", "alpha"]);
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8(out.stdout).expect("utf-8");
+    assert!(text.contains("PART CARDS"));
+    assert!(text.contains("alpha"));
+    assert!(text.contains("KINDS OF PART"));
+    assert!(!text.contains('\x1b'));
+}
+
+#[test]
+fn show_json_is_an_array_of_cards() {
+    let out = agora(&["show", "--json", "alpha", "beta"]);
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8(out.stdout).expect("utf-8");
+    assert!(text.starts_with("[\n  {\n    \"name\": \"alpha\","));
+    assert!(text.contains("\"name\": \"beta\""));
+}
+
+#[test]
+fn show_unknown_name_exits_one_and_suggests() {
+    let out = agora(&["show", "alph"]);
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(err.contains("agora: no crate named alph"));
+    assert!(err.contains("alpha"));
+}
+
+#[test]
+fn show_without_a_name_exits_two() {
+    let out = agora(&["show"]);
+    assert_eq!(out.status.code(), Some(2));
+}

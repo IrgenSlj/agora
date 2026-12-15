@@ -6,7 +6,7 @@ mod config;
 use agora_graph::Graph;
 use agora_layout::StackLayout;
 use agora_model::serde_json::{Value, json};
-use agora_model::{Fact, Vocab, now_rfc3339};
+use agora_model::{Fact, NodeId, Vocab, now_rfc3339};
 use agora_source::{RepoConfig, Source};
 use agora_term::{ScanSummary, Style};
 use std::ffi::OsString;
@@ -20,6 +20,8 @@ commands:
   (none)           the home screen
   status [--json]  branch, changes and crates per repository
   map [--json]     the stack: every crate by layer and repository
+  show [--json] <crate>...
+                   one card per crate: kind, layer, uses, used by
   help             this text
   --version        the version
 
@@ -28,6 +30,7 @@ An unknown command runs `agora-<command>` from PATH, if there is one.";
 struct Args {
     command: Option<String>,
     rest: Vec<OsString>,
+    names: Vec<String>,
     json: bool,
     plain: bool,
     ascii: bool,
@@ -47,6 +50,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
     let mut a = Args {
         command: None,
         rest: Vec::new(),
+        names: Vec::new(),
         json: false,
         plain: false,
         ascii: false,
@@ -69,9 +73,12 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
                     .map_err(|_| Failure::Usage("--width needs a number".into()))?;
                 a.width = Some(w);
             }
+            Value(v) if a.command.as_deref() == Some("show") => {
+                a.names.push(v.string().map_err(usage)?);
+            }
             Value(v) if a.command.is_none() => {
                 let v = v.string().map_err(usage)?;
-                if !matches!(v.as_str(), "status" | "map" | "help") {
+                if !matches!(v.as_str(), "status" | "map" | "show" | "help") {
                     a.rest = p.raw_args().map_err(usage)?.collect();
                 }
                 a.command = Some(v);
@@ -202,11 +209,14 @@ fn run() -> Result<ExitCode, Failure> {
         println!("{USAGE}");
         return Ok(ExitCode::SUCCESS);
     }
-    if let Some(name) = command.filter(|c| !matches!(*c, "status" | "map")) {
+    if let Some(name) = command.filter(|c| !matches!(*c, "status" | "map" | "show")) {
         return match external(name, &args.rest) {
             Some(code) => Ok(code),
             None => Err(Failure::Usage(format!("unknown command: {name}"))),
         };
+    }
+    if command == Some("show") && args.names.is_empty() {
+        return Err(Failure::Usage("show needs at least one crate name".into()));
     }
 
     let home = std::env::var_os("HOME")
@@ -246,7 +256,14 @@ fn run() -> Result<ExitCode, Failure> {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
 
+    let shown = if command == Some("show") {
+        find_shown(&graph, &args.names)?
+    } else {
+        Vec::new()
+    };
     let out = match command {
+        Some("show") if args.json => agora_term::render_parts_json(&graph, &shown),
+        Some("show") => agora_term::render_parts(&graph, &shown, &Vocab::builtin(), &style),
         Some("status") if args.json => pretty(&status_json(&graph)),
         Some("status") => agora_term::render_status(&graph, now, &style),
         Some("map") if args.json => pretty(&map_json(&graph)),
@@ -266,6 +283,33 @@ fn run() -> Result<ExitCode, Failure> {
     };
     print!("{out}");
     Ok(ExitCode::SUCCESS)
+}
+
+/// The crates the names point at, or an error that names the ones not found.
+fn find_shown(graph: &Graph, names: &[String]) -> Result<Vec<NodeId>, Failure> {
+    let mut ids: Vec<NodeId> = Vec::new();
+    let mut unknown: Vec<String> = Vec::new();
+    for name in names {
+        let found = agora_term::find_parts(graph, name);
+        if found.is_empty() {
+            let mut msg = format!("no crate named {name}");
+            let near = agora_term::near_names(graph, name);
+            if !near.is_empty() {
+                msg.push_str(&format!("\nclose names: {}", near.join(", ")));
+            }
+            unknown.push(msg);
+        }
+        for n in found {
+            if !ids.contains(&n.id) {
+                ids.push(n.id.clone());
+            }
+        }
+    }
+    if unknown.is_empty() {
+        Ok(ids)
+    } else {
+        Err(Failure::Error(unknown.join("\n")))
+    }
 }
 
 fn pretty(v: &Value) -> String {
