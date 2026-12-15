@@ -282,11 +282,12 @@ fn is_executable(p: &Path) -> bool {
     p.is_file()
 }
 
-/// Colour, glyphs and width from the flags and the environment.
+/// Colour, glyphs and width from the flags and the environment. Colour only on a terminal.
 fn style_of(args: &Args) -> Style {
     let env_set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
     let plain = args.plain
         || args.ascii
+        || !std::io::stdout().is_terminal()
         || env_set("NO_COLOR")
         || std::env::var("TERM").is_ok_and(|t| t == "dumb");
     let width = args

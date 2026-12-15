@@ -395,3 +395,15 @@ fn log_lists_entries_as_a_table_and_check_follows_ascii() {
     assert!(text.lines().all(|l| l.chars().count() <= 60), "{text}");
     let _ = std::fs::remove_dir_all(&state);
 }
+
+#[test]
+fn output_to_a_pipe_has_no_colour() {
+    for cmd in [&["map"][..], &["status"], &["check"], &["show", "alpha"]] {
+        let out = agora(cmd);
+        assert!(!out.stdout.is_empty(), "{cmd:?}");
+        assert!(
+            !out.stdout.contains(&0x1b),
+            "{cmd:?} wrote colour to a pipe"
+        );
+    }
+}
