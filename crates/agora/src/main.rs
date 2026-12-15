@@ -1,6 +1,7 @@
 //! The agora command.
 #![forbid(unsafe_code)]
 
+mod catalogue_cmd;
 mod check_cmd;
 mod config;
 mod log_cmd;
@@ -31,13 +32,24 @@ commands:
                    list the log entries; --verify checks the hash chain
   check [--json] [<repo>...]
                    run the checks; exit 1 when one fails
+  catalogue [-o FILE]
+                   the public crates as JSON; needs a repository marked public
   help             this text
   --version        the version
 
 An unknown command runs `agora-<command>` from PATH, if there is one.";
 
 /// The commands built in; any other name runs `agora-<name>` from PATH.
-const BUILTIN: [&str; 7] = ["status", "map", "show", "draw", "diff", "log", "check"];
+const BUILTIN: [&str; 8] = [
+    "status",
+    "map",
+    "show",
+    "draw",
+    "diff",
+    "log",
+    "check",
+    "catalogue",
+];
 
 struct Args {
     command: Option<String>,
@@ -90,7 +102,9 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
                     .map_err(|_| Failure::Usage("--width needs a number".into()))?;
                 a.width = Some(w);
             }
-            Short('o') | Long("output") if a.command.as_deref() == Some("draw") => {
+            Short('o') | Long("output")
+                if matches!(a.command.as_deref(), Some("draw" | "catalogue")) =>
+            {
                 a.output = Some(PathBuf::from(p.value().map_err(usage)?));
             }
             Value(v) if matches!(a.command.as_deref(), Some("show" | "check")) => {
@@ -311,6 +325,9 @@ fn run() -> Result<ExitCode, Failure> {
     let config =
         config::load(config_path.as_deref(), home.as_deref(), &cwd).map_err(Failure::Error)?;
     let repos = config.repos;
+    if command == Some("catalogue") && config.public.is_empty() {
+        return Err(Failure::Error(catalogue_cmd::NO_PUBLIC.into()));
+    }
     if command == Some("check") {
         let known: Vec<String> = repos.iter().map(|r| r.name.clone()).collect();
         if let Some(m) = check_cmd::unknown_repos(&args.names, &known) {
@@ -330,6 +347,11 @@ fn run() -> Result<ExitCode, Failure> {
         .map(|r| (r.name.clone(), r.path.clone()))
         .collect();
     let graph = Graph::from_facts(&facts, &roots);
+    if command == Some("catalogue") {
+        return catalogue_cmd::catalogue(&graph, &config.public, args.output.as_deref())
+            .map(|()| ExitCode::SUCCESS)
+            .map_err(Failure::Error);
+    }
     if command == Some("check") {
         let (out, failed) = check_cmd::check(&graph, &args.names, args.json);
         print!("{out}");

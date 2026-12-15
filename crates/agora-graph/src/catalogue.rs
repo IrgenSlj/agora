@@ -1,0 +1,263 @@
+//! The catalogue: the public crates, as data that is safe to publish.
+//!
+//! It holds names, kinds, layers and the text the crates state about themselves. It never holds
+//! a path, a branch, a change count, a head id or the content of a file. Nothing from a
+//! repository that is not public gets in, not even as the name of a crate that is used.
+
+use crate::Graph;
+use agora_model::agora_json::{Object, ToJson};
+use agora_model::{Node, Value};
+use std::collections::BTreeSet;
+
+/// The public crates of the public repositories.
+#[derive(Debug, PartialEq)]
+pub struct Catalogue {
+    /// Format version.
+    pub v: u8,
+    /// The public repositories, by name.
+    pub repos: Vec<CatalogueRepo>,
+}
+
+/// One public repository.
+#[derive(Debug, PartialEq)]
+pub struct CatalogueRepo {
+    /// The repository name.
+    pub name: String,
+    /// Its crates, by name.
+    pub crates: Vec<CatalogueCrate>,
+}
+
+/// One crate: what it is, where it sits and what it uses.
+#[derive(Debug, PartialEq)]
+pub struct CatalogueCrate {
+    /// The crate name.
+    pub name: String,
+    /// What kind of part it is.
+    pub kind: String,
+    /// Its layer, if known.
+    pub layer: Option<u8>,
+    /// What the crate says it is, if anything.
+    pub description: Option<String>,
+    /// Its licence, if stated.
+    pub licence: Option<String>,
+    /// Its version.
+    pub version: Option<String>,
+    /// Its Rust edition.
+    pub edition: Option<String>,
+    /// Its target kinds, sorted.
+    pub targets: Vec<String>,
+    /// Its modules, sorted.
+    pub modules: Vec<String>,
+    /// Public crates it uses, sorted.
+    pub uses: Vec<String>,
+}
+
+/// Builds the catalogue for the repositories named in `public`.
+pub fn catalogue(graph: &Graph, public: &[String]) -> Catalogue {
+    let names: BTreeSet<&String> = public.iter().collect();
+    let repos = graph
+        .repos()
+        .into_iter()
+        .filter(|r| names.contains(&r.name))
+        .map(|r| r.name.as_str())
+        .collect::<BTreeSet<&str>>()
+        .into_iter()
+        .map(|name| CatalogueRepo {
+            name: name.to_string(),
+            crates: graph
+                .crates_in(name)
+                .into_iter()
+                .map(|n| krate(graph, n, &names))
+                .collect(),
+        })
+        .collect();
+    Catalogue { v: 1, repos }
+}
+
+fn krate(graph: &Graph, node: &Node, public: &BTreeSet<&String>) -> CatalogueCrate {
+    let text = |key: &str| {
+        node.attrs
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    };
+    let list = |key: &str| -> Vec<String> {
+        let set: BTreeSet<String> = node
+            .attrs
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        set.into_iter().collect()
+    };
+    let uses: BTreeSet<String> = graph
+        .uses(&node.id)
+        .into_iter()
+        .filter_map(|id| graph.node(id))
+        .filter(|n| public.contains(&n.repo))
+        .map(|n| n.name.clone())
+        .collect();
+    CatalogueCrate {
+        name: node.name.clone(),
+        kind: node.kind.clone(),
+        layer: node.layer,
+        description: node.description.clone(),
+        licence: text("cargo.license"),
+        version: text("cargo.version"),
+        edition: text("cargo.edition"),
+        targets: list("cargo.targets"),
+        modules: list("cargo.modules"),
+        uses: uses.into_iter().collect(),
+    }
+}
+
+impl ToJson for CatalogueCrate {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("name", &self.name)
+                .with("kind", &self.kind)
+                .with("layer", self.layer)
+                .with("description", &self.description)
+                .with("licence", &self.licence)
+                .with("version", &self.version)
+                .with("edition", &self.edition)
+                .with("targets", &self.targets)
+                .with("modules", &self.modules)
+                .with("uses", &self.uses),
+        )
+    }
+}
+
+impl ToJson for CatalogueRepo {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("name", &self.name)
+                .with("crates", &self.crates),
+        )
+    }
+}
+
+impl ToJson for Catalogue {
+    fn to_json(&self) -> Value {
+        Value::Object(Object::new().with("v", self.v).with("repos", &self.repos))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use agora_model::agora_json::to_canonical;
+    use agora_model::{Fact, json};
+    use std::path::PathBuf;
+
+    fn f(subject: &str, key: &str, value: Value) -> Fact {
+        Fact::new(subject, key, value, "test", "t")
+    }
+
+    fn graph() -> Graph {
+        let mut facts = Vec::new();
+        for (repo, name, dir) in [
+            ("pub", "zed", "/home/someone/x/zed"),
+            ("pub", "abe", "/home/someone/x/abe"),
+            ("priv", "secret", "/home/someone/y/secret"),
+        ] {
+            let s = format!("crate:{repo}/{name}");
+            facts.push(f(&s, "cargo.manifest_dir", json!(dir)));
+            facts.push(f(&s, "cargo.targets", json!(["lib", "bin"])));
+            facts.push(f(&s, "cargo.modules", json!(["b", "a"])));
+            facts.push(f(&s, "cargo.license", json!("MIT")));
+        }
+        facts.push(f("crate:pub/abe", "cargo.layer", json!(2)));
+        facts.push(f(
+            "crate:pub/abe",
+            "cargo.description",
+            json!("Does things"),
+        ));
+        facts.push(f("crate:pub/zed", "cargo.uses", json!("crate:pub/abe")));
+        facts.push(f("crate:pub/zed", "cargo.uses", json!("crate:priv/secret")));
+        facts.push(f("crate:pub/abe", "cargo.uses", json!("crate:priv/secret")));
+        facts.push(f("repo:pub", "git.branch", json!("feature/hidden-branch")));
+        facts.push(f("repo:pub", "git.head", json!("deadbeef1234")));
+        facts.push(f("repo:priv", "git.branch", json!("private-branch")));
+        let repos = [
+            ("pub".to_string(), PathBuf::from("/home/someone/x")),
+            ("priv".to_string(), PathBuf::from("/home/someone/y")),
+        ];
+        Graph::from_facts(&facts, &repos)
+    }
+
+    fn public() -> Vec<String> {
+        vec!["pub".to_string()]
+    }
+
+    #[test]
+    fn crates_come_in_name_order_and_lists_are_sorted() {
+        let c = catalogue(&graph(), &public());
+        assert_eq!(c.repos.len(), 1);
+        let names: Vec<&str> = c.repos[0].crates.iter().map(|k| k.name.as_str()).collect();
+        assert_eq!(names, ["abe", "zed"]);
+        assert_eq!(c.repos[0].crates[0].targets, ["bin", "lib"]);
+        assert_eq!(c.repos[0].crates[0].modules, ["a", "b"]);
+    }
+
+    #[test]
+    fn repositories_come_in_name_order() {
+        let both = vec!["pub".to_string(), "priv".to_string()];
+        let c = catalogue(&graph(), &both);
+        let names: Vec<&str> = c.repos.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["priv", "pub"]);
+    }
+
+    #[test]
+    fn missing_things_are_null() {
+        let c = catalogue(&graph(), &public());
+        let zed = &c.repos[0].crates[1];
+        assert_eq!(zed.layer, None);
+        assert_eq!(zed.description, None);
+        let json = to_canonical(&zed.to_json());
+        assert!(json.contains(r#""layer":null"#), "{json}");
+        assert!(json.contains(r#""description":null"#), "{json}");
+    }
+
+    #[test]
+    fn private_uses_are_dropped() {
+        let c = catalogue(&graph(), &public());
+        assert_eq!(c.repos[0].crates[1].uses, ["abe"]);
+        assert!(c.repos[0].crates[0].uses.is_empty());
+    }
+
+    #[test]
+    fn no_public_repository_gives_an_empty_catalogue() {
+        assert!(catalogue(&graph(), &[]).repos.is_empty());
+    }
+
+    #[test]
+    fn two_runs_give_the_same_bytes() {
+        let a = to_canonical(&catalogue(&graph(), &public()).to_json());
+        let b = to_canonical(&catalogue(&graph(), &public()).to_json());
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn nothing_private_leaks() {
+        let both_ways = [public(), vec!["pub".to_string(), "priv".to_string()]];
+        let text = to_canonical(&catalogue(&graph(), &both_ways[0]).to_json());
+        for secret in [
+            "/home/someone",
+            "someone",
+            "hidden-branch",
+            "deadbeef",
+            "private-branch",
+            "priv",
+            "secret",
+            "manifest_dir",
+        ] {
+            assert!(!text.contains(secret), "{secret} leaked: {text}");
+        }
+    }
+}
