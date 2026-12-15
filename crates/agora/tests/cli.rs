@@ -53,3 +53,37 @@ fn unknown_command_exits_two() {
     let out = agora(&["no-such-command-xyz"]);
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn a_plate_in_the_configuration_places_a_crate() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../agora-source/tests/fixtures/ws");
+    let fixture = std::fs::canonicalize(fixture).expect("fixture exists");
+    let dir = std::env::temp_dir().join(format!("agora-cli-plate-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = dir.join("config.json");
+    let text = format!(
+        r#"{{"v":1,"repos":[{{"name":"fx","path":{:?}}}],"plates":{{"fx":{{"beta":3,"ghost":2}}}}}}"#,
+        fixture.to_string_lossy()
+    );
+    std::fs::write(&file, text).expect("write config");
+    let out = Command::new(env!("CARGO_BIN_EXE_agora"))
+        .args(["map", "--json"])
+        .env("AGORA_CONFIG", &file)
+        .output()
+        .expect("agora runs");
+    assert!(out.status.success());
+    let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+    let nodes = v.get("nodes").and_then(|v| v.as_array()).expect("nodes");
+    let beta = nodes
+        .iter()
+        .find(|n| n.get("id").and_then(|v| v.as_str()) == Some("crate:fx/beta"))
+        .expect("beta");
+    assert_eq!(beta.get("layer").and_then(|v| v.as_u64()), Some(3));
+    let stray = v
+        .get("stray_plates")
+        .and_then(|v| v.as_array())
+        .expect("stray");
+    assert_eq!(stray.len(), 1);
+    assert_eq!(stray[0].as_str(), Some("crate:fx/ghost"));
+    assert_eq!(nodes.len(), 3);
+}

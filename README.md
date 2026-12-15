@@ -19,6 +19,18 @@ Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 
 Without it, Agora maps the current directory.
 
+To place crates of a repository Agora only reads, add a `plates` member. A plate is a layer
+number from 0 to 7, or an object with `layer` and an optional `kind`. A crate's own
+`[package.metadata.agora]` always wins over its plate.
+
+```json
+{ "v": 1,
+  "repos": [ { "name": "alpha", "path": "~/alpha" } ],
+  "plates": {
+    "alpha": { "alpha-core": 1, "alpha-daemon": { "layer": 4, "kind": "machine" } }
+  } }
+```
+
 `feed/revocations.json` stays here because published versions of the earlier TypeScript tool
 (`agora-hub` on npm, tag `v0.7.0`) download it from this branch.
 
