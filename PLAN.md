@@ -2,22 +2,56 @@
 
 Each step replaces something done by hand today and is used as soon as it lands.
 
-1. **Map.** Done: model, sources (git, Cargo), graph, stack layout, terminal renderer.
-   Commands: `agora`, `agora status`, `agora map`.
-   - Next for the map: show a repository's shared crate prefix once in the column head;
-     wrap long layer names instead of cutting them; put labelled repositories first.
-   - The terminal logo is one constant in `agora-term`; it will be redrawn from the Confu
-     typeface shapes.
-2. **Log.** Each scan appends facts to a hash-chained log; `agora diff` shows what changed.
-3. **Check.** Rules over the graph: the layer rule, the house floor, licences, descriptions.
-   Duplicate code across repositories.
-4. **Draw.** `agora draw`: one static HTML + SVG page of the stack, each part with its kind and a
-   one-line explanation, cards on click, zoom from all repositories down to modules. Headings in
-   Confu (SIL Open Font License), text in a monospace face, a green phosphor screen.
-5. **Show.** `agora show <crate>`: a part card with kind, layer, depth, description, what it
-   uses and what uses it, outside crates, modules, and how to add a missing label.
-6. **Catalogue.** `catalogue.json` and a public view of public repositories.
-7. **Labels.** Descriptions and layer labels in every mapped crate.
+Two lanes run side by side: the screen (what a person sees) and the engine (what Agora knows).
+Each lane owns its crates, so the two never edit the same file. The `agora` binary is shared:
+each lane adds its own command.
 
-Reserved for later: bench (keep-or-revert experiments), foundry (build, sign, release),
-contract (preview, grant, receipt, undo for agents), door (agents query the map).
+| Lane | Owns |
+|---|---|
+| Screen | `agora-term`, `agora-layout`, `agora-draw`, the golden files |
+| Engine | `agora-json`, `agora-model`, `agora-source`, `agora-graph`, `agora-log`, `agora-check` |
+
+## Done
+
+1. **Map.** Model, sources (git, Cargo), graph, stack layout, terminal renderer.
+   Commands: `agora`, `agora status`, `agora map`.
+
+## Next
+
+Screen lane, in order:
+
+- **S1. Screens.** Home, status and map follow the approved design: a wordmark drawn from the
+  Confu typeface, counts (labelled, described, layer violations), headings, a footer bar; the map
+  shows a repository's shared crate prefix once, wraps long layer names and cuts no names.
+- **S2. Show.** `agora show <crate>...`: a part card with kind, repository, layer, depth,
+  description, what it uses and what uses it, outside crates, modules, release, and how to add
+  a missing plate.
+- **S3. Draw.** `agora draw`: one static HTML + SVG file of the home, map and part cards; cards
+  on click; zoom from repositories down to modules. Headings in Confu when the mapped font
+  repository is present (read at run time, never stored here), text in a monospace face, a green
+  phosphor screen. The page makes no network requests.
+
+Engine lane, in order:
+
+- **E1. JSON.** `agora-json` (layer 0, no dependencies): a strict reader (RFC 8259 and I-JSON),
+  compact, pretty and canonical (RFC 8785) writers, typed conversion without macros.
+- **E2. Own JSON everywhere.** Every crate moves off serde and serde_json; golden files stay
+  byte-identical. Allowed dependencies: lexopt only.
+- **E3. Plates in the configuration.** Place a crate on a layer without editing its repository;
+  the crate's own plate wins.
+- **E4. Log.** Each scan appends facts to a hash-chained log (canonical JSON, SHA-256 written
+  here); `agora diff` shows what changed.
+- **E5. Check.** Rules over the graph as `Check` modules: the layer rule, the house floor,
+  licences, descriptions. `agora check`.
+
+## Later
+
+6. **Catalogue.** `catalogue.json` and a public view of public repositories.
+7. **Labels.** Plates and descriptions in every mapped crate, added in each repository.
+8. **Duplicates.** Duplicate code across repositories.
+
+Reserved: bench (keep-or-revert experiments), foundry (build, sign, release), contract (preview,
+grant, receipt, undo for agents), door (agents query the map).
+
+Not now: a full-screen interactive terminal. It needs raw terminal mode, so unsafe code or a
+dependency.
