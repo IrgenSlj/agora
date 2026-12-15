@@ -16,13 +16,18 @@ each lane adds its own command.
 1. **Map.** Model, sources (git, Cargo), graph, stack layout, terminal renderer.
    Commands: `agora`, `agora status`, `agora map`.
 
+- **S1. Screens.** Home, status and map follow the approved design: the Confu wordmark in half
+  blocks, counts, headings, a footer bar. The map shows each repository's crate prefix once and
+  wraps long names instead of cutting them.
+- **E1. JSON.** `agora-json` (layer 0, no dependencies): a strict reader (RFC 8259 and I-JSON),
+  compact, pretty and canonical (RFC 8785) writers, typed conversion without macros. On the
+  public parsing suite it accepts nothing invalid and never panics; it rejects duplicate names
+  on purpose. Two million random numbers read back exactly.
+
 ## Next
 
 Screen lane, in order:
 
-- **S1. Screens.** Home, status and map follow the approved design: a wordmark drawn from the
-  Confu typeface, counts (labelled, described, layer violations), headings, a footer bar; the map
-  shows a repository's shared crate prefix once, wraps long layer names and cuts no names.
 - **S2. Show.** `agora show <crate>...`: a part card with kind, repository, layer, depth,
   description, what it uses and what uses it, outside crates, modules, release, and how to add
   a missing plate.
@@ -33,10 +38,9 @@ Screen lane, in order:
 
 Engine lane, in order:
 
-- **E1. JSON.** `agora-json` (layer 0, no dependencies): a strict reader (RFC 8259 and I-JSON),
-  compact, pretty and canonical (RFC 8785) writers, typed conversion without macros.
-- **E2. Own JSON everywhere.** Every crate moves off serde and serde_json; golden files stay
-  byte-identical. Allowed dependencies: lexopt only.
+- **E2. Own JSON everywhere.** Every crate moves off serde and serde_json; output stays
+  byte-identical. Allowed dependencies: lexopt only. Adds the `cargo.modules` fact for the part
+  card.
 - **E3. Plates in the configuration.** Place a crate on a layer without editing its repository;
   the crate's own plate wins.
 - **E4. Log.** Each scan appends facts to a hash-chained log (canonical JSON, SHA-256 written
