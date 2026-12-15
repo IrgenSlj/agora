@@ -1,2 +1,313 @@
 //! The graph of parts, built from facts on every run.
 #![forbid(unsafe_code)]
+
+use agora_model::serde_json::Value;
+use agora_model::{Edge, EdgeKind, Fact, Node, NodeId};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
+
+/// Nodes and edges, with the queries the views need.
+#[derive(Debug, Default)]
+pub struct Graph {
+    nodes: Vec<Node>,
+    edges: Vec<Edge>,
+    index: HashMap<NodeId, usize>,
+}
+
+/// Kinds of target that make a crate a library.
+const LIB_TARGETS: [&str; 5] = ["lib", "rlib", "cdylib", "staticlib", "dylib"];
+
+impl Graph {
+    /// Builds the graph. `repos` lists each repository's name and absolute path, in order.
+    pub fn from_facts(facts: &[Fact], repos: &[(String, PathBuf)]) -> Graph {
+        let mut g = Graph::default();
+        let mut by_subject: BTreeMap<&str, Vec<&Fact>> = BTreeMap::new();
+        for f in facts {
+            by_subject.entry(&f.subject).or_default().push(f);
+        }
+        let none: Vec<&Fact> = Vec::new();
+        let mut crate_dirs: HashMap<PathBuf, NodeId> = HashMap::new();
+        let mut pending_paths: Vec<(NodeId, PathBuf)> = Vec::new();
+
+        for (name, root) in repos {
+            let id = NodeId(format!("repo:{name}"));
+            let mut node = new_node(id.clone(), "repo", name, name);
+            for f in by_subject.get(id.0.as_str()).unwrap_or(&none) {
+                node.attrs.insert(f.key.clone(), f.value.clone());
+            }
+            g.add(node);
+            let prefix = format!("crate:{name}/");
+            for (subject, fs) in by_subject.range::<&str, _>(prefix.as_str()..) {
+                let Some(crate_name) = subject.strip_prefix(&prefix) else {
+                    break;
+                };
+                let cid = NodeId((*subject).to_string());
+                let mut node = new_node(cid.clone(), "component", crate_name, name);
+                for f in fs {
+                    match (f.key.as_str(), &f.value) {
+                        ("cargo.uses", Value::String(to)) => {
+                            g.edges.push(Edge {
+                                from: cid.clone(),
+                                to: NodeId(to.clone()),
+                                kind: EdgeKind::Uses,
+                            });
+                        }
+                        ("cargo.uses_path", Value::String(p)) => {
+                            pending_paths.push((cid.clone(), PathBuf::from(p)));
+                        }
+                        _ => {
+                            node.attrs.insert(f.key.clone(), f.value.clone());
+                        }
+                    }
+                }
+                node.layer = node
+                    .attrs
+                    .get("cargo.layer")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u8::try_from(n).ok());
+                node.description = node
+                    .attrs
+                    .get("cargo.description")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                node.kind = match node.attrs.get("cargo.kind").and_then(Value::as_str) {
+                    Some(k) => k.to_string(),
+                    None => derived_kind(&node),
+                };
+                if let Some(dir) = node.attrs.get("cargo.manifest_dir").and_then(Value::as_str) {
+                    crate_dirs.insert(root.join(dir), cid.clone());
+                }
+                g.edges.push(Edge {
+                    from: NodeId(format!("repo:{name}")),
+                    to: cid,
+                    kind: EdgeKind::Contains,
+                });
+                g.add(node);
+            }
+        }
+        for (from, path) in pending_paths {
+            if let Some(to) = crate_dirs.get(&path) {
+                g.edges.push(Edge {
+                    from,
+                    to: to.clone(),
+                    kind: EdgeKind::Uses,
+                });
+            }
+        }
+        // Drop edges to crates that are not in the graph.
+        let known: HashSet<&NodeId> = g.index.keys().collect();
+        let keep: Vec<Edge> = g
+            .edges
+            .iter()
+            .filter(|e| known.contains(&e.to))
+            .cloned()
+            .collect();
+        g.edges = keep;
+        g
+    }
+
+    fn add(&mut self, node: Node) {
+        self.index.insert(node.id.clone(), self.nodes.len());
+        self.nodes.push(node);
+    }
+
+    /// Every node: repositories first, then crates, in order.
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
+    }
+
+    /// Every edge.
+    pub fn edges(&self) -> &[Edge] {
+        &self.edges
+    }
+
+    /// Looks a node up by id.
+    pub fn node(&self, id: &NodeId) -> Option<&Node> {
+        self.index.get(id).map(|&i| &self.nodes[i])
+    }
+
+    /// The repository nodes, in configuration order.
+    pub fn repos(&self) -> Vec<&Node> {
+        self.nodes.iter().filter(|n| n.kind == "repo").collect()
+    }
+
+    /// The crates of one repository, sorted by name.
+    pub fn crates_in(&self, repo: &str) -> Vec<&Node> {
+        let mut v: Vec<&Node> = self
+            .nodes
+            .iter()
+            .filter(|n| n.kind != "repo" && n.repo == repo)
+            .collect();
+        v.sort_by(|a, b| a.name.cmp(&b.name));
+        v
+    }
+
+    /// What a node uses.
+    pub fn uses(&self, id: &NodeId) -> Vec<&NodeId> {
+        self.uses_edges()
+            .filter(|e| &e.from == id)
+            .map(|e| &e.to)
+            .collect()
+    }
+
+    /// What uses a node.
+    pub fn used_by(&self, id: &NodeId) -> Vec<&NodeId> {
+        self.uses_edges()
+            .filter(|e| &e.to == id)
+            .map(|e| &e.from)
+            .collect()
+    }
+
+    fn uses_edges(&self) -> impl Iterator<Item = &Edge> {
+        self.edges.iter().filter(|e| e.kind == EdgeKind::Uses)
+    }
+
+    /// The longest chain of uses inside one repository, 0 for a crate that uses nothing there.
+    pub fn depth(&self, id: &NodeId) -> usize {
+        self.depth_of(id, &mut Vec::new())
+    }
+
+    fn depth_of(&self, id: &NodeId, path: &mut Vec<NodeId>) -> usize {
+        let Some(me) = self.node(id) else { return 0 };
+        path.push(id.clone());
+        let mut best = 0;
+        for to in self.uses(id) {
+            let same_repo = self.node(to).is_some_and(|n| n.repo == me.repo);
+            if same_repo && !path.contains(to) {
+                best = best.max(1 + self.depth_of(to, path));
+            }
+        }
+        path.pop();
+        best
+    }
+
+    /// Uses edges that depend upward: both layers known and the user sits lower.
+    pub fn layer_violations(&self) -> Vec<(NodeId, NodeId)> {
+        self.uses_edges()
+            .filter_map(|e| {
+                let (a, b) = (self.node(&e.from)?, self.node(&e.to)?);
+                (a.layer? < b.layer?).then(|| (e.from.clone(), e.to.clone()))
+            })
+            .collect()
+    }
+}
+
+fn new_node(id: NodeId, kind: &str, name: &str, repo: &str) -> Node {
+    Node {
+        id,
+        kind: kind.to_string(),
+        name: name.to_string(),
+        repo: repo.to_string(),
+        layer: None,
+        description: None,
+        attrs: BTreeMap::new(),
+    }
+}
+
+/// Library targets make a component; a binary alone makes a tool.
+fn derived_kind(node: &Node) -> String {
+    let targets: Vec<&str> = node
+        .attrs
+        .get("cargo.targets")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let is_lib = targets
+        .iter()
+        .any(|t| LIB_TARGETS.contains(t) || *t == "proc-macro");
+    if !is_lib && targets.contains(&"bin") {
+        "tool".to_string()
+    } else {
+        "component".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use agora_model::serde_json::json;
+
+    fn f(subject: &str, key: &str, value: Value) -> Fact {
+        Fact::new(subject, key, value, "test", "t")
+    }
+
+    fn krate(repo: &str, name: &str, dir: &str, layer: Option<u8>, targets: Value) -> Vec<Fact> {
+        let s = format!("crate:{repo}/{name}");
+        let mut v = vec![
+            f(&s, "cargo.manifest_dir", json!(dir)),
+            f(&s, "cargo.targets", targets),
+        ];
+        if let Some(l) = layer {
+            v.push(f(&s, "cargo.layer", json!(l)));
+        }
+        v
+    }
+
+    fn id(s: &str) -> NodeId {
+        NodeId(s.to_string())
+    }
+
+    fn sample() -> Graph {
+        let mut facts = Vec::new();
+        facts.extend(krate("one", "low", "low", Some(1), json!(["lib"])));
+        facts.extend(krate("one", "mid", "mid", None, json!(["lib"])));
+        facts.extend(krate("one", "top", "top", Some(0), json!(["bin"])));
+        facts.push(f("crate:one/mid", "cargo.uses", json!("crate:one/low")));
+        facts.push(f("crate:one/top", "cargo.uses", json!("crate:one/mid")));
+        facts.push(f("crate:one/top", "cargo.uses", json!("crate:one/low")));
+        facts.extend(krate("two", "far", "far", None, json!(["lib"])));
+        facts.push(f("crate:two/far", "cargo.uses_path", json!("/r/one/low")));
+        let repos = [
+            ("one".to_string(), PathBuf::from("/r/one")),
+            ("two".to_string(), PathBuf::from("/r/two")),
+        ];
+        Graph::from_facts(&facts, &repos)
+    }
+
+    #[test]
+    fn nodes_and_kinds() {
+        let g = sample();
+        assert_eq!(g.repos().len(), 2);
+        assert_eq!(g.crates_in("one").len(), 3);
+        assert_eq!(g.node(&id("crate:one/top")).expect("top").kind, "tool");
+        assert_eq!(g.node(&id("crate:one/low")).expect("low").kind, "component");
+    }
+
+    #[test]
+    fn depth_counts_the_longest_chain() {
+        let g = sample();
+        assert_eq!(g.depth(&id("crate:one/low")), 0);
+        assert_eq!(g.depth(&id("crate:one/mid")), 1);
+        assert_eq!(g.depth(&id("crate:one/top")), 2);
+        assert_eq!(g.depth(&id("crate:two/far")), 0);
+    }
+
+    #[test]
+    fn depth_survives_a_cycle() {
+        let mut facts = krate("c", "a", "a", None, json!(["lib"]));
+        facts.extend(krate("c", "b", "b", None, json!(["lib"])));
+        facts.push(f("crate:c/a", "cargo.uses", json!("crate:c/b")));
+        facts.push(f("crate:c/b", "cargo.uses", json!("crate:c/a")));
+        let g = Graph::from_facts(&facts, &[("c".to_string(), PathBuf::from("/c"))]);
+        assert_eq!(g.depth(&id("crate:c/a")), 1);
+    }
+
+    #[test]
+    fn cross_repo_edge_by_path() {
+        let g = sample();
+        assert_eq!(g.uses(&id("crate:two/far")), [&id("crate:one/low")]);
+        assert_eq!(g.used_by(&id("crate:one/low")).len(), 3);
+        assert_eq!(g.depth(&id("crate:two/far")), 0);
+    }
+
+    #[test]
+    fn upward_dependency_is_a_violation() {
+        let g = sample();
+        assert_eq!(
+            g.layer_violations(),
+            [(id("crate:one/top"), id("crate:one/low"))]
+        );
+    }
+}

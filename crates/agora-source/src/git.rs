@@ -1,0 +1,138 @@
+//! Reads branch, head, changes and unpushed commits with read-only git calls.
+
+use crate::{RepoConfig, Source, SourceError, run};
+use agora_model::{Fact, now_rfc3339};
+use serde_json::{Value, json};
+use std::path::Path;
+
+/// The git source.
+pub struct Git;
+
+/// Runs read-only git. `None` means git ran and failed.
+fn git(dir: &Path, args: &[&str]) -> Result<Option<String>, SourceError> {
+    let mut full = vec!["--no-optional-locks"];
+    full.extend_from_slice(args);
+    let ran = run("git", &full, dir)?;
+    Ok(ran.ok.then(|| ran.stdout.trim().to_string()))
+}
+
+impl Source for Git {
+    fn name(&self) -> &'static str {
+        "git"
+    }
+
+    fn scan(&self, repo: &RepoConfig) -> Result<Vec<Fact>, SourceError> {
+        let at = now_rfc3339();
+        let subject = format!("repo:{}", repo.name);
+        let mut facts = Vec::new();
+        let mut put = |key: &str, value: Value| {
+            facts.push(Fact::new(&subject, key, value, "git", &at));
+        };
+        if !repo.path.exists() {
+            put("repo.missing", json!(true));
+            return Ok(facts);
+        }
+        let dir = &repo.path;
+        if git(dir, &["rev-parse", "--is-inside-work-tree"])?.as_deref() != Some("true") {
+            return Ok(facts);
+        }
+        if let Some(b) = git(dir, &["rev-parse", "--abbrev-ref", "HEAD"])? {
+            put("git.branch", json!(b));
+        }
+        if let Some(h) = git(dir, &["rev-parse", "--short", "HEAD"])? {
+            put("git.head", json!(h));
+        }
+        if let Some(s) = git(dir, &["status", "--porcelain"])? {
+            put("git.changes", json!(s.lines().count()));
+        }
+        let unpushed =
+            git(dir, &["rev-list", "--count", "@{u}..HEAD"])?.and_then(|n| n.parse::<u64>().ok());
+        put("git.unpushed", unpushed.map_or(Value::Null, |n| json!(n)));
+        if let Some(t) =
+            git(dir, &["log", "-1", "--format=%ct"])?.and_then(|t| t.parse::<u64>().ok())
+        {
+            put("git.last_commit", json!(t));
+        }
+        Ok(facts)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::process::Command;
+
+    fn sh(dir: &Path, args: &[&str]) {
+        let ok = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(dir)
+            .status()
+            .expect("git runs")
+            .success();
+        assert!(ok, "git {args:?} failed");
+    }
+
+    fn value(facts: &[Fact], key: &str) -> Value {
+        facts
+            .iter()
+            .find(|f| f.key == key)
+            .unwrap_or_else(|| panic!("no fact {key}"))
+            .value
+            .clone()
+    }
+
+    #[test]
+    fn reads_a_fresh_repository() {
+        let dir = std::env::temp_dir().join(format!("agora-git-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
+        sh(&dir, &["init", "-q", "-b", "main"]);
+        fs::write(dir.join("a.txt"), "a").expect("write");
+        sh(&dir, &["add", "a.txt"]);
+        sh(&dir, &["commit", "-q", "-m", "one"]);
+        fs::write(dir.join("b.txt"), "b").expect("write");
+        let repo = RepoConfig {
+            name: "t".into(),
+            path: dir.clone(),
+        };
+        let facts = Git.scan(&repo).expect("scans");
+        assert_eq!(value(&facts, "git.branch"), json!("main"));
+        assert_eq!(value(&facts, "git.changes"), json!(1));
+        assert_eq!(value(&facts, "git.unpushed"), Value::Null);
+        assert!(
+            value(&facts, "git.head")
+                .as_str()
+                .is_some_and(|h| h.len() >= 7)
+        );
+        assert!(value(&facts, "git.last_commit").is_u64());
+        assert!(facts.iter().all(|f| f.subject == "repo:t"));
+        fs::remove_dir_all(&dir).expect("cleanup");
+    }
+
+    #[test]
+    fn missing_path_and_plain_folder() {
+        let gone = std::env::temp_dir().join("agora-git-test-gone-dir");
+        let facts = Git
+            .scan(&RepoConfig {
+                name: "g".into(),
+                path: gone,
+            })
+            .expect("scans");
+        assert_eq!(facts.len(), 1);
+        assert_eq!(facts[0].key, "repo.missing");
+
+        let plain = std::env::temp_dir().join(format!("agora-git-plain-{}", std::process::id()));
+        fs::create_dir_all(&plain).expect("temp dir");
+        let facts = Git
+            .scan(&RepoConfig {
+                name: "p".into(),
+                path: plain.clone(),
+            })
+            .expect("scans");
+        fs::remove_dir_all(&plain).expect("cleanup");
+        assert!(facts.is_empty());
+    }
+}

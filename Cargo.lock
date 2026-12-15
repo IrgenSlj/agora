@@ -12,6 +12,7 @@ dependencies = [
  "agora-source",
  "agora-term",
  "lexopt",
+ "serde",
  "serde_json",
 ]
 

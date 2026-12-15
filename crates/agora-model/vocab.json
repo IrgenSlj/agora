@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "kinds": [
+    { "id": "repo", "label": "repo", "glyph": "▣", "ascii": "#", "meaning": "a git repository" },
+    { "id": "product", "label": "product", "glyph": "◆", "ascii": "@", "meaning": "something a person installs and uses" },
+    { "id": "machine", "label": "machine", "glyph": "◎", "ascii": "*", "meaning": "a long-running program: a daemon, an engine, a server" },
+    { "id": "tool", "label": "tool", "glyph": "▸", "ascii": ">", "meaning": "a program that runs and ends" },
+    { "id": "component", "label": "component", "glyph": "■", "ascii": "o", "meaning": "a library crate" },
+    { "id": "part", "label": "part", "glyph": "·", "ascii": ".", "meaning": "a module inside a crate" },
+    { "id": "format", "label": "format", "glyph": "◇", "ascii": "=", "meaning": "a data shape that crosses a boundary" }
+  ],
+  "layers": [
+    { "n": 0, "name": "Primitives", "holds": "maths, strict JSON, hashing, atomic write, transport" },
+    { "n": 1, "name": "Contracts", "holds": "traits, units, schemas, file formats, command tables" },
+    { "n": 2, "name": "Modules and adapters", "holds": "things that plug into a contract" },
+    { "n": 3, "name": "Engines", "holds": "what runs the modules" },
+    { "n": 4, "name": "Session", "holds": "documents, history, migrations, vaults" },
+    { "n": 5, "name": "Control, surface, render", "holds": "commands, permissions, gestures, previews" },
+    { "n": 6, "name": "Hosts", "holds": "CLI, daemon, web, native shell, plugin, MCP server" },
+    { "n": 7, "name": "Interface", "holds": "widgets, app screens" }
+  ]
+}

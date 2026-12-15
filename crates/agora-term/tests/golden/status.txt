@@ -1,0 +1,5 @@
+REPO   BRANCH   HEAD     CHANGES  UNPUSHED  CRATES  LABELLED  DESCRIBED  LAST COMMIT
+────────────────────────────────────────────────────────────────────────────────────
+alpha  main     abc1234  2        0         3       2/3       1/3        3h
+beta   dev      def5678  0        ?         1       1/1       0/1        2d
+gone   missing
