@@ -1,0 +1,70 @@
+name: preview
+
+# A draft of the public page, built from main after every push, even when the
+# checks fail. The page says it is work in progress and asks search engines
+# not to index it. The repository variable PREVIEW_REPOS lists the other
+# public repositories to draw, by name; without it, only this one is drawn.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      REPOS: ${{ vars.PREVIEW_REPOS }}
+      OWNER: ${{ github.repository_owner }}
+      SHA: ${{ github.sha }}
+      AGORA: agora/target/release/agora
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: agora
+          persist-credentials: false
+      - run: rustup toolchain install
+        working-directory: agora
+      - run: cargo build --release --locked
+        working-directory: agora
+      - name: Fetch the repositories to draw
+        run: |
+          for r in $REPOS; do
+            case $r in *[!A-Za-z0-9._-]*) echo "bad repository name: $r"; exit 1;; esac
+            git clone --quiet --depth 1 "https://github.com/$OWNER/$r.git" "$r"
+          done
+      - name: Draw the page
+        run: |
+          cfg='{"v":1,"repos":[{"name":"agora","path":"agora","public":true}'
+          for r in $REPOS; do
+            cfg="$cfg"',{"name":"'"$r"'","path":"'"$r"'","public":true}'
+          done
+          printf '%s]}\n' "$cfg" > agora.json
+          export AGORA_CONFIG="$PWD/agora.json"
+          mkdir -p _site
+          "$AGORA" draw --public -o page.html
+          "$AGORA" catalogue -o _site/catalogue.json
+          note="<p style=\"margin:0 0 16px;padding:4px 8px;border:1px solid #FFB000;color:#FFB000\">WORK IN PROGRESS · draft of main at ${SHA:0:7}, $(date -u +%F) · not ready</p>"
+          sed -e 's|<head>|<head><meta name="robots" content="noindex">|' \
+              -e "s|<body>|<body>$note|" page.html > _site/index.html
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
