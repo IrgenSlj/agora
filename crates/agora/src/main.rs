@@ -4,6 +4,7 @@
 mod catalogue_cmd;
 mod check_cmd;
 mod config;
+mod dupes_cmd;
 mod log_cmd;
 
 use agora_graph::Graph;
@@ -34,13 +35,15 @@ commands:
                    run the checks; exit 1 when one fails
   catalogue [-o FILE]
                    the public crates as JSON; needs a repository marked public
+  dupes [--json] [--min N] [<repo>...]
+                   code in more than one crate; --min is the fewest tokens
   help             this text
   --version        the version
 
 An unknown command runs `agora-<command>` from PATH, if there is one.";
 
 /// The commands built in; any other name runs `agora-<name>` from PATH.
-const BUILTIN: [&str; 8] = [
+const BUILTIN: [&str; 9] = [
     "status",
     "map",
     "show",
@@ -49,6 +52,7 @@ const BUILTIN: [&str; 8] = [
     "log",
     "check",
     "catalogue",
+    "dupes",
 ];
 
 struct Args {
@@ -61,6 +65,7 @@ struct Args {
     ascii: bool,
     width: Option<usize>,
     output: Option<PathBuf>,
+    min: Option<usize>,
     version: bool,
 }
 
@@ -83,6 +88,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         ascii: false,
         width: None,
         output: None,
+        min: None,
         version: false,
     };
     let mut p = lexopt::Parser::from_args(args);
@@ -102,12 +108,20 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
                     .map_err(|_| Failure::Usage("--width needs a number".into()))?;
                 a.width = Some(w);
             }
+            Long("min") if a.command.as_deref() == Some("dupes") => {
+                a.min = Some(
+                    p.value()
+                        .map_err(usage)?
+                        .parse()
+                        .map_err(|_| Failure::Usage("--min needs a number".into()))?,
+                );
+            }
             Short('o') | Long("output")
                 if matches!(a.command.as_deref(), Some("draw" | "catalogue")) =>
             {
                 a.output = Some(PathBuf::from(p.value().map_err(usage)?));
             }
-            Value(v) if matches!(a.command.as_deref(), Some("show" | "check")) => {
+            Value(v) if matches!(a.command.as_deref(), Some("show" | "check" | "dupes")) => {
                 a.names.push(v.string().map_err(usage)?);
             }
             Value(v) if a.command.is_none() => {
@@ -328,7 +342,7 @@ fn run() -> Result<ExitCode, Failure> {
     if command == Some("catalogue") && config.public.is_empty() {
         return Err(Failure::Error(catalogue_cmd::NO_PUBLIC.into()));
     }
-    if command == Some("check") {
+    if matches!(command, Some("check" | "dupes")) {
         let known: Vec<String> = repos.iter().map(|r| r.name.clone()).collect();
         if let Some(m) = check_cmd::unknown_repos(&args.names, &known) {
             return Err(Failure::Usage(m));
@@ -351,6 +365,18 @@ fn run() -> Result<ExitCode, Failure> {
         return catalogue_cmd::catalogue(&graph, &config.public, args.output.as_deref())
             .map(|()| ExitCode::SUCCESS)
             .map_err(Failure::Error);
+    }
+    if command == Some("dupes") {
+        let found = dupes_cmd::twins(&graph, &roots, &args.names, args.min);
+        print!(
+            "{}",
+            if args.json {
+                dupes_cmd::render_json(&found)
+            } else {
+                dupes_cmd::render_text(&found, args.ascii)
+            }
+        );
+        return Ok(ExitCode::SUCCESS);
     }
     if command == Some("check") {
         let (out, failed) = check_cmd::check(&graph, &args.names, args.json);

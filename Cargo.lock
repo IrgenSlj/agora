@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "agora-check",
  "agora-draw",
+ "agora-dupe",
  "agora-graph",
  "agora-layout",
  "agora-log",

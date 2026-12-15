@@ -27,4 +27,5 @@ agora-layout.workspace = true
 agora-log.workspace = true
 agora-term.workspace = true
 agora-draw.workspace = true
+agora-dupe.workspace = true
 lexopt.workspace = true
