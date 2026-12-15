@@ -122,3 +122,15 @@ fn show_without_a_name_exits_two() {
     let out = agora(&["show"]);
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn show_json_says_where_the_layer_came_from() {
+    let out = agora(&["show", "--json", "alpha", "beta"]);
+    let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+    let cards = v.as_array().expect("array");
+    assert_eq!(
+        cards[0].get("layer_from").and_then(|v| v.as_str()),
+        Some("crate")
+    );
+    assert!(cards[1].get("layer_from").is_some_and(|v| v.is_null()));
+}

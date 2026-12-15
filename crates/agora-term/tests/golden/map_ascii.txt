@@ -1,6 +1,6 @@
 STACK MAP  parts placed by layer, one column per repository
 
-ON LAYERS  from each crate's plate
+ON LAYERS  from each crate's plate or the configuration
 layer            | alpha                     | beta                      | gone
                  |                           | beta-                     | git only
 -----------------+---------------------------+---------------------------+--------------------------

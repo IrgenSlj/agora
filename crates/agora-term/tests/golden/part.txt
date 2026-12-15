@@ -40,6 +40,8 @@ alpha-a-deliberately-long-crate-name-that-keeps-going-and-going-on  NEEDS A PLAT
   to place it, add to its Cargo.toml:
     [package.metadata.agora]
     layer = N   # 0 to 7
+  or to the configuration (N is 0 to 7):
+    "plates": {"alpha": {"alpha-a-deliberately-long-crate-name-that-keeps-going-and-going-on": N}}
 
 core  NEEDS A PLATE
   KIND     ■ component, a library crate
@@ -55,6 +57,8 @@ core  NEEDS A PLATE
   to place it, add to its Cargo.toml:
     [package.metadata.agora]
     layer = N   # 0 to 7
+  or to the configuration (N is 0 to 7):
+    "plates": {"beta": {"core": N}}
 
 KINDS OF PART
   ▣ repo       a git repository

@@ -174,6 +174,16 @@ fn wrap_words(s: &str, w: usize) -> Vec<String> {
     lines
 }
 
+/// A count and its noun, such as `1 crate` or `2 crates`.
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", noun(n, one, many))
+}
+
+/// The noun that agrees with the count.
+fn noun<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
+    if n == 1 { one } else { many }
+}
+
 fn attr_str(n: &Node, key: &str) -> Option<String> {
     n.attrs.get(key)?.as_str().map(str::to_string)
 }
@@ -360,15 +370,15 @@ fn render_home_with(graph: &Graph, summary: &ScanSummary, style: &Style, logo: &
     out.push_str(&format!(
         "{} {}   {} {}   {} {}   {} {}   {} {}\n\n",
         count(t.repos, Tone::Bright),
-        word("repos"),
+        word(noun(t.repos, "repo", "repos")),
         count(t.crates, Tone::Bright),
-        word("crates"),
+        word(noun(t.crates, "crate", "crates")),
         count(t.labelled, complete(t.labelled, t.crates)),
         word("labelled"),
         count(t.described, complete(t.described, t.crates)),
         word("described"),
         count(t.violations, violation_tone(t.violations)),
-        word("layer violations"),
+        word(noun(t.violations, "layer violation", "layer violations")),
     ));
 
     out.push_str(&render_status(graph, summary.now, style));
@@ -428,6 +438,57 @@ fn fraction(part: usize, whole: usize) -> Cell {
         Tone::Normal
     };
     Cell(format!("{part}/{whole}"), tone)
+}
+
+/// Amber notes on configuration plates that name no crate or disagree with the crate.
+/// Empty when there is nothing to say.
+fn plate_notes(graph: &Graph, style: &Style) -> String {
+    let stray = graph.stray_plates();
+    let conflicts = graph.plate_conflicts();
+    let mut lines: Vec<String> = Vec::new();
+    if !stray.is_empty() {
+        let ids: Vec<&str> = stray.iter().map(|id| id.0.as_str()).collect();
+        lines.push(format!(
+            "{}: {} {} no crate",
+            plural(stray.len(), "stray", "strays"),
+            ids.join(", "),
+            noun(stray.len(), "names", "name")
+        ));
+    }
+    if !conflicts.is_empty() {
+        let items: Vec<String> = conflicts
+            .iter()
+            .map(|(id, own, plate)| {
+                let name = graph.node(id).map_or(id.0.as_str(), |n| n.name.as_str());
+                format!("{name} crate L{own}, config L{plate}")
+            })
+            .collect();
+        lines.push(format!(
+            "{}: {}",
+            plural(conflicts.len(), "conflict", "conflicts"),
+            items.join("; ")
+        ));
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    let lead = len("PLATES") + 2;
+    let w = style.width.saturating_sub(lead).max(12);
+    let mut out = String::new();
+    let mut first = true;
+    for line in lines {
+        for piece in wrap_words(&line, w) {
+            let head = if first {
+                pad("PLATES", lead)
+            } else {
+                " ".repeat(lead)
+            };
+            first = false;
+            out.push_str(&style.paint(Tone::Amber, &format!("{head}{piece}")));
+            out.push('\n');
+        }
+    }
+    out
 }
 
 /// The heading and one row per repository.
@@ -518,6 +579,11 @@ pub fn render_status(graph: &Graph, now: u64, style: &Style) -> String {
             .collect();
         out.push_str(cells.join("  ").trim_end());
         out.push('\n');
+    }
+    let notes = plate_notes(graph, style);
+    if !notes.is_empty() {
+        out.push('\n');
+        out.push_str(&notes);
     }
     out
 }
@@ -687,7 +753,7 @@ pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &St
         style,
         "ON LAYERS",
         Tone::Bright,
-        "from each crate's plate",
+        "from each crate's plate or the configuration",
     ));
 
     // Column heads: the repository, then its shared prefix.
@@ -772,7 +838,10 @@ pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &St
             style,
             "LAYER VIOLATIONS",
             Tone::Bright,
-            &format!("none ({} crates on layers checked)", t.on_layers),
+            &format!(
+                "none ({} on layers checked)",
+                plural(t.on_layers, "crate", "crates")
+            ),
         ));
     } else {
         out.push_str(&heading(style, "LAYER VIOLATIONS", Tone::Alert, ""));
@@ -789,6 +858,12 @@ pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &St
             ));
             out.push('\n');
         }
+    }
+
+    let notes = plate_notes(graph, style);
+    if !notes.is_empty() {
+        out.push('\n');
+        out.push_str(&notes);
     }
 
     out.push('\n');
@@ -1101,6 +1176,58 @@ mod tests {
         let out = render_map(&g, &l, &Vocab::builtin(), &st);
         assert!(out.is_ascii());
         golden("map_ascii.txt", &out);
+    }
+
+    fn plated_graph() -> Graph {
+        let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
+        let facts = vec![
+            f("crate:alpha/core", "cargo.layer", json!(1)),
+            f("crate:alpha/core", "cargo.targets", json!(["lib"])),
+            f("crate:alpha/core", "plate.layer", json!(5)),
+            f("crate:alpha/engine", "cargo.targets", json!(["lib"])),
+            f("crate:alpha/engine", "plate.layer", json!(3)),
+            f("crate:alpha/engine", "plate.kind", json!("machine")),
+            f("crate:alpha/ghost", "plate.layer", json!(2)),
+            f("crate:alpha/bare", "cargo.targets", json!(["lib"])),
+        ];
+        Graph::from_facts(&facts, &[("alpha".to_string(), PathBuf::from("/r/alpha"))])
+    }
+
+    #[test]
+    fn map_with_plates_golden() {
+        let g = plated_graph();
+        let l = StackLayout::build(&g);
+        let out = render_map(&g, &l, &Vocab::builtin(), &style());
+        assert!(out.contains("PLATES  1 stray: crate:alpha/ghost names no crate"));
+        assert!(out.contains("1 conflict: core crate L1, config L5"));
+        golden("map_plates.txt", &out);
+    }
+
+    #[test]
+    fn status_with_plates_golden() {
+        golden(
+            "status_plates.txt",
+            &render_status(&plated_graph(), NOW, &style()),
+        );
+    }
+
+    #[test]
+    fn no_plate_notes_when_there_are_none() {
+        assert_eq!(plate_notes(&graph(), &style()), "");
+    }
+
+    #[test]
+    fn counts_agree_with_their_noun() {
+        assert_eq!(plural(1, "crate", "crates"), "1 crate");
+        assert_eq!(plural(0, "crate", "crates"), "0 crates");
+        assert_eq!(plural(2, "crate", "crates"), "2 crates");
+        let out = render_map(
+            &plated_graph(),
+            &StackLayout::build(&plated_graph()),
+            &Vocab::builtin(),
+            &style(),
+        );
+        assert!(out.contains("none (2 crates on layers checked)"), "{out}");
     }
 
     #[test]

@@ -1,0 +1,58 @@
+PART CARDS  what each part is, where it sits, what it leans on
+
+core  L1
+  KIND     ■ component, a library crate
+  REPO     alpha
+  LAYER    L1 Contracts
+  DEPTH    d0, rests on nothing
+  SAYS     no description yet
+  USES     nothing
+  USED BY  nothing in its repo
+  OUTSIDE  not read
+  PARTS    not read
+  RELEASE  not set
+  checks   layer rule ok: every dependency points down
+           plate ok: layer 1, kind component
+           plate conflict: crate says L1, config says L5; the crate wins
+
+engine  L3
+  KIND     ◎ machine, a long-running program: a daemon, an engine, a server
+  REPO     alpha
+  LAYER    L3 Engines  from config
+  DEPTH    d0, rests on nothing
+  SAYS     no description yet
+  USES     nothing
+  USED BY  nothing in its repo
+  OUTSIDE  not read
+  PARTS    not read
+  RELEASE  not set
+  checks   layer rule ok: every dependency points down   plate ok: layer 3, kind machine (config)
+
+bare  NEEDS A PLATE
+  KIND     ■ component, a library crate
+  REPO     alpha
+  LAYER    not labelled
+  DEPTH    d0, rests on nothing
+  SAYS     no description yet
+  USES     nothing
+  USED BY  nothing in its repo
+  OUTSIDE  not read
+  PARTS    not read
+  RELEASE  not set
+  to place it, add to its Cargo.toml:
+    [package.metadata.agora]
+    layer = N   # 0 to 7
+  or to the configuration (N is 0 to 7):
+    "plates": {"alpha": {"bare": N}}
+
+KINDS OF PART
+  ▣ repo       a git repository
+  ◆ product    something a person installs and uses
+  ◎ machine    a long-running program: a daemon, an engine, a server
+  ▸ tool       a program that runs and ends
+  ■ component  a library crate
+  · part       a module inside a crate
+  ◇ format     a data shape that crosses a boundary
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+SHOWN 3 │ ON LAYERS 2 │ NEED A PLATE 1

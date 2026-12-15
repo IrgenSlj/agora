@@ -1,0 +1,7 @@
+STATUS
+REPO   BRANCH  HEAD  CHANGES  UNPUSHED  CRATES  LABELLED  DESCRIBED  LAST COMMIT
+────────────────────────────────────────────────────────────────────────────────
+alpha  ?       ?     ?        ?         3       2/3       0/3        ?
+
+PLATES  1 stray: crate:alpha/ghost names no crate
+        1 conflict: core crate L1, config L5
