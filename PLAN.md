@@ -48,6 +48,10 @@ Engine lane:
 ## Later
 
 6. **Labels.** Plates and descriptions in every mapped crate, added in each repository.
+7. **Watch.** The map keeps itself current: a scan, a log entry and a fresh page after each commit,
+   and `agora check` in each repository's CI. No hand upkeep.
+8. **Formats on the map.** The data shapes and protocols that cross a boundary become parts of
+   kind `format`, with who writes and who reads them, so a format change shows in `agora diff`.
 
 Reserved: bench (keep-or-revert experiments), foundry (build, sign, release), contract (preview,
 grant, receipt, undo for agents), door (agents query the map).
