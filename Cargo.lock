@@ -22,6 +22,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "agora-hash"
+version = "0.1.0"
+
+[[package]]
 name = "agora-json"
 version = "0.1.0"
 
