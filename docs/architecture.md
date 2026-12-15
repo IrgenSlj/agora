@@ -21,13 +21,13 @@ sources → facts → log → graph → checks → views → commands
 | Layer | Crate | Holds |
 |---|---|---|
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
-| 3 | `agora-source` | the `Source` trait; `git` and `cargo` modules |
-| 4 | `agora-graph` | the graph and its queries |
+| 2 | `agora-source` | the `Source` trait; `git` and `cargo` modules |
+| 3 | `agora-graph` | the graph and its queries |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |
 | 6 | `agora` | the binary: commands, arguments, configuration |
 
-Later: `agora-log` (2), `agora-check` (4), `agora-draw` (5); reserved: catalogue, bench, foundry,
+Later: `agora-log` (4), `agora-check` (3), `agora-draw` (5); reserved: catalogue, bench, foundry,
 contract, door.
 
 ## Kinds of part
@@ -48,3 +48,16 @@ derived from its targets and the layer is unknown.
 - A new source, check, view or command implements its trait and joins one list.
 - Outside tools: an `agora-<name>` program on `PATH` runs as `agora <name>`.
 - Every format carries a version field `v`.
+
+## Layers
+
+| Layer | Name | What lives there |
+|---|---|---|
+| 0 | Primitives | maths, strict JSON, hashing, atomic write, transport |
+| 1 | Contracts | traits, units, schemas, file formats, command tables |
+| 2 | Modules and adapters | things that plug into a contract |
+| 3 | Engines | what runs the modules |
+| 4 | Session | documents, history, migrations, vaults |
+| 5 | Control, surface, render | commands, permissions, gestures, previews |
+| 6 | Hosts | CLI, daemon, web, native shell, plugin, MCP server |
+| 7 | Interface | widgets, app screens |
