@@ -9,7 +9,7 @@ each lane adds its own command.
 | Lane | Owns |
 |---|---|
 | Screen | `agora-term`, `agora-layout`, `agora-draw`, the golden files |
-| Engine | `agora-json`, `agora-hash`, `agora-model`, `agora-source`, `agora-graph`, `agora-log`, `agora-check` |
+| Engine | `agora-json`, `agora-hash`, `agora-lex`, `agora-model`, `agora-source`, `agora-graph`, `agora-log`, `agora-check`, `agora-dupe` |
 
 ## Done
 
@@ -27,18 +27,23 @@ each lane adds its own command.
 - **E6. Catalogue.** `agora catalogue`: the public crates as canonical JSON, safe to publish.
 - **S5. Finish the edges.** `diff`, `log` and `check` in the house style; quiet on a closed pipe;
   colour only on a terminal.
+- **E7. Duplicates.** `agora dupes`: code shared by crates, found by token fingerprints, so renamed
+  copies still match.
+- **S6. Public page.** `agora draw --public`: the page built from the catalogue alone.
 
 ## Next
 
 Screen lane:
 
-- **S6. Public page.** `agora draw --public`: the page built from the catalogue alone, so it is
-  safe to publish. Then `agora dupes` in the house style, once E7 lands.
+- **S7. Duplicates on screen.** `agora dupes` in the house style: two lines per pair, sized to the
+  width, and a footer with the counts. Then `agora find` in the house style, once E8 lands.
 
 Engine lane:
 
-- **E7. Duplicates.** `agora dupes`: code that appears in more than one crate, found by token
-  fingerprints (winnowing), so renamed copies still match. Pure logic in `agora-dupe`.
+- **E8. Code library.** Every `pub` item of every crate (functions, types, traits, constants,
+  modules), read from its `src/` folder, kept as facts. `agora find <word>` searches them in all
+  repositories; the catalogue lists them for public crates. The lexer moves to `agora-lex`, shared
+  by the sources and the duplicate finder.
 
 ## Later
 
