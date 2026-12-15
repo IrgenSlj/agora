@@ -1,11 +1,59 @@
 //! Reads the list of repositories to map.
 
 use agora_model::agora_json::{self, FromJson, FromJsonError, Value, obj};
+use agora_model::{Fact, Vocab, now_rfc3339};
 use agora_source::RepoConfig;
 use std::path::{Path, PathBuf};
 
+/// What the configuration holds: the repositories and where crates sit.
+#[derive(Debug, Default)]
+pub struct Config {
+    pub repos: Vec<RepoConfig>,
+    pub plates: Vec<Plate>,
+}
+
+/// A crate's place on the layers, given by the user.
+#[derive(Debug, PartialEq)]
+pub struct Plate {
+    pub repo: String,
+    pub name: String,
+    pub layer: u8,
+    pub kind: Option<String>,
+}
+
+impl Plate {
+    /// The facts that state this plate, from the source `config`.
+    pub fn facts(&self, at: &str) -> Vec<Fact> {
+        let subject = format!("crate:{}/{}", self.repo, self.name);
+        let mut v = vec![Fact::new(
+            &subject,
+            "plate.layer",
+            Value::from(self.layer),
+            "config",
+            at,
+        )];
+        if let Some(k) = &self.kind {
+            v.push(Fact::new(
+                &subject,
+                "plate.kind",
+                Value::from(k.as_str()),
+                "config",
+                at,
+            ));
+        }
+        v
+    }
+}
+
+/// The facts for every plate.
+pub fn plate_facts(plates: &[Plate]) -> Vec<Fact> {
+    let at = now_rfc3339();
+    plates.iter().flat_map(|p| p.facts(&at)).collect()
+}
+
 struct File {
     repos: Vec<Entry>,
+    plates: Vec<Plate>,
 }
 
 struct Entry {
@@ -15,10 +63,41 @@ struct Entry {
 
 impl FromJson for File {
     fn from_json(v: &Value) -> Result<Self, FromJsonError> {
-        Ok(File {
-            repos: obj(v)?.req("repos")?,
-        })
+        let o = obj(v)?;
+        let repos: Vec<Entry> = o.req("repos")?;
+        let plates = match o.opt::<Value>("plates")? {
+            Some(p) => read_plates(&p, &repos).map_err(|e| e.in_key("plates"))?,
+            None => Vec::new(),
+        };
+        Ok(File { repos, plates })
     }
+}
+
+fn read_plates(v: &Value, repos: &[Entry]) -> Result<Vec<Plate>, FromJsonError> {
+    let Value::Object(by_repo) = v else {
+        return Err(FromJsonError::expected("an object", v));
+    };
+    let vocab = Vocab::builtin();
+    let mut out = Vec::new();
+    for (repo, crates) in by_repo.iter() {
+        if !repos.iter().any(|r| &r.name == repo) {
+            return Err(FromJsonError::new("not a repository in repos").in_key(repo));
+        }
+        let Value::Object(crates) = crates else {
+            return Err(FromJsonError::expected("an object", crates).in_key(repo));
+        };
+        for (name, plate) in crates.iter() {
+            let (layer, kind) =
+                read_plate(plate, &vocab).map_err(|e| e.in_key(name).in_key(repo))?;
+            out.push(Plate {
+                repo: repo.clone(),
+                name: name.clone(),
+                layer,
+                kind,
+            });
+        }
+    }
+    Ok(out)
 }
 
 impl FromJson for Entry {
@@ -31,17 +110,37 @@ impl FromJson for Entry {
     }
 }
 
+fn read_plate(plate: &Value, vocab: &Vocab) -> Result<(u8, Option<String>), FromJsonError> {
+    let (layer, kind) = match plate {
+        Value::Object(_) => {
+            let o = obj(plate)?;
+            (o.req::<Value>("layer")?, o.opt::<String>("kind")?)
+        }
+        other => (other.clone(), None),
+    };
+    let layer = layer
+        .as_u64()
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|n| *n <= 7)
+        .ok_or_else(|| FromJsonError::new("layer must be 0 to 7"))?;
+    if let Some(k) = &kind
+        && vocab.kind(k).is_none()
+    {
+        return Err(FromJsonError::new(format!("unknown kind {k}")).in_key("kind"));
+    }
+    Ok((layer, kind))
+}
+
 /// Loads the configuration, or maps the current directory when there is none.
-pub fn load(
-    config_path: Option<&Path>,
-    home: Option<&Path>,
-    cwd: &Path,
-) -> Result<Vec<RepoConfig>, String> {
+pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Result<Config, String> {
     let Some(path) = config_path.filter(|p| p.is_file()) else {
         let name = cwd
             .file_name()
             .map_or("repo".to_string(), |n| n.to_string_lossy().into_owned());
-        return Ok(vec![repo(name, cwd.to_path_buf())]);
+        return Ok(Config {
+            repos: vec![repo(name, cwd.to_path_buf())],
+            plates: Vec::new(),
+        });
     };
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
@@ -49,11 +148,14 @@ pub fn load(
         .map_err(|e| e.to_string())
         .and_then(|v| File::from_json(&v).map_err(|e| e.to_string()))
         .map_err(|e| format!("bad configuration {}: {e}", path.display()))?;
-    Ok(file
-        .repos
-        .into_iter()
-        .map(|e| repo(e.name, expand(&e.path, home)))
-        .collect())
+    Ok(Config {
+        repos: file
+            .repos
+            .into_iter()
+            .map(|e| repo(e.name, expand(&e.path, home)))
+            .collect(),
+        plates: file.plates,
+    })
 }
 
 /// Expands a leading `~/` from the home directory.
@@ -82,7 +184,9 @@ mod tests {
 
     #[test]
     fn no_file_maps_the_current_folder() {
-        let r = load(None, None, Path::new("/some/where")).expect("loads");
+        let r = load(None, None, Path::new("/some/where"))
+            .expect("loads")
+            .repos;
         assert_eq!(r[0].name, "where");
     }
 
@@ -104,11 +208,78 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("temp dir");
         let file = dir.join("c.json");
         std::fs::write(&file, r#"{"v":1,"repos":[{"name":"a","path":"~/nope"}]}"#).expect("write");
-        let r = load(Some(&file), Some(Path::new("/h")), &dir).expect("loads");
+        let r = load(Some(&file), Some(Path::new("/h")), &dir)
+            .expect("loads")
+            .repos;
         std::fs::remove_dir_all(&dir).expect("cleanup");
         assert_eq!(
             (r[0].name.as_str(), r[0].path.as_path()),
             ("a", Path::new("/h/nope"))
+        );
+    }
+
+    fn load_text(text: &str) -> Result<Config, String> {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("agora-config-p{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("c.json");
+        std::fs::write(&file, text).expect("write");
+        let r = load(Some(&file), None, &dir);
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+        r
+    }
+
+    fn with_plates(plates: &str) -> String {
+        format!(r#"{{"v":1,"repos":[{{"name":"a","path":"x"}}],"plates":{plates}}}"#)
+    }
+
+    #[test]
+    fn plates_in_both_forms() {
+        let c = load_text(&with_plates(
+            r#"{"a":{"core":1,"daemon":{"layer":4,"kind":"machine"},"bare":{"layer":2}}}"#,
+        ))
+        .expect("loads");
+        let get = |n: &str| c.plates.iter().find(|p| p.name == n).expect("plate");
+        assert_eq!((get("core").layer, get("core").kind.clone()), (1, None));
+        assert_eq!(get("daemon").layer, 4);
+        assert_eq!(get("daemon").kind.as_deref(), Some("machine"));
+        assert_eq!(get("bare").kind, None);
+        let facts = plate_facts(&c.plates);
+        assert_eq!(facts.len(), 4);
+        assert!(facts.iter().all(|f| f.source == "config"));
+        assert!(
+            facts
+                .iter()
+                .any(|f| f.subject == "crate:a/daemon" && f.key == "plate.kind")
+        );
+    }
+
+    #[test]
+    fn no_plates_is_fine() {
+        let c = load_text(r#"{"v":1,"repos":[{"name":"a","path":"x"}]}"#).expect("loads");
+        assert!(c.plates.is_empty());
+    }
+
+    #[test]
+    fn plate_errors_name_the_path() {
+        let err = |p: &str| load_text(&with_plates(p)).expect_err("is bad");
+        assert!(
+            err(r#"{"a":{"core":8}}"#).contains("plates.a.core: layer must be 0 to 7"),
+            "{}",
+            err(r#"{"a":{"core":8}}"#)
+        );
+        assert!(err(r#"{"a":{"core":-1}}"#).contains("plates.a.core: layer must be 0 to 7"));
+        assert!(
+            err(r#"{"a":{"core":{"layer":9}}}"#).contains("plates.a.core: layer must be 0 to 7")
+        );
+        assert!(
+            err(r#"{"a":{"core":{"layer":1,"kind":"nope"}}}"#)
+                .contains("plates.a.core.kind: unknown kind nope")
+        );
+        assert!(err(r#"{"zzz":{"core":1}}"#).contains("plates.zzz: not a repository in repos"));
+        assert!(
+            err(r#"{"a":{"core":{"kind":"tool"}}}"#).contains("plates.a.core.layer: missing field")
         );
     }
 }

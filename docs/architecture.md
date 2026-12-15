@@ -43,7 +43,9 @@ bench, foundry, contract, door.
 | format | a data shape that crosses a boundary |
 
 A crate may declare its layer and kind in `[package.metadata.agora]`; otherwise the kind is
-derived from its targets and the layer is unknown.
+derived from its targets and the layer is unknown. The user's configuration may also place a
+crate (`plates`): the facts `plate.layer` and `plate.kind` from the source `config`. The crate's
+own `cargo.layer` and `cargo.kind` win; the graph records the origin as `layer.from`.
 
 ## Extending
 - A new source, check, view or command implements its trait and joins one list.

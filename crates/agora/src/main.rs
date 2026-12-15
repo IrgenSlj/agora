@@ -145,7 +145,13 @@ fn status_json(graph: &Graph) -> Value {
             )
         })
         .collect();
-    Value::Object(Object::new().with("v", 1u8).with("repos", repos))
+    Value::Object(
+        Object::new()
+            .with("v", 1u8)
+            .with("repos", repos)
+            .with("stray_plates", stray_json(graph))
+            .with("plate_conflicts", conflicts_json(graph)),
+    )
 }
 
 fn map_json(graph: &Graph) -> Value {
@@ -175,8 +181,33 @@ fn map_json(graph: &Graph) -> Value {
             .with("v", 1u8)
             .with("nodes", nodes)
             .with("edges", edges)
-            .with("violations", violations),
+            .with("violations", violations)
+            .with("stray_plates", stray_json(graph))
+            .with("plate_conflicts", conflicts_json(graph)),
     )
+}
+
+fn stray_json(graph: &Graph) -> Vec<Value> {
+    graph
+        .stray_plates()
+        .iter()
+        .map(|id| Value::from(id.0.as_str()))
+        .collect()
+}
+
+fn conflicts_json(graph: &Graph) -> Vec<Value> {
+    graph
+        .plate_conflicts()
+        .into_iter()
+        .map(|(id, own, plate)| {
+            Value::Object(
+                Object::new()
+                    .with("id", id)
+                    .with("crate_layer", own)
+                    .with("config_layer", plate),
+            )
+        })
+        .collect()
 }
 
 /// Runs `agora-<name>` from PATH and returns its exit code, if it exists.
@@ -235,11 +266,13 @@ fn run() -> Result<ExitCode, Failure> {
         .map(PathBuf::from)
         .or_else(|| home.as_ref().map(|h| h.join(".config/agora/config.json")));
     let cwd = std::env::current_dir().map_err(|e| Failure::Error(e.to_string()))?;
-    let repos =
+    let config =
         config::load(config_path.as_deref(), home.as_deref(), &cwd).map_err(Failure::Error)?;
+    let repos = config.repos;
 
     let started = Instant::now();
-    let facts = scan(&repos);
+    let mut facts = scan(&repos);
+    facts.extend(config::plate_facts(&config.plates));
     let millis = started.elapsed().as_millis();
     let roots: Vec<(String, PathBuf)> = repos
         .iter()

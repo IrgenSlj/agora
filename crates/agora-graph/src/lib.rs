@@ -12,6 +12,8 @@ pub struct Graph {
     nodes: Vec<Node>,
     edges: Vec<Edge>,
     index: HashMap<NodeId, usize>,
+    stray: Vec<NodeId>,
+    conflicts: Vec<(NodeId, u8, u8)>,
 }
 
 /// Kinds of target that make a crate a library.
@@ -42,6 +44,10 @@ impl Graph {
                     break;
                 };
                 let cid = NodeId((*subject).to_string());
+                if fs.iter().all(|f| f.key.starts_with("plate.")) {
+                    g.stray.push(cid);
+                    continue;
+                }
                 let mut node = new_node(cid.clone(), "component", crate_name, name);
                 for f in fs {
                     match (f.key.as_str(), &f.value) {
@@ -60,18 +66,48 @@ impl Graph {
                         }
                     }
                 }
-                node.layer = node
-                    .attrs
-                    .get("cargo.layer")
-                    .and_then(Value::as_u64)
-                    .and_then(|n| u8::try_from(n).ok());
+                let number = |key: &str| {
+                    node.attrs
+                        .get(key)
+                        .and_then(Value::as_u64)
+                        .and_then(|n| u8::try_from(n).ok())
+                };
+                let (own, plated) = (number("cargo.layer"), number("plate.layer"));
+                if let (Some(a), Some(b)) = (own, plated)
+                    && a != b
+                {
+                    g.conflicts.push((cid.clone(), a, b));
+                }
+                node.layer = own.or(plated);
+                if node.layer.is_some() {
+                    let from = if own.is_some() { "crate" } else { "config" };
+                    node.attrs
+                        .insert("layer.from".to_string(), Value::from(from));
+                }
                 node.description = node
                     .attrs
                     .get("cargo.description")
                     .and_then(Value::as_str)
                     .map(str::to_string);
-                node.kind = match node.attrs.get("cargo.kind").and_then(Value::as_str) {
-                    Some(k) => k.to_string(),
+                let text = |key: &str| {
+                    node.attrs
+                        .get(key)
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                };
+                let (own_kind, plated_kind) = (text("cargo.kind"), text("plate.kind"));
+                let from = if own_kind.is_some() {
+                    "crate"
+                } else {
+                    "config"
+                };
+                let explicit = own_kind.or(plated_kind);
+                node.kind = match explicit {
+                    Some(k) => {
+                        node.attrs
+                            .insert("kind.from".to_string(), Value::from(from));
+                        k
+                    }
                     None => derived_kind(&node),
                 };
                 if let Some(dir) = node.attrs.get("cargo.manifest_dir").and_then(Value::as_str) {
@@ -179,6 +215,16 @@ impl Graph {
         }
         path.pop();
         best
+    }
+
+    /// Configuration plates that name no crate.
+    pub fn stray_plates(&self) -> Vec<NodeId> {
+        self.stray.clone()
+    }
+
+    /// Crates whose own layer and configured layer differ: the id, the crate's, the plate's.
+    pub fn plate_conflicts(&self) -> Vec<(NodeId, u8, u8)> {
+        self.conflicts.clone()
     }
 
     /// Uses edges that depend upward: both layers known and the user sits lower.
@@ -308,6 +354,71 @@ mod tests {
         assert_eq!(
             g.layer_violations(),
             [(id("crate:one/top"), id("crate:one/low"))]
+        );
+    }
+
+    fn plate(repo: &str, name: &str, key: &str, value: Value) -> Fact {
+        Fact::new(&format!("crate:{repo}/{name}"), key, value, "config", "t")
+    }
+
+    fn one_repo(facts: &[Fact]) -> Graph {
+        Graph::from_facts(facts, &[("c".to_string(), PathBuf::from("/c"))])
+    }
+
+    #[test]
+    fn a_plate_fills_a_gap() {
+        let mut facts = krate("c", "a", "a", None, json!(["lib"]));
+        facts.push(plate("c", "a", "plate.layer", json!(3)));
+        facts.push(plate("c", "a", "plate.kind", json!("machine")));
+        let g = one_repo(&facts);
+        let n = g.node(&id("crate:c/a")).expect("a");
+        assert_eq!(n.layer, Some(3));
+        assert_eq!(n.kind, "machine");
+        assert_eq!(n.attrs.get("layer.from"), Some(&json!("config")));
+        assert_eq!(n.attrs.get("kind.from"), Some(&json!("config")));
+        assert!(g.plate_conflicts().is_empty());
+    }
+
+    #[test]
+    fn the_crate_wins_and_the_conflict_is_listed() {
+        let mut facts = krate("c", "a", "a", Some(1), json!(["lib"]));
+        facts.push(f("crate:c/a", "cargo.kind", json!("tool")));
+        facts.push(plate("c", "a", "plate.layer", json!(5)));
+        facts.push(plate("c", "a", "plate.kind", json!("machine")));
+        let g = one_repo(&facts);
+        let n = g.node(&id("crate:c/a")).expect("a");
+        assert_eq!((n.layer, n.kind.as_str()), (Some(1), "tool"));
+        assert_eq!(n.attrs.get("layer.from"), Some(&json!("crate")));
+        assert_eq!(g.plate_conflicts(), [(id("crate:c/a"), 1, 5)]);
+    }
+
+    #[test]
+    fn a_matching_plate_is_no_conflict() {
+        let mut facts = krate("c", "a", "a", Some(2), json!(["lib"]));
+        facts.push(plate("c", "a", "plate.layer", json!(2)));
+        assert!(one_repo(&facts).plate_conflicts().is_empty());
+    }
+
+    #[test]
+    fn a_stray_plate_makes_no_node() {
+        let mut facts = krate("c", "a", "a", None, json!(["lib"]));
+        facts.push(plate("c", "ghost", "plate.layer", json!(2)));
+        let g = one_repo(&facts);
+        assert!(g.node(&id("crate:c/ghost")).is_none());
+        assert_eq!(g.crates_in("c").len(), 1);
+        assert_eq!(g.stray_plates(), [id("crate:c/ghost")]);
+    }
+
+    #[test]
+    fn a_plate_can_cause_a_violation() {
+        let mut facts = krate("c", "low", "low", Some(1), json!(["lib"]));
+        facts.extend(krate("c", "up", "up", None, json!(["lib"])));
+        facts.push(f("crate:c/low", "cargo.uses", json!("crate:c/up")));
+        assert!(one_repo(&facts).layer_violations().is_empty());
+        facts.push(plate("c", "up", "plate.layer", json!(4)));
+        assert_eq!(
+            one_repo(&facts).layer_violations(),
+            [(id("crate:c/low"), id("crate:c/up"))]
         );
     }
 }
