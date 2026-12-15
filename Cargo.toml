@@ -8,6 +8,7 @@ members = [
     "crates/agora-hash",
     "crates/agora-json",
     "crates/agora-layout",
+    "crates/agora-lex",
     "crates/agora-log",
     "crates/agora-model",
     "crates/agora-source",
@@ -39,6 +40,7 @@ agora-graph = { path = "crates/agora-graph" }
 agora-hash = { path = "crates/agora-hash" }
 agora-json = { path = "crates/agora-json" }
 agora-layout = { path = "crates/agora-layout" }
+agora-lex = { path = "crates/agora-lex" }
 agora-log = { path = "crates/agora-log" }
 agora-model = { path = "crates/agora-model" }
 agora-source = { path = "crates/agora-source" }

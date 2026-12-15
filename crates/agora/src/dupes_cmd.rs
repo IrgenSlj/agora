@@ -4,36 +4,7 @@ use agora_dupe::{Options, Place, SourceFile, Twin, find};
 use agora_graph::Graph;
 use agora_model::Value;
 use agora_model::agora_json::{self, Object};
-use std::path::{Path, PathBuf};
-
-/// Every `.rs` file under the crate's folder, as paths relative to it, in name order.
-/// Skips `target` folders, hidden folders and folders of other crates.
-fn rust_files(dir: &Path) -> Vec<PathBuf> {
-    fn walk(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(root.join(rel)) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let path = rel.join(&name);
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_dir() {
-                let own = root.join(&path).join("Cargo.toml").exists();
-                if name != "target" && !name.starts_with('.') && !own {
-                    walk(root, &path, out);
-                }
-            } else if kind.is_file() && name.ends_with(".rs") {
-                out.push(path);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(dir, Path::new(""), &mut out);
-    out.sort();
-    out
-}
+use std::path::PathBuf;
 
 /// The sources of every crate in the graph. `roots` lists each repository's name and path.
 fn read_sources(graph: &Graph, roots: &[(String, PathBuf)]) -> Vec<SourceFile> {
@@ -44,7 +15,7 @@ fn read_sources(graph: &Graph, roots: &[(String, PathBuf)]) -> Vec<SourceFile> {
                 continue;
             };
             let base = root.join(dir);
-            for rel in rust_files(&base) {
+            for rel in agora_source::rust::files(&base) {
                 let Ok(text) = std::fs::read_to_string(base.join(&rel)) else {
                     continue;
                 };

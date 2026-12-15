@@ -5,6 +5,7 @@ mod catalogue_cmd;
 mod check_cmd;
 mod config;
 mod dupes_cmd;
+mod find_cmd;
 mod log_cmd;
 
 use agora_graph::Graph;
@@ -39,13 +40,15 @@ commands:
                    the public crates as JSON; needs a repository marked public
   dupes [--json] [--min N] [<repo>...]
                    code in more than one crate; --min is the fewest tokens
+  find [--json] <word>...
+                   public items whose name holds every word; exit 1 when none
   help             this text
   --version        the version
 
 An unknown command runs `agora-<command>` from PATH, if there is one.";
 
 /// The commands built in; any other name runs `agora-<name>` from PATH.
-const BUILTIN: [&str; 9] = [
+const BUILTIN: [&str; 10] = [
     "status",
     "map",
     "show",
@@ -55,6 +58,7 @@ const BUILTIN: [&str; 9] = [
     "check",
     "catalogue",
     "dupes",
+    "find",
 ];
 
 struct Args {
@@ -126,7 +130,12 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
             {
                 a.output = Some(PathBuf::from(p.value().map_err(usage)?));
             }
-            Value(v) if matches!(a.command.as_deref(), Some("show" | "check" | "dupes")) => {
+            Value(v)
+                if matches!(
+                    a.command.as_deref(),
+                    Some("show" | "check" | "dupes" | "find")
+                ) =>
+            {
                 a.names.push(v.string().map_err(usage)?);
             }
             Value(v) if a.command.is_none() => {
@@ -340,6 +349,9 @@ fn run() -> Result<ExitCode, Failure> {
     if command == Some("show") && args.names.is_empty() {
         return Err(Failure::Usage("show needs at least one crate name".into()));
     }
+    if command == Some("find") && args.names.is_empty() {
+        return Err(Failure::Usage("find needs at least one word".into()));
+    }
     if args.verify && command != Some("log") {
         return Err(Failure::Usage("--verify belongs to the log command".into()));
     }
@@ -407,6 +419,16 @@ fn run() -> Result<ExitCode, Failure> {
         return write_out(&text)
             .map(|()| ExitCode::SUCCESS)
             .map_err(Failure::Error);
+    }
+    if command == Some("find") {
+        let hits = agora_graph::library::find(&graph, &args.names);
+        let text = if args.json {
+            find_cmd::render_json(&hits)
+        } else {
+            find_cmd::render_text(&hits)
+        };
+        write_out(&text).map_err(Failure::Error)?;
+        return Ok(ExitCode::from(u8::from(hits.is_empty())));
     }
     if command == Some("check") {
         let (out, failed) = check_cmd::check(&graph, &args.names, args.json, &style);

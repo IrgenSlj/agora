@@ -542,3 +542,50 @@ fn public_belongs_to_draw_only() {
     let out = agora(&["status", "--public"]);
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn find_lists_a_hit() {
+    let out = agora(&["find", "HELLO"]);
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).expect("utf-8");
+    assert!(text.contains("fx/alpha  fn  hello  src/lib.rs:4"), "{text}");
+    assert!(text.ends_with("1 item\n"), "{text}");
+}
+
+#[test]
+fn find_with_no_hit_exits_one() {
+    let out = agora(&["find", "nothing_like_this"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stdout).ends_with("0 items\n"));
+}
+
+#[test]
+fn find_without_words_exits_two() {
+    assert_eq!(agora(&["find"]).status.code(), Some(2));
+}
+
+#[test]
+fn find_json_has_version_one() {
+    let out = agora(&["find", "--json", "hello"]);
+    assert!(out.status.success());
+    let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+    assert_eq!(v.get("v").and_then(|v| v.as_u64()), Some(1));
+    let items = v.get("items").and_then(|v| v.as_array()).expect("items");
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        items[0].get("crate").and_then(|v| v.as_str()),
+        Some("alpha")
+    );
+    assert_eq!(items[0].get("line").and_then(|v| v.as_u64()), Some(4));
+}
+
+#[test]
+fn catalogue_carries_the_items() {
+    let (_, file) = public_config("cat-items");
+    let out = run(&file, None, &["catalogue"]);
+    let text = String::from_utf8(out.stdout).expect("utf-8");
+    assert!(
+        text.contains(r#""items":[{"kind":"fn","name":"hello","path":"src/lib.rs"}]"#),
+        "{text}"
+    );
+}

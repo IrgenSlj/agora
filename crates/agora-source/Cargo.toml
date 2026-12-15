@@ -15,4 +15,5 @@ kind = "component"
 workspace = true
 
 [dependencies]
+agora-lex.workspace = true
 agora-model.workspace = true

@@ -4,6 +4,7 @@
 pub mod cargo;
 pub mod files;
 pub mod git;
+pub mod rust;
 
 use agora_model::Fact;
 use std::fmt;

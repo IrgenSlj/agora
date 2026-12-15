@@ -11,5 +11,8 @@ publish.workspace = true
 layer = 3
 kind = "component"
 
+[dependencies]
+agora-lex.workspace = true
+
 [lints]
 workspace = true

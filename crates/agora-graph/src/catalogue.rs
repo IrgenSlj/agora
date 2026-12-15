@@ -1,7 +1,8 @@
 //! The catalogue: the public crates, as data that is safe to publish.
 //!
-//! It holds names, kinds, layers and the text the crates state about themselves. It never holds
-//! a path, a branch, a change count, a head id or the content of a file. Nothing from a
+//! It holds names, kinds, layers, the text the crates state about themselves and the names of
+//! their public items, with the file each sits in, relative to the crate. It never holds
+//! a path to a machine, a branch, a change count, a head id or the content of a file. Nothing from a
 //! repository that is not public gets in, not even as the name of a crate that is used.
 
 use crate::Graph;
@@ -50,6 +51,19 @@ pub struct CatalogueCrate {
     pub modules: Vec<String>,
     /// Public crates it uses, sorted.
     pub uses: Vec<String>,
+    /// Its public items, by file and name.
+    pub items: Vec<CatalogueItem>,
+}
+
+/// One public item. It has no line, so the catalogue changes less often.
+#[derive(Debug, PartialEq)]
+pub struct CatalogueItem {
+    /// `fn`, `method`, `struct`, `enum`, `union`, `trait`, `type`, `const`, `static` or `mod`.
+    pub kind: String,
+    /// The item's name.
+    pub name: String,
+    /// The file, relative to the crate's folder.
+    pub path: String,
 }
 
 /// Builds the catalogue for the repositories named in `public`.
@@ -111,6 +125,38 @@ fn krate(graph: &Graph, node: &Node, public: &BTreeSet<&String>) -> CatalogueCra
         targets: list("cargo.targets"),
         modules: list("cargo.modules"),
         uses: uses.into_iter().collect(),
+        items: items(node),
+    }
+}
+
+fn items(node: &Node) -> Vec<CatalogueItem> {
+    let mut out: Vec<CatalogueItem> = node
+        .attrs
+        .get("rust.items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|i| {
+            let text = |key: &str| i.get(key).and_then(Value::as_str).map(str::to_string);
+            Some(CatalogueItem {
+                kind: text("kind")?,
+                name: text("name")?,
+                path: text("path")?,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| (&a.path, &a.name, &a.kind).cmp(&(&b.path, &b.name, &b.kind)));
+    out
+}
+
+impl ToJson for CatalogueItem {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("kind", &self.kind)
+                .with("name", &self.name)
+                .with("path", &self.path),
+        )
     }
 }
 
@@ -127,7 +173,8 @@ impl ToJson for CatalogueCrate {
                 .with("edition", &self.edition)
                 .with("targets", &self.targets)
                 .with("modules", &self.modules)
-                .with("uses", &self.uses),
+                .with("uses", &self.uses)
+                .with("items", &self.items),
         )
     }
 }
@@ -159,6 +206,15 @@ mod tests {
         Fact::new(subject, key, value, "test", "t")
     }
 
+    fn item(kind: &str, name: &str, path: &str, line: u32) -> Value {
+        let mut o = Object::new();
+        o.insert("kind", kind);
+        o.insert("name", name);
+        o.insert("path", path);
+        o.insert("line", line);
+        Value::Object(o)
+    }
+
     fn graph() -> Graph {
         let mut facts = Vec::new();
         for (repo, name, dir) in [
@@ -172,6 +228,14 @@ mod tests {
             facts.push(f(&s, "cargo.modules", json!(["b", "a"])));
             facts.push(f(&s, "cargo.license", json!("MIT")));
         }
+        facts.push(f(
+            "crate:pub/abe",
+            "rust.items",
+            Value::Array(vec![
+                item("fn", "second", "src/lib.rs", 9),
+                item("struct", "First", "src/lib.rs", 2),
+            ]),
+        ));
         facts.push(f("crate:pub/abe", "cargo.layer", json!(2)));
         facts.push(f(
             "crate:pub/abe",
@@ -203,6 +267,18 @@ mod tests {
         assert_eq!(names, ["abe", "zed"]);
         assert_eq!(c.repos[0].crates[0].targets, ["bin", "lib"]);
         assert_eq!(c.repos[0].crates[0].modules, ["a", "b"]);
+    }
+
+    #[test]
+    fn items_come_without_lines_in_file_and_name_order() {
+        let c = catalogue(&graph(), &public());
+        let abe = &c.repos[0].crates[0];
+        let names: Vec<&str> = abe.items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["First", "second"]);
+        assert!(c.repos[0].crates[1].items.is_empty());
+        let text = to_canonical(&c.to_json());
+        assert!(text.contains(r#""items":[{"kind":"struct","name":"First","path":"src/lib.rs"}"#));
+        assert!(!text.contains("line"));
     }
 
     #[test]
