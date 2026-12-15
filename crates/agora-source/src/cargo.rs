@@ -1,7 +1,7 @@
 //! Reads the crates of a Cargo workspace with `cargo metadata`, offline and locked.
 
-use crate::{RepoConfig, Source, SourceError, run};
-use agora_model::agora_json;
+use crate::{RepoConfig, Source, SourceError, run, rust};
+use agora_model::agora_json::{self, Object};
 use agora_model::{Fact, Value, json, now_rfc3339};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -80,7 +80,12 @@ impl Source for Cargo {
             };
             let subject = format!("crate:{}/{name}", repo.name);
             let mut put = |key: &str, value: Value| {
-                facts.push(Fact::new(&subject, key, value, "cargo", &at));
+                let source = if key.starts_with("rust.") {
+                    "rust"
+                } else {
+                    "cargo"
+                };
+                facts.push(Fact::new(&subject, key, value, source, &at));
             };
             put("cargo.version", field(p, "version").clone());
             put("cargo.description", field(p, "description").clone());
@@ -137,6 +142,10 @@ impl Source for Cargo {
                 "cargo.manifest_dir",
                 json!(rel.to_string_lossy().into_owned()),
             );
+            if let Some((items, lines)) = read_items(&dir) {
+                put("rust.items", items);
+                put("rust.lines", json!(lines));
+            }
             for d in deps {
                 let Some(path) = field(d, "path").as_str() else {
                     continue;
@@ -153,6 +162,40 @@ impl Source for Cargo {
         }
         Ok(facts)
     }
+}
+
+/// The public items of every file under a crate's `src/` folder, and the lines in those files.
+/// `None` when the crate has no `src/` folder.
+fn read_items(dir: &Path) -> Option<(Value, usize)> {
+    let src = dir.join("src");
+    if !src.is_dir() {
+        return None;
+    }
+    let mut found: Vec<(String, u32, String, &'static str)> = Vec::new();
+    let mut lines = 0;
+    for rel in rust::files(&src) {
+        let Ok(text) = std::fs::read_to_string(src.join(&rel)) else {
+            continue;
+        };
+        lines += text.lines().count();
+        let path = format!("src/{}", rel.to_string_lossy().replace('\\', "/"));
+        for item in rust::items(&text) {
+            found.push((path.clone(), item.line, item.name, item.kind));
+        }
+    }
+    found.sort();
+    let list = found
+        .into_iter()
+        .map(|(path, line, name, kind)| {
+            let mut o = Object::new();
+            o.insert("kind", kind);
+            o.insert("name", name);
+            o.insert("path", path);
+            o.insert("line", line);
+            Value::Object(o)
+        })
+        .collect::<Vec<_>>();
+    Some((Value::Array(list), lines))
 }
 
 /// The canonical directory holding a package's manifest.
@@ -267,6 +310,32 @@ mod tests {
         assert!(all(&f, b, "cargo.layer").is_empty());
         assert_eq!(all(&f, b, "cargo.uses"), [json!("crate:fx/alpha")]);
         assert_eq!(all(&f, b, "cargo.third_party"), [json!(0)]);
+    }
+
+    #[test]
+    fn reads_the_public_items() {
+        let f = fixture();
+        let items = all(&f, "crate:fx/alpha", "rust.items");
+        assert_eq!(items.len(), 1);
+        let list = items[0].as_array().expect("an array");
+        assert!(!list.is_empty());
+        let first = &list[0];
+        for key in ["kind", "name", "path", "line"] {
+            assert!(first.get(key).is_some(), "{key}");
+        }
+        assert!(
+            first
+                .get("path")
+                .and_then(Value::as_str)
+                .is_some_and(|p| p.starts_with("src/"))
+        );
+        let lines = all(&f, "crate:fx/alpha", "rust.lines");
+        assert!(lines[0].as_u64().is_some_and(|n| n > 0));
+        assert!(
+            f.iter()
+                .filter(|f| f.key.starts_with("rust."))
+                .all(|f| f.source == "rust")
+        );
     }
 
     #[test]
