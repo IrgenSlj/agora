@@ -32,20 +32,23 @@ each lane adds its own command.
 - **S6. Public page.** `agora draw --public`: the page built from the catalogue alone.
 - **S7. Duplicates on screen.** `agora dupes` in the house style: two lines per pair, a footer
   with the counts.
+- **E8. Code library.** Every `pub` item of every crate as facts; `agora find <word>`; items in the
+  catalogue; one lexer, `agora-lex`, for the sources and the duplicate finder.
+- **Preview.** A draft of the public page deploys from main after every push, even when the checks
+  fail, marked work in progress and not indexed. The repositories it draws are a repository
+  variable, `PREVIEW_REPOS`.
 
 ## Next
 
 Screen lane:
 
-- **S8. Find on screen.** `agora find` in the house style, once E8 lands: kind, name and place per
-  item, grouped by repository.
+- **S8. Find on screen.** `agora find` in the house style: kind, name and place per item, grouped by
+  repository.
 
 Engine lane:
 
-- **E8. Code library.** Every `pub` item of every crate (functions, types, traits, constants,
-  modules), read from its `src/` folder, kept as facts. `agora find <word>` searches them in all
-  repositories; the catalogue lists them for public crates. The lexer moves to `agora-lex`, shared
-  by the sources and the duplicate finder.
+- **E9. Watch.** Later item 7, begun by the preview: a scan and a log entry after each commit, and
+  `agora check` in each repository's CI.
 
 ## Later
 
