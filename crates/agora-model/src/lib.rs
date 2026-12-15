@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 pub use serde_json;
+/// A JSON value, as facts and attributes carry it.
+pub use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
