@@ -26,6 +26,7 @@ sources → facts → log → graph → checks → views → commands
 | 2 | `agora-source` | the `Source` trait; `git`, `cargo` and `files` modules |
 | 3 | `agora-graph` | the graph and its queries |
 | 3 | `agora-check` | the `Check` trait and the five checks |
+| 3 | `agora-dupe` | code shared by crates: lexer, winnowing, matching; no I/O |
 | 4 | `agora-log` | the hash-chained log of scans |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |

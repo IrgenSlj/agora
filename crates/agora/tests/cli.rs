@@ -407,3 +407,84 @@ fn output_to_a_pipe_has_no_colour() {
         );
     }
 }
+
+#[test]
+fn dupes_json_on_the_fixture_has_version_one() {
+    let out = agora(&["dupes", "--json"]);
+    assert!(out.status.success());
+    let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+    assert_eq!(v.get("v").and_then(|v| v.as_u64()), Some(1));
+    assert!(v.get("twins").and_then(|v| v.as_array()).is_some());
+}
+
+#[test]
+fn dupes_finds_a_pasted_function_across_two_crates() {
+    let dir = scratch("dupes");
+    let ws = dir.join("ws");
+    let body = |names: [&str; 6]| {
+        let [f, a, b, c, d, e] = names;
+        format!(
+            "pub fn {f}({a}: &[u32], {b}: u32) -> Result<u32, String> {{\n    let mut {c}: u32 = 0;\n    for {d} in {a} {{\n        if *{d} == 0 {{\n            return Err(format!(\"zero at {{}}\", {c}));\n        }}\n        let {e} = {d}.checked_mul({b}).ok_or(\"overflow\".to_string())?;\n        {c} = {c}.checked_add({e}).ok_or(\"overflow\".to_string())?;\n        if {c} > 1000 {{\n            {c} = {c} / 2;\n        }}\n    }}\n    Ok({c})\n}}\n"
+        )
+    };
+    let members = [
+        (
+            "one",
+            body(["total", "items", "rate", "sum", "item", "part"]),
+        ),
+        (
+            "two",
+            body(["add_up", "rows", "factor", "acc", "row", "piece"]),
+        ),
+    ];
+    std::fs::create_dir_all(&ws).expect("workspace folder");
+    std::fs::write(
+        ws.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"one\", \"two\"]\nresolver = \"3\"\n",
+    )
+    .expect("workspace manifest");
+    for (name, text) in &members {
+        let src = ws.join(name).join("src");
+        std::fs::create_dir_all(&src).expect("src folder");
+        std::fs::write(
+            ws.join(name).join("Cargo.toml"),
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\n"),
+        )
+        .expect("crate manifest");
+        std::fs::write(src.join("lib.rs"), text).expect("source");
+    }
+    let file = dir.join("config.json");
+    std::fs::write(
+        &file,
+        format!(
+            r#"{{"v":1,"repos":[{{"name":"tw","path":{:?}}}]}}"#,
+            ws.to_string_lossy()
+        ),
+    )
+    .expect("config");
+    let out = run(&file, None, &["dupes", "--json"]);
+    assert!(out.status.success());
+    let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+    let twins = v.get("twins").and_then(|v| v.as_array()).expect("twins");
+    assert_eq!(twins.len(), 1);
+    let path = |side: &str| {
+        twins[0]
+            .get(side)
+            .and_then(|p| p.get("path"))
+            .and_then(|p| p.as_str())
+            .map(String::from)
+    };
+    assert_eq!(path("a").as_deref(), Some("src/lib.rs"));
+    assert_eq!(path("b").as_deref(), Some("src/lib.rs"));
+    let text = run(&file, None, &["dupes", "--ascii", "tw"]);
+    let text = String::from_utf8(text.stdout).expect("utf-8");
+    assert!(text.contains("tw/one src/lib.rs:"), "{text}");
+    assert!(text.contains("<->"));
+    assert!(text.ends_with("1 twin\n"));
+}
+
+#[test]
+fn dupes_with_an_unknown_repo_exits_two() {
+    let out = agora(&["dupes", "nowhere"]);
+    assert_eq!(out.status.code(), Some(2));
+}
