@@ -5,8 +5,8 @@ mod config;
 
 use agora_graph::Graph;
 use agora_layout::StackLayout;
-use agora_model::serde_json::{Value, json};
-use agora_model::{Fact, Vocab, now_rfc3339};
+use agora_model::agora_json::{self, Object, ToJson};
+use agora_model::{Fact, Value, Vocab, json, now_rfc3339};
 use agora_source::{RepoConfig, Source};
 use agora_term::{ScanSummary, Style};
 use std::ffi::OsString;
@@ -124,21 +124,28 @@ fn status_json(graph: &Graph) -> Value {
         .map(|r| {
             let crates = graph.crates_in(&r.name);
             let get = |k: &str| r.attrs.get(k).cloned().unwrap_or(Value::Null);
-            json!({
-                "name": r.name,
-                "branch": get("git.branch"),
-                "head": get("git.head"),
-                "changes": get("git.changes"),
-                "unpushed": get("git.unpushed"),
-                "last_commit": get("git.last_commit"),
-                "crates": crates.len(),
-                "labelled": crates.iter().filter(|c| c.layer.is_some()).count(),
-                "described": crates.iter().filter(|c| c.description.is_some()).count(),
-                "missing": r.attrs.get("repo.missing") == Some(&json!(true)),
-            })
+            Value::Object(
+                Object::new()
+                    .with("name", &r.name)
+                    .with("branch", get("git.branch"))
+                    .with("head", get("git.head"))
+                    .with("changes", get("git.changes"))
+                    .with("unpushed", get("git.unpushed"))
+                    .with("last_commit", get("git.last_commit"))
+                    .with("crates", crates.len())
+                    .with(
+                        "labelled",
+                        crates.iter().filter(|c| c.layer.is_some()).count(),
+                    )
+                    .with(
+                        "described",
+                        crates.iter().filter(|c| c.description.is_some()).count(),
+                    )
+                    .with("missing", r.attrs.get("repo.missing") == Some(&json!(true))),
+            )
         })
         .collect();
-    json!({ "v": 1, "repos": repos })
+    Value::Object(Object::new().with("v", 1u8).with("repos", repos))
 }
 
 fn map_json(graph: &Graph) -> Value {
@@ -146,18 +153,30 @@ fn map_json(graph: &Graph) -> Value {
         .nodes()
         .iter()
         .map(|n| {
-            json!({
-                "id": n.id, "kind": n.kind, "name": n.name, "repo": n.repo,
-                "layer": n.layer, "description": n.description,
-            })
+            Value::Object(
+                Object::new()
+                    .with("id", &n.id)
+                    .with("kind", &n.kind)
+                    .with("name", &n.name)
+                    .with("repo", &n.repo)
+                    .with("layer", n.layer)
+                    .with("description", &n.description),
+            )
         })
         .collect();
     let violations: Vec<Value> = graph
         .layer_violations()
         .into_iter()
-        .map(|(a, b)| json!({ "from": a, "to": b }))
+        .map(|(a, b)| Value::Object(Object::new().with("from", a).with("to", b)))
         .collect();
-    json!({ "v": 1, "nodes": nodes, "edges": graph.edges(), "violations": violations })
+    let edges: Vec<Value> = graph.edges().iter().map(ToJson::to_json).collect();
+    Value::Object(
+        Object::new()
+            .with("v", 1u8)
+            .with("nodes", nodes)
+            .with("edges", edges)
+            .with("violations", violations),
+    )
 }
 
 /// Runs `agora-<name>` from PATH and returns its exit code, if it exists.
@@ -268,8 +287,25 @@ fn run() -> Result<ExitCode, Failure> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The same value with the members of every object in name order.
+fn sorted(v: &Value) -> Value {
+    match v {
+        Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
+        Value::Object(o) => {
+            let mut members: Vec<_> = o.iter().collect();
+            members.sort_by(|a, b| a.0.cmp(b.0));
+            let mut out = Object::new();
+            for (k, v) in members {
+                out.insert(k.as_str(), sorted(v));
+            }
+            Value::Object(out)
+        }
+        other => other.clone(),
+    }
+}
+
 fn pretty(v: &Value) -> String {
-    let mut s = agora_model::serde_json::to_string_pretty(v).expect("a JSON value serialises");
+    let mut s = agora_json::to_string_pretty(&sorted(v));
     s.push('\n');
     s
 }

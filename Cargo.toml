@@ -34,8 +34,6 @@ agora-model = { path = "crates/agora-model" }
 agora-source = { path = "crates/agora-source" }
 agora-term = { path = "crates/agora-term" }
 lexopt = "0.3"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 
 [profile.release]
 codegen-units = 1

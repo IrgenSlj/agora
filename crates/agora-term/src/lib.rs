@@ -841,7 +841,7 @@ pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &St
 mod tests {
     use super::*;
     use agora_model::Fact;
-    use agora_model::serde_json::{Value, json};
+    use agora_model::{Value, json};
     use std::path::{Path, PathBuf};
 
     const NOW: u64 = 1_700_000_000;

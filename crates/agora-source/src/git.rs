@@ -2,7 +2,7 @@
 
 use crate::{RepoConfig, Source, SourceError, run};
 use agora_model::{Fact, now_rfc3339};
-use serde_json::{Value, json};
+use agora_model::{Value, json};
 use std::path::Path;
 
 /// The git source.
@@ -107,7 +107,7 @@ mod tests {
                 .as_str()
                 .is_some_and(|h| h.len() >= 7)
         );
-        assert!(value(&facts, "git.last_commit").is_u64());
+        assert!(value(&facts, "git.last_commit").as_u64().is_some());
         assert!(facts.iter().all(|f| f.subject == "repo:t"));
         fs::remove_dir_all(&dir).expect("cleanup");
     }

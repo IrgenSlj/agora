@@ -29,12 +29,14 @@ fn agora(args: &[&str]) -> std::process::Output {
 fn status_json_has_one_repo_and_two_crates() {
     let out = agora(&["status", "--json"]);
     assert!(out.status.success());
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid JSON");
-    assert_eq!(v["v"], 1);
-    assert_eq!(v["repos"].as_array().expect("repos").len(), 1);
-    assert_eq!(v["repos"][0]["crates"], 2);
-    assert_eq!(v["repos"][0]["labelled"], 1);
-    assert_eq!(v["repos"][0]["described"], 1);
+    let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+    assert_eq!(v.get("v").and_then(|v| v.as_u64()), Some(1));
+    let repos = v.get("repos").and_then(|v| v.as_array()).expect("repos");
+    assert_eq!(repos.len(), 1);
+    let count = |key: &str| repos[0].get(key).and_then(|v| v.as_u64());
+    assert_eq!(count("crates"), Some(2));
+    assert_eq!(count("labelled"), Some(1));
+    assert_eq!(count("described"), Some(1));
 }
 
 #[test]

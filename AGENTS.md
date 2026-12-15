@@ -16,7 +16,7 @@ across repositories. It only reads the repositories it maps.
 
 ## House rules
 - Security first: no secrets, keys, personal data or private paths in tracked files or tests.
-- No avoidable dependency. Allowed today: serde, serde_json, lexopt. Name any new one and why.
+- No avoidable dependency. Allowed today: lexopt. Name any new one and why.
 - Libraries return their own hand-written error enum; panics only on broken invariants.
 - Pure logic below, I/O at the edge. Tests beside the code; golden files for output.
 - No other companies' brand names in code or docs. No copied code.

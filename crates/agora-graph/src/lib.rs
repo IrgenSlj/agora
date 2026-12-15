@@ -1,7 +1,7 @@
 //! The graph of parts, built from facts on every run.
 #![forbid(unsafe_code)]
 
-use agora_model::serde_json::Value;
+use agora_model::Value;
 use agora_model::{Edge, EdgeKind, Fact, Node, NodeId};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -227,7 +227,7 @@ fn derived_kind(node: &Node) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use agora_model::serde_json::json;
+    use agora_model::json;
 
     fn f(subject: &str, key: &str, value: Value) -> Fact {
         Fact::new(subject, key, value, "test", "t")

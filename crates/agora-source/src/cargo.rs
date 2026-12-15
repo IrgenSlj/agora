@@ -1,13 +1,21 @@
 //! Reads the crates of a Cargo workspace with `cargo metadata`, offline and locked.
 
 use crate::{RepoConfig, Source, SourceError, run};
-use agora_model::{Fact, now_rfc3339};
-use serde_json::{Value, json};
+use agora_model::agora_json;
+use agora_model::{Fact, Value, json, now_rfc3339};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The Cargo source.
 pub struct Cargo;
+
+/// What a missing member reads as.
+static NULL: Value = Value::Null;
+
+/// A member of an object, or `null` when there is none.
+fn field<'a>(v: &'a Value, key: &str) -> &'a Value {
+    v.get(key).unwrap_or(&NULL)
+}
 
 /// Target kinds that say nothing about what a crate is.
 const IGNORED_TARGETS: [&str; 4] = ["test", "example", "bench", "custom-build"];
@@ -45,15 +53,16 @@ impl Source for Cargo {
                 &at,
             )]);
         }
-        let meta: Value =
-            serde_json::from_str(&ran.stdout).map_err(|e| SourceError::Parse(e.to_string()))?;
-        let packages = meta["packages"].as_array().map_or(&[][..], Vec::as_slice);
+        let meta = agora_json::parse(&ran.stdout).map_err(|e| SourceError::Parse(e.to_string()))?;
+        let packages = field(&meta, "packages")
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
         let root = std::fs::canonicalize(&repo.path).unwrap_or_else(|_| repo.path.clone());
 
         // Directory of every workspace package, to tell in-workspace deps from others.
         let mut dirs: BTreeMap<PathBuf, String> = BTreeMap::new();
         for p in packages {
-            if let (Some(name), Some(dir)) = (p["name"].as_str(), manifest_dir(p)) {
+            if let (Some(name), Some(dir)) = (field(p, "name").as_str(), manifest_dir(p)) {
                 dirs.insert(dir, name.to_string());
             }
         }
@@ -66,43 +75,52 @@ impl Source for Cargo {
             &at,
         )];
         for p in packages {
-            let Some(name) = p["name"].as_str() else {
+            let Some(name) = field(p, "name").as_str() else {
                 continue;
             };
             let subject = format!("crate:{}/{name}", repo.name);
             let mut put = |key: &str, value: Value| {
                 facts.push(Fact::new(&subject, key, value, "cargo", &at));
             };
-            put("cargo.version", p["version"].clone());
-            put("cargo.description", p["description"].clone());
-            put("cargo.license", p["license"].clone());
-            let mut targets: Vec<&str> = p["targets"]
+            put("cargo.version", field(p, "version").clone());
+            put("cargo.description", field(p, "description").clone());
+            put("cargo.license", field(p, "license").clone());
+            let mut targets: Vec<&str> = field(p, "targets")
                 .as_array()
                 .into_iter()
                 .flatten()
-                .flat_map(|t| t["kind"].as_array().into_iter().flatten())
+                .flat_map(|t| field(t, "kind").as_array().into_iter().flatten())
                 .filter_map(Value::as_str)
                 .filter(|k| !IGNORED_TARGETS.contains(k))
                 .collect();
             targets.sort_unstable();
             targets.dedup();
             put("cargo.targets", json!(targets));
-            let plate = &p["metadata"]["agora"];
-            if plate["layer"].is_u64() {
-                put("cargo.layer", plate["layer"].clone());
+            if let Some(modules) = modules(p) {
+                put("cargo.modules", json!(modules));
             }
-            if plate["kind"].is_string() {
-                put("cargo.kind", plate["kind"].clone());
+            let plate = field(field(p, "metadata"), "agora");
+            if field(plate, "layer").as_u64().is_some() {
+                put("cargo.layer", field(plate, "layer").clone());
             }
-            let deps: Vec<&Value> = p["dependencies"]
+            if field(plate, "kind").as_str().is_some() {
+                put("cargo.kind", field(plate, "kind").clone());
+            }
+            let deps: Vec<&Value> = field(p, "dependencies")
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter(|d| d["kind"].is_null() || d["kind"] == "build")
+                .filter(|d| {
+                    field(d, "kind").is_null() || field(d, "kind").as_str() == Some("build")
+                })
                 .collect();
             put(
                 "cargo.third_party",
-                json!(deps.iter().filter(|d| !d["source"].is_null()).count()),
+                json!(
+                    deps.iter()
+                        .filter(|d| !field(d, "source").is_null())
+                        .count()
+                ),
             );
             let dir = manifest_dir(p).unwrap_or_default();
             let rel = dir.strip_prefix(&root).unwrap_or(Path::new("."));
@@ -111,15 +129,21 @@ impl Source for Cargo {
             } else {
                 rel
             };
-            put("cargo.manifest_dir", json!(rel.to_string_lossy()));
+            put(
+                "cargo.manifest_dir",
+                json!(rel.to_string_lossy().into_owned()),
+            );
             for d in deps {
-                let Some(path) = d["path"].as_str() else {
+                let Some(path) = field(d, "path").as_str() else {
                     continue;
                 };
                 let path = std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
                 match dirs.get(&path) {
                     Some(dep) => put("cargo.uses", json!(format!("crate:{}/{dep}", repo.name))),
-                    None => put("cargo.uses_path", json!(path.to_string_lossy())),
+                    None => put(
+                        "cargo.uses_path",
+                        json!(path.to_string_lossy().into_owned()),
+                    ),
                 }
             }
         }
@@ -129,9 +153,63 @@ impl Source for Cargo {
 
 /// The canonical directory holding a package's manifest.
 fn manifest_dir(package: &Value) -> Option<PathBuf> {
-    let manifest = Path::new(package["manifest_path"].as_str()?);
+    let manifest = Path::new(field(package, "manifest_path").as_str()?);
     let dir = manifest.parent()?;
     Some(std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()))
+}
+
+/// Target kinds that make a library.
+const LIB_KINDS: [&str; 6] = ["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"];
+
+/// The module names beside the root of a package's library, or of its first
+/// binary when it has no library. `None` when it has neither.
+fn modules(package: &Value) -> Option<Vec<String>> {
+    let targets = field(package, "targets").as_array()?;
+    let has = |wanted: &dyn Fn(&str) -> bool| {
+        targets.iter().find(|t| {
+            field(t, "kind")
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .any(wanted)
+        })
+    };
+    let target = has(&|k| LIB_KINDS.contains(&k)).or_else(|| has(&|k| k == "bin"))?;
+    let root = Path::new(field(target, "src_path").as_str()?);
+    Some(list_modules(root.parent()?, root.file_name()?))
+}
+
+/// The top-level modules in a source directory: `x.rs` files other than the
+/// root, and folders holding at least one `.rs` file. Reads names only.
+fn list_modules(dir: &Path, root: &std::ffi::OsStr) -> Vec<String> {
+    let mut names = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return names;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+            continue;
+        };
+        if path.is_dir() {
+            let has_rs = std::fs::read_dir(&path)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|e| e.path().extension().is_some_and(|x| x == "rs"));
+            if has_rs {
+                names.push(name);
+            }
+        } else if path.file_name() != Some(root)
+            && let Some(stem) = name.strip_suffix(".rs")
+        {
+            names.push(stem.to_string());
+        }
+    }
+    names.sort();
+    names.dedup();
+    names
 }
 
 #[cfg(test)]
@@ -174,6 +252,30 @@ mod tests {
         assert!(all(&f, b, "cargo.layer").is_empty());
         assert_eq!(all(&f, b, "cargo.uses"), [json!("crate:fx/alpha")]);
         assert_eq!(all(&f, b, "cargo.third_party"), [json!(0)]);
+    }
+
+    #[test]
+    fn lists_the_modules() {
+        let f = fixture();
+        assert_eq!(
+            all(&f, "crate:fx/alpha", "cargo.modules"),
+            [json!(["extra", "util"])]
+        );
+        assert_eq!(all(&f, "crate:fx/beta", "cargo.modules"), [json!(["main"])]);
+    }
+
+    #[test]
+    fn folders_without_rust_files_are_not_modules() {
+        let dir = std::env::temp_dir().join(format!("agora-modules-test-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("bare")).expect("temp dir");
+        std::fs::create_dir_all(dir.join("full")).expect("temp dir");
+        std::fs::write(dir.join("full/mod.rs"), "").expect("write");
+        std::fs::write(dir.join("lib.rs"), "").expect("write");
+        std::fs::write(dir.join("a.rs"), "").expect("write");
+        std::fs::write(dir.join("notes.txt"), "").expect("write");
+        let got = list_modules(&dir, std::ffi::OsStr::new("lib.rs"));
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+        assert_eq!(got, ["a", "full"]);
     }
 
     #[test]
