@@ -20,6 +20,7 @@ sources → facts → log → graph → checks → views → commands
 
 | Layer | Crate | Holds |
 |---|---|---|
+| 0 | `agora-json` | strict JSON: read, write, canonical form |
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
 | 2 | `agora-source` | the `Source` trait; `git` and `cargo` modules |
 | 3 | `agora-graph` | the graph and its queries |
@@ -27,7 +28,7 @@ sources → facts → log → graph → checks → views → commands
 | 5 | `agora-term` | the terminal renderer |
 | 6 | `agora` | the binary: commands, arguments, configuration |
 
-Next: `agora-json` (0), `agora-log` (4), `agora-check` (3), `agora-draw` (5). Reserved: catalogue,
+Next: `agora-log` (4), `agora-check` (3), `agora-draw` (5). Reserved: catalogue,
 bench, foundry, contract, door.
 
 ## Kinds of part
