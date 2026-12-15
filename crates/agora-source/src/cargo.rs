@@ -180,8 +180,12 @@ fn modules(package: &Value) -> Option<Vec<String>> {
     Some(list_modules(root.parent()?, root.file_name()?))
 }
 
-/// The top-level modules in a source directory: `x.rs` files other than the
-/// root, and folders holding at least one `.rs` file. Reads names only.
+/// File names that start a crate, never a module.
+const ROOTS: [&str; 2] = ["lib.rs", "main.rs"];
+
+/// The top-level modules in a source directory: `x.rs` files and folders holding
+/// at least one `.rs` file. Crate roots (`lib.rs`, `main.rs`, the target's own
+/// file) and the `bin` folder hold programs, not modules. Reads names only.
 fn list_modules(dir: &Path, root: &std::ffi::OsStr) -> Vec<String> {
     let mut names = Vec::new();
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -192,6 +196,9 @@ fn list_modules(dir: &Path, root: &std::ffi::OsStr) -> Vec<String> {
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             continue;
         };
+        if ROOTS.contains(&name.as_str()) || (name == "bin" && path.is_dir()) {
+            continue;
+        }
         if path.is_dir() {
             let has_rs = std::fs::read_dir(&path)
                 .into_iter()
@@ -261,7 +268,10 @@ mod tests {
             all(&f, "crate:fx/alpha", "cargo.modules"),
             [json!(["extra", "util"])]
         );
-        assert_eq!(all(&f, "crate:fx/beta", "cargo.modules"), [json!(["main"])]);
+        assert_eq!(
+            all(&f, "crate:fx/beta", "cargo.modules"),
+            [json!(Vec::<String>::new())]
+        );
     }
 
     #[test]
