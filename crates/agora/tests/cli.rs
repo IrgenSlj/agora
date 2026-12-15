@@ -294,3 +294,23 @@ fn check_with_an_unknown_repository_exits_two() {
     let err = String::from_utf8(out.stderr).expect("utf-8");
     assert!(err.contains("Known repositories: fx"), "{err}");
 }
+
+#[test]
+fn a_closed_pipe_ends_the_command_quietly() {
+    use std::process::Stdio;
+    // The reader goes away at once, so the write usually fails with a broken pipe.
+    // If the output was already written, nothing fails; both ways the command must
+    // not panic and must exit 0.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_agora"))
+        .args(["draw"])
+        .env("AGORA_CONFIG", config())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("agora runs");
+    drop(child.stdout.take());
+    let out = child.wait_with_output().expect("agora ends");
+    let err = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(!err.contains("panicked"), "{err}");
+    assert_eq!(out.status.code(), Some(0), "{err}");
+}

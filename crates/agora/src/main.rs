@@ -271,12 +271,12 @@ fn is_executable(p: &Path) -> bool {
 fn run() -> Result<ExitCode, Failure> {
     let args = parse(std::env::args_os().skip(1).collect())?;
     if args.version {
-        println!("agora {}", env!("CARGO_PKG_VERSION"));
+        write_out(&format!("agora {}\n", env!("CARGO_PKG_VERSION"))).map_err(Failure::Error)?;
         return Ok(ExitCode::SUCCESS);
     }
     let command = args.command.as_deref();
     if command == Some("help") {
-        println!("{USAGE}");
+        write_out(&format!("{USAGE}\n")).map_err(Failure::Error)?;
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(name) = command.filter(|c| !BUILTIN.contains(c)) {
@@ -332,7 +332,7 @@ fn run() -> Result<ExitCode, Failure> {
     let graph = Graph::from_facts(&facts, &roots);
     if command == Some("check") {
         let (out, failed) = check_cmd::check(&graph, &args.names, args.json);
-        print!("{out}");
+        write_out(&out).map_err(Failure::Error)?;
         return Ok(ExitCode::from(u8::from(failed)));
     }
 
@@ -382,8 +382,21 @@ fn run() -> Result<ExitCode, Failure> {
             &style,
         ),
     };
-    print!("{out}");
+    write_out(&out).map_err(Failure::Error)?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// Writes text to standard output. A reader that has closed the pipe ends the
+/// command quietly; any other write error is returned in plain words.
+pub(crate) fn write_out(text: &str) -> Result<(), String> {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+            Err(format!("cannot write to standard output: {e}"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Reads the heading font, or says why it cannot be used and goes on without it.
@@ -426,7 +439,7 @@ fn draw(graph: &Graph, font: Option<&Path>, output: Option<&Path>) -> Result<Exi
                 if crates == 1 { "crate" } else { "crates" }
             );
         }
-        None => print!("{html}"),
+        None => write_out(&html).map_err(Failure::Error)?,
     }
     Ok(ExitCode::SUCCESS)
 }

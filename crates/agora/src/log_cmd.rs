@@ -1,5 +1,6 @@
 //! The `diff` and `log` commands.
 
+use crate::write_out;
 use agora_log::{Change, Entry, Log};
 use agora_model::agora_json::{self, Object, ToJson, Value};
 use agora_model::{Fact, now_rfc3339};
@@ -57,7 +58,7 @@ pub fn diff(facts: &[Fact], repos: usize, json: bool) -> Result<ExitCode, String
     } else {
         render_change(&change, entry.as_ref())
     };
-    print!("{out}");
+    write_out(&out)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -108,9 +109,12 @@ pub fn log(json: bool, verify: bool) -> Result<ExitCode, String> {
                         .with("v", 1u8)
                         .with("ok", true)
                         .with("entries", log.entries().len());
-                    println!("{}", agora_json::to_string_pretty(&Value::Object(o)));
+                    write_out(&format!(
+                        "{}\n",
+                        agora_json::to_string_pretty(&Value::Object(o))
+                    ))?;
                 } else {
-                    println!("chain ok: {} entries", log.entries().len());
+                    write_out(&format!("chain ok: {} entries\n", log.entries().len()))?;
                 }
                 ExitCode::SUCCESS
             }
@@ -120,7 +124,10 @@ pub fn log(json: bool, verify: bool) -> Result<ExitCode, String> {
                         .with("v", 1u8)
                         .with("ok", false)
                         .with("error", e.to_string());
-                    println!("{}", agora_json::to_string_pretty(&Value::Object(o)));
+                    write_out(&format!(
+                        "{}\n",
+                        agora_json::to_string_pretty(&Value::Object(o))
+                    ))?;
                 } else {
                     eprintln!("agora: {e}");
                 }
@@ -130,7 +137,7 @@ pub fn log(json: bool, verify: bool) -> Result<ExitCode, String> {
     }
     let log = opened.map_err(|e| e.to_string())?;
     if log.entries().is_empty() {
-        println!("no log yet: run agora diff");
+        write_out("no log yet: run agora diff\n")?;
         return Ok(ExitCode::SUCCESS);
     }
     if json {
@@ -149,17 +156,20 @@ pub fn log(json: bool, verify: bool) -> Result<ExitCode, String> {
             })
             .collect();
         let o = Object::new().with("v", 1u8).with("entries", entries);
-        println!("{}", agora_json::to_string_pretty(&Value::Object(o)));
+        write_out(&format!(
+            "{}\n",
+            agora_json::to_string_pretty(&Value::Object(o))
+        ))?;
     } else {
         for e in log.entries() {
-            println!(
-                "{:>4}  {}  +{} -{}  {}",
+            write_out(&format!(
+                "{:>4}  {}  +{} -{}  {}\n",
                 e.seq,
                 e.at,
                 e.added.len(),
                 e.removed.len(),
                 &e.hash[..12]
-            );
+            ))?;
         }
     }
     Ok(ExitCode::SUCCESS)
