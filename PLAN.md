@@ -23,6 +23,8 @@ each lane adds its own command.
   compact, pretty and canonical (RFC 8785) writers, typed conversion without macros. On the
   public parsing suite it accepts nothing invalid and never panics; it rejects duplicate names
   on purpose. Two million random numbers read back exactly.
+- **E2. Own JSON everywhere.** Every crate moved off serde; `--json` output is unchanged. The only
+  outside dependency is lexopt. Clean release build 9 s to 5 s. Adds the `cargo.modules` fact.
 
 ## Next
 
@@ -38,9 +40,6 @@ Screen lane, in order:
 
 Engine lane, in order:
 
-- **E2. Own JSON everywhere.** Every crate moves off serde and serde_json; output stays
-  byte-identical. Allowed dependencies: lexopt only. Adds the `cargo.modules` fact for the part
-  card.
 - **E3. Plates in the configuration.** Place a crate on a layer without editing its repository;
   the crate's own plate wins.
 - **E4. Log.** Each scan appends facts to a hash-chained log (canonical JSON, SHA-256 written
