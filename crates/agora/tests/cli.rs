@@ -1,28 +1,47 @@
 //! Runs the real binary against the fixture workspace.
 
-use std::path::Path;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::OnceLock;
 
-fn config() -> std::path::PathBuf {
+/// A folder of its own for one test.
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("agora-cli-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    dir
+}
+
+/// Writes a configuration for the fixture workspace into `dir`; `extra` adds members.
+fn config_with(dir: &Path, extra: &str) -> PathBuf {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../agora-source/tests/fixtures/ws");
     let fixture = std::fs::canonicalize(fixture).expect("fixture exists");
-    let dir = std::env::temp_dir().join(format!("agora-cli-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp dir");
     let file = dir.join("config.json");
     let text = format!(
-        r#"{{"v":1,"repos":[{{"name":"fx","path":{:?}}}]}}"#,
+        r#"{{"v":1,"repos":[{{"name":"fx","path":{:?}}}]{extra}}}"#,
         fixture.to_string_lossy()
     );
     std::fs::write(&file, text).expect("write config");
     file
 }
 
-fn agora(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_agora"))
-        .args(args)
-        .env("AGORA_CONFIG", config())
-        .output()
-        .expect("agora runs")
+/// The plain configuration, written once for every test.
+fn config() -> &'static Path {
+    static FILE: OnceLock<PathBuf> = OnceLock::new();
+    FILE.get_or_init(|| config_with(&scratch("test"), ""))
+}
+
+/// Runs agora with a configuration and, if given, a state folder.
+fn run(config: &Path, state: Option<&Path>, args: &[&str]) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_agora"));
+    cmd.args(args).env("AGORA_CONFIG", config);
+    if let Some(state) = state {
+        cmd.env("AGORA_STATE", state);
+    }
+    cmd.output().expect("agora runs")
+}
+
+fn agora(args: &[&str]) -> Output {
+    run(config(), None, args)
 }
 
 #[test]
@@ -56,21 +75,11 @@ fn unknown_command_exits_two() {
 
 #[test]
 fn a_plate_in_the_configuration_places_a_crate() {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../agora-source/tests/fixtures/ws");
-    let fixture = std::fs::canonicalize(fixture).expect("fixture exists");
-    let dir = std::env::temp_dir().join(format!("agora-cli-plate-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp dir");
-    let file = dir.join("config.json");
-    let text = format!(
-        r#"{{"v":1,"repos":[{{"name":"fx","path":{:?}}}],"plates":{{"fx":{{"beta":3,"ghost":2}}}}}}"#,
-        fixture.to_string_lossy()
+    let file = config_with(
+        &scratch("plate"),
+        r#","plates":{"fx":{"beta":3,"ghost":2}}"#,
     );
-    std::fs::write(&file, text).expect("write config");
-    let out = Command::new(env!("CARGO_BIN_EXE_agora"))
-        .args(["map", "--json"])
-        .env("AGORA_CONFIG", &file)
-        .output()
-        .expect("agora runs");
+    let out = run(&file, None, &["map", "--json"]);
     assert!(out.status.success());
     let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
     let nodes = v.get("nodes").and_then(|v| v.as_array()).expect("nodes");
@@ -129,13 +138,8 @@ fn state_dir(name: &str) -> std::path::PathBuf {
     dir
 }
 
-fn agora_in(state: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_agora"))
-        .args(args)
-        .env("AGORA_CONFIG", config())
-        .env("AGORA_STATE", state)
-        .output()
-        .expect("agora runs")
+fn agora_in(state: &Path, args: &[&str]) -> Output {
+    run(config(), Some(state), args)
 }
 
 #[test]
@@ -209,15 +213,9 @@ fn show_json_says_where_the_layer_came_from() {
     assert!(cards[1].get("layer_from").is_some_and(|v| v.is_null()));
 }
 
-fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("agora-cli-draw-{}-{name}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp dir");
-    dir
-}
-
 #[test]
 fn draw_writes_one_html_file() {
-    let dir = scratch("file");
+    let dir = scratch("draw-file");
     let file = dir.join("page.html");
     let out = agora(&["draw", "-o", file.to_str().expect("utf-8")]);
     assert_eq!(out.status.code(), Some(0));
@@ -238,29 +236,17 @@ fn draw_to_a_pipe_writes_html_to_stdout() {
 
 #[test]
 fn draw_embeds_a_configured_font_and_warns_about_a_missing_one() {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../agora-source/tests/fixtures/ws");
-    let fixture = std::fs::canonicalize(fixture).expect("fixture exists");
-    let dir = scratch("font");
+    let dir = scratch("draw-font");
     let font = dir.join("Made-up.woff2");
     std::fs::write(&font, [1u8, 2, 3, 4]).expect("write font");
-    let run = |font: &Path| {
-        let config = dir.join("config.json");
-        let text = format!(
-            r#"{{"v":1,"repos":[{{"name":"fx","path":{:?}}}],"font":{:?}}}"#,
-            fixture.to_string_lossy(),
-            font.to_string_lossy()
-        );
-        std::fs::write(&config, text).expect("write config");
-        Command::new(env!("CARGO_BIN_EXE_agora"))
-            .args(["draw"])
-            .env("AGORA_CONFIG", &config)
-            .output()
-            .expect("agora runs")
+    let draw = |font: &Path| {
+        let extra = format!(r#","font":{:?}"#, font.to_string_lossy());
+        run(&config_with(&dir, &extra), None, &["draw"])
     };
-    let with = run(&font);
+    let with = draw(&font);
     let html = String::from_utf8(with.stdout).expect("utf-8");
     assert!(html.contains("url(data:font/woff2;base64,AQIDBA==)"));
-    let without = run(&dir.join("missing.woff2"));
+    let without = draw(&dir.join("missing.woff2"));
     std::fs::remove_dir_all(&dir).expect("cleanup");
     assert_eq!(without.status.code(), Some(0));
     let err = String::from_utf8(without.stderr).expect("utf-8");

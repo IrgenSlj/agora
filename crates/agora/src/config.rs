@@ -199,44 +199,38 @@ mod tests {
         assert_eq!(r[0].name, "where");
     }
 
-    #[test]
-    fn errors_name_the_path() {
-        let dir = std::env::temp_dir().join(format!("agora-config-bad-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let file = dir.join("c.json");
-        let text = r#"{"v":1,"repos":[{"name":"a","path":"x"},{"name":"b","path":3}]}"#;
-        std::fs::write(&file, text).expect("write");
-        let err = load(Some(&file), None, &dir).expect_err("is bad");
-        std::fs::remove_dir_all(&dir).expect("cleanup");
-        assert!(err.contains("repos[1].path: expected a string"), "{err}");
-    }
-
-    #[test]
-    fn reads_a_file() {
-        let dir = std::env::temp_dir().join(format!("agora-config-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let file = dir.join("c.json");
-        std::fs::write(&file, r#"{"v":1,"repos":[{"name":"a","path":"~/nope"}]}"#).expect("write");
-        let r = load(Some(&file), Some(Path::new("/h")), &dir)
-            .expect("loads")
-            .repos;
-        std::fs::remove_dir_all(&dir).expect("cleanup");
-        assert_eq!(
-            (r[0].name.as_str(), r[0].path.as_path()),
-            ("a", Path::new("/h/nope"))
-        );
-    }
-
-    fn load_text(text: &str) -> Result<Config, String> {
+    /// Loads configuration text from a file of its own, with `home` for `~`.
+    fn load_home(text: &str, home: Option<&Path>) -> Result<Config, String> {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!("agora-config-p{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let file = dir.join("c.json");
         std::fs::write(&file, text).expect("write");
-        let r = load(Some(&file), None, &dir);
+        let r = load(Some(&file), home, &dir);
         std::fs::remove_dir_all(&dir).expect("cleanup");
         r
+    }
+
+    fn load_text(text: &str) -> Result<Config, String> {
+        load_home(text, None)
+    }
+
+    #[test]
+    fn errors_name_the_path() {
+        let text = r#"{"v":1,"repos":[{"name":"a","path":"x"},{"name":"b","path":3}]}"#;
+        let err = load_text(text).expect_err("is bad");
+        assert!(err.contains("repos[1].path: expected a string"), "{err}");
+    }
+
+    #[test]
+    fn reads_a_file() {
+        let text = r#"{"v":1,"repos":[{"name":"a","path":"~/nope"}]}"#;
+        let r = load_home(text, Some(Path::new("/h"))).expect("loads").repos;
+        assert_eq!(
+            (r[0].name.as_str(), r[0].path.as_path()),
+            ("a", Path::new("/h/nope"))
+        );
     }
 
     fn with_plates(plates: &str) -> String {
@@ -268,20 +262,10 @@ mod tests {
     fn the_font_is_an_optional_path_with_home_expanded() {
         let none = load_text(r#"{"v":1,"repos":[{"name":"a","path":"x"}]}"#).expect("loads");
         assert_eq!(none.font, None);
-        let some =
-            load_text(r#"{"v":1,"repos":[{"name":"a","path":"x"}],"font":"~/f/Face.woff2"}"#)
-                .expect("loads");
+        let text = r#"{"v":1,"repos":[{"name":"a","path":"x"}],"font":"~/f/Face.woff2"}"#;
+        let some = load_text(text).expect("loads");
         assert_eq!(some.font, Some(PathBuf::from("~/f/Face.woff2")));
-        let dir = std::env::temp_dir().join(format!("agora-config-font-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let file = dir.join("c.json");
-        std::fs::write(
-            &file,
-            r#"{"v":1,"repos":[{"name":"a","path":"x"}],"font":"~/f/Face.woff2"}"#,
-        )
-        .expect("write");
-        let c = load(Some(&file), Some(Path::new("/h")), &dir).expect("loads");
-        std::fs::remove_dir_all(&dir).expect("cleanup");
+        let c = load_home(text, Some(Path::new("/h"))).expect("loads");
         assert_eq!(c.font, Some(PathBuf::from("/h/f/Face.woff2")));
     }
 
