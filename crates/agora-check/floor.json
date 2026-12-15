@@ -1,0 +1,1 @@
+{"v":1,"licence":"MIT OR Apache-2.0","edition":"2024","toolchain":"1.95.0","resolver":"3","files":["AGENTS.md","SECURITY.md","LICENSE-MIT","LICENSE-APACHE","deny.toml","rust-toolchain.toml"],"workflows":true}

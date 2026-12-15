@@ -23,14 +23,15 @@ sources → facts → log → graph → checks → views → commands
 | 0 | `agora-json` | strict JSON: read, write, canonical form |
 | 0 | `agora-hash` | SHA-256, written here from FIPS 180-4 |
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
-| 2 | `agora-source` | the `Source` trait; `git` and `cargo` modules |
+| 2 | `agora-source` | the `Source` trait; `git`, `cargo` and `files` modules |
 | 3 | `agora-graph` | the graph and its queries |
+| 3 | `agora-check` | the `Check` trait and the five checks |
 | 4 | `agora-log` | the hash-chained log of scans |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |
 | 6 | `agora` | the binary: commands, arguments, configuration |
 
-Next: `agora-check` (3), `agora-draw` (5). Reserved: catalogue,
+Next: `agora-draw` (5). Reserved: catalogue,
 bench, foundry, contract, door.
 
 ## Log format
@@ -54,6 +55,22 @@ ignored, so a rescan with no real change adds no entry. Opening the log replays 
 checks the order and the chain. A bad line is an error that names the line. A last line with no
 newline is reported as a torn write. Nothing repairs the file. A lock file next to it keeps two
 writers apart.
+
+## Checks
+
+`agora check` runs five checks over the graph. Each finding is `fail` or `warn`. Any `fail`
+makes the command exit 1. The expected values are data, in `crates/agora-check/floor.json`.
+
+| Check | Level | Looks for |
+|---|---|---|
+| `layer-rule` | fail | a crate that uses a crate in a higher layer |
+| `plate` | warn | a crate with no layer, a plate that names no crate, a plate that disagrees with the crate |
+| `licence` | fail | a crate whose licence is missing or not the floor's |
+| `description` | warn | a crate with no description |
+| `floor` | fail, warn | in each repository with a root `Cargo.toml`: a missing floor file, no CI workflow, a wrong toolchain pin or resolver, a wrong edition (fail); no `rust-version` (warn) |
+
+The `files` source reads the facts `floor` needs: `files.present`, `files.workflows`,
+`files.toolchain` and `files.resolver`. It reads only names and two small files.
 
 ## Kinds of part
 

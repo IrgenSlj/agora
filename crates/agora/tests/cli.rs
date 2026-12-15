@@ -196,3 +196,43 @@ fn log_verify_passes_then_fails_after_a_corruption() {
     );
     let _ = std::fs::remove_dir_all(&state);
 }
+
+#[test]
+fn check_json_counts_match_the_findings_and_the_exit_code() {
+    let out = agora(&["check", "--json"]);
+    let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+    assert_eq!(v.get("v").and_then(|v| v.as_u64()), Some(1));
+    let findings = v
+        .get("findings")
+        .and_then(|v| v.as_array())
+        .expect("findings");
+    let level = |l: &str| {
+        findings
+            .iter()
+            .filter(|f| f.get("level").and_then(|v| v.as_str()) == Some(l))
+            .count() as u64
+    };
+    let fail = v.get("fail").and_then(|v| v.as_u64()).expect("fail");
+    let warn = v.get("warn").and_then(|v| v.as_u64()).expect("warn");
+    assert_eq!(fail, level("fail"));
+    assert_eq!(warn, level("warn"));
+    assert!(fail > 0, "the fixture lacks floor files, so it fails");
+    assert_eq!(out.status.code(), Some(if fail > 0 { 1 } else { 0 }));
+}
+
+#[test]
+fn check_text_names_the_repository() {
+    let out = agora(&["check", "fx"]);
+    let text = String::from_utf8(out.stdout).expect("utf-8");
+    assert!(text.starts_with("fx\n"), "{text}");
+    assert!(text.contains(" fail, "), "{text}");
+    assert!(!text.contains('\x1b'));
+}
+
+#[test]
+fn check_with_an_unknown_repository_exits_two() {
+    let out = agora(&["check", "no-such-repo"]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(err.contains("Known repositories: fx"), "{err}");
+}
