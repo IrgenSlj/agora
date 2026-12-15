@@ -12,7 +12,7 @@ alpha  main     abc1234  2        0         4       3/4       1/4        3h
 beta   dev      def5678  0        ?         3       1/3       0/3        2d
 gone   missing
 
-next   agora map   agora status --json   agora help
+next   agora map   agora show <crate>   agora status --json   agora help
 
 ----------------------------------------------------------------------------------------------------
 SCAN 1 missing, read only, 42 ms | CHANGES 2 | UNPUSHED 0 | VIOLATIONS 1 | LABELLED 4 of 7

@@ -67,6 +67,17 @@ pub fn depth_name(depth: usize) -> String {
         .map_or_else(|| format!("{depth} steps up"), |w| (*w).to_string())
 }
 
+/// Every crate's dependency depth within its repository: 0 for a crate that
+/// uses nothing in its repository, otherwise the longest chain of uses.
+pub fn depths(graph: &Graph) -> BTreeMap<NodeId, usize> {
+    graph
+        .nodes()
+        .iter()
+        .filter(|n| n.kind != "repo")
+        .map(|n| (n.id.clone(), graph.depth(&n.id)))
+        .collect()
+}
+
 impl StackLayout {
     /// Places every crate of the graph.
     pub fn build(graph: &Graph) -> StackLayout {
@@ -90,12 +101,13 @@ impl StackLayout {
                     .then_some(Row { layer, cells })
             })
             .collect();
+        let depth = depths(graph);
         let unlabelled = crates
             .iter()
             .map(|col| {
                 let mut rows: Vec<DepthRow> = Vec::new();
                 for n in col.iter().filter(|n| n.layer.is_none_or(|l| l > 7)) {
-                    let d = graph.depth(&n.id);
+                    let d = depth.get(&n.id).copied().unwrap_or(0);
                     match rows.iter_mut().find(|r| r.0 == d) {
                         Some(r) => r.1.push(n.id.clone()),
                         None => rows.push((d, vec![n.id.clone()])),

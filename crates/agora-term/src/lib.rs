@@ -5,6 +5,9 @@ use agora_graph::Graph;
 use agora_layout::{StackLayout, depth_name};
 use agora_model::{Node, NodeId, Vocab};
 
+mod part;
+pub use part::{find_parts, near_names, render_parts, render_parts_json};
+
 /// How to draw: colour on or off, ASCII only, and the line width.
 #[derive(Clone, Copy, Debug)]
 pub struct Style {
@@ -370,10 +373,15 @@ fn render_home_with(graph: &Graph, summary: &ScanSummary, style: &Style, logo: &
 
     out.push_str(&render_status(graph, summary.now, style));
     out.push('\n');
-    let cmds: Vec<String> = ["agora map", "agora status --json", "agora help"]
-        .iter()
-        .map(|c| style.paint(Tone::Normal, c))
-        .collect();
+    let cmds: Vec<String> = [
+        "agora map",
+        "agora show <crate>",
+        "agora status --json",
+        "agora help",
+    ]
+    .iter()
+    .map(|c| style.paint(Tone::Normal, c))
+    .collect();
     out.push_str(&format!(
         "{}   {}\n\n",
         style.paint(Tone::Muted, "next"),
@@ -814,6 +822,8 @@ pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &St
         out.push('\n');
     }
     out.push('\n');
+    out.push_str(&style.paint(Tone::Muted, "next  agora show <crate>"));
+    out.push_str("\n\n");
     out.push_str(&footer(
         style,
         &[

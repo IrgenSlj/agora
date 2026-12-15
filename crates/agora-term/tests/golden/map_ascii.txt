@@ -35,5 +35,7 @@ inverted (L0) -> core (L1)
 
 > tool, a program that runs and ends   o component, a library crate
 
+next  agora show <crate>
+
 ----------------------------------------------------------------------------------------------------
 CRATES 7 | ON LAYERS 4 | BY DEPTH 3 | VIOLATIONS 1
