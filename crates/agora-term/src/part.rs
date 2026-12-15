@@ -19,7 +19,7 @@ pub fn find_parts<'a>(graph: &'a Graph, name: &str) -> Vec<&'a Node> {
         .collect()
 }
 
-/// Up to three crate names that start like `text` or contain it, sorted.
+/// Up to three crate names that start like `text` or contain it, best match first.
 pub fn near_names(graph: &Graph, text: &str) -> Vec<String> {
     let text = text.to_lowercase();
     let mut names: Vec<String> = graph
@@ -34,6 +34,7 @@ pub fn near_names(graph: &Graph, text: &str) -> Vec<String> {
         .collect();
     names.sort();
     names.dedup();
+    names.sort_by_key(|n| std::cmp::Reverse(common_prefix(&n.to_lowercase(), &text)));
     names.truncate(3);
     names
 }
