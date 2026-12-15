@@ -7,9 +7,16 @@ It reads repositories and never changes them.
 agora           the home screen: every repository at a glance
 agora status    branch, changes and crates per repository
 agora map       the stack: every crate by layer and repository
+agora diff      scan, show what changed since the last scan, and log it
+agora log       list the log of scans; `--verify` checks its hash chain
 ```
 
 Status: early. See `PLAN.md` for the steps and `docs/architecture.md` for the design.
+
+`agora diff` is the only command that writes. It appends to `log.jsonl` in Agora's own state
+folder (`$AGORA_STATE`, else `$XDG_STATE_HOME/agora`, else `~/.local/state/agora`). Each entry
+holds the facts added and removed, and the hash of the entry before it. See the log format in
+`docs/architecture.md`.
 
 Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 

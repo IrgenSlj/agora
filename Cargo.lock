@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "agora-graph",
  "agora-layout",
+ "agora-log",
  "agora-model",
  "agora-source",
  "agora-term",
@@ -34,6 +35,14 @@ name = "agora-layout"
 version = "0.1.0"
 dependencies = [
  "agora-graph",
+ "agora-model",
+]
+
+[[package]]
+name = "agora-log"
+version = "0.1.0"
+dependencies = [
+ "agora-hash",
  "agora-model",
 ]
 
