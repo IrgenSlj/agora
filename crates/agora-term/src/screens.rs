@@ -270,6 +270,100 @@ pub fn render_check(found: &[&Finding], repos: &[&str], style: &Style) -> String
     out
 }
 
+/// The place of one side of a pair, `path:first-last`, cut from the left with an
+/// ellipsis when it is longer than `room`. The line range is always kept.
+fn place_where(p: &agora_dupe::Place, room: usize, ascii: bool) -> String {
+    let text = format!("{}:{}-{}", p.path, p.first_line, p.last_line);
+    let size = len(&text);
+    if size <= room {
+        return text;
+    }
+    let dots = if ascii { "..." } else { "\u{2026}" };
+    let keep = room.saturating_sub(len(dots));
+    let tail: String = text.chars().skip(size - keep.min(size)).collect();
+    format!("{dots}{tail}")
+}
+
+/// Tokens from which a pair is worth a loud colour.
+const BIG_TWIN: usize = 200;
+
+/// The dupes screen: two lines per pair, the code that appears twice. A large
+/// pair is amber. The footer counts the pairs that cross repositories.
+pub fn render_dupes(twins: &[agora_dupe::Twin], style: &Style) -> String {
+    let mut out = heading(style, "DUPES", Tone::Bright, "");
+    let across = twins.iter().filter(|t| t.a.repo != t.b.repo).count();
+    let mut repos: Vec<&str> = twins
+        .iter()
+        .flat_map(|t| [t.a.repo.as_str(), t.b.repo.as_str()])
+        .collect();
+    repos.sort_unstable();
+    repos.dedup();
+    if !twins.is_empty() {
+        let name = |p: &agora_dupe::Place| format!("{}/{}", p.repo, p.krate);
+        let tok_w = twins
+            .iter()
+            .map(|t| len(&t.tokens.to_string()))
+            .max()
+            .unwrap_or(0)
+            .max(len("TOKENS"));
+        let name_w = twins
+            .iter()
+            .flat_map(|t| [len(&name(&t.a)), len(&name(&t.b))])
+            .max()
+            .unwrap_or(0);
+        let room = style.width.saturating_sub(tok_w + 2 + name_w + 2).max(12);
+        out.push_str(&style.paint(Tone::Muted, &format!("{}  WHERE", pad("TOKENS", tok_w))));
+        out.push('\n');
+        let arrow = if style.ascii { "<->" } else { "\u{2194}" };
+        let side = |lead: String, p: &agora_dupe::Place| {
+            format!(
+                "{lead}  {}{}  {}\n",
+                style.paint(Tone::Bright, &name(p)),
+                " ".repeat(name_w - len(&name(p))),
+                style.paint(Tone::Muted, &place_where(p, room, style.ascii)),
+            )
+        };
+        for t in twins {
+            let count = t.tokens.to_string();
+            let tone = if t.tokens >= BIG_TWIN {
+                Tone::Amber
+            } else {
+                Tone::Normal
+            };
+            let first = format!(
+                "{}{}",
+                " ".repeat(tok_w - len(&count)),
+                style.paint(tone, &count)
+            );
+            let second = format!(
+                "{}{}",
+                " ".repeat(tok_w - len(arrow)),
+                style.paint(Tone::Dim, arrow)
+            );
+            out.push_str(&side(first, &t.a));
+            out.push_str(&side(second, &t.b));
+        }
+    } else {
+        out.push_str(&style.paint(Tone::Muted, "no code appears twice"));
+        out.push('\n');
+    }
+    out.push('\n');
+    let (summary, tone) = if twins.is_empty() {
+        ("no duplicates".to_string(), Tone::Bright)
+    } else {
+        (plural(twins.len(), "pair", "pairs"), Tone::Normal)
+    };
+    out.push_str(&footer(
+        style,
+        &[
+            ("DUPES", summary, tone),
+            ("ACROSS REPOS", across.to_string(), Tone::Normal),
+            ("REPOS", repos.len().to_string(), Tone::Normal),
+        ],
+    ));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,6 +513,62 @@ mod tests {
         golden("check_ascii.txt", &out);
         golden("check_narrow.txt", &check_with(&narrow()));
         golden("check_pass.txt", &render_check(&[], &["alpha"], &style()));
+    }
+
+    fn place(repo: &str, krate: &str, path: &str, a: u32, b: u32) -> agora_dupe::Place {
+        agora_dupe::Place {
+            repo: repo.into(),
+            krate: krate.into(),
+            path: path.into(),
+            first_line: a,
+            last_line: b,
+        }
+    }
+
+    fn twins() -> Vec<agora_dupe::Twin> {
+        vec![
+            agora_dupe::Twin {
+                a: place("alpha", "core", "src/parse.rs", 53, 82),
+                b: place(
+                    "beta",
+                    "lib",
+                    "src/deeply/nested/folders/of/modules/read.rs",
+                    98,
+                    127,
+                ),
+                tokens: 351,
+            },
+            agora_dupe::Twin {
+                a: place("alpha", "core", "src/a.rs", 5, 20),
+                b: place("alpha", "tool", "src/b.rs", 7, 22),
+                tokens: 64,
+            },
+        ]
+    }
+
+    #[test]
+    fn dupes_goldens() {
+        golden("dupes.txt", &render_dupes(&twins(), &style()));
+        let out = render_dupes(&twins(), &ascii());
+        assert!(out.is_ascii());
+        golden("dupes_ascii.txt", &out);
+        let tight = Style {
+            width: 50,
+            ..style()
+        };
+        let out = render_dupes(&twins(), &tight);
+        assert!(out.lines().all(|l| len(l) <= 50), "{out}");
+        golden("dupes_narrow.txt", &out);
+        golden("dupes_none.txt", &render_dupes(&[], &style()));
+    }
+
+    #[test]
+    fn dupes_count_pairs_across_repos() {
+        let out = render_dupes(&twins(), &style());
+        assert!(
+            out.contains("DUPES 2 pairs \u{2502} ACROSS REPOS 1 \u{2502} REPOS 2"),
+            "{out}"
+        );
     }
 
     #[test]

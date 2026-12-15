@@ -88,6 +88,7 @@ dependencies = [
 name = "agora-term"
 version = "0.1.0"
 dependencies = [
+ "agora-dupe",
  "agora-graph",
  "agora-layout",
  "agora-model",

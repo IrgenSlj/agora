@@ -402,7 +402,7 @@ fn run() -> Result<ExitCode, Failure> {
         let text = if args.json {
             dupes_cmd::render_json(&found)
         } else {
-            dupes_cmd::render_text(&found, args.ascii)
+            agora_term::render_dupes(&found, &style)
         };
         return write_out(&text)
             .map(|()| ExitCode::SUCCESS)

@@ -478,9 +478,10 @@ fn dupes_finds_a_pasted_function_across_two_crates() {
     assert_eq!(path("b").as_deref(), Some("src/lib.rs"));
     let text = run(&file, None, &["dupes", "--ascii", "tw"]);
     let text = String::from_utf8(text.stdout).expect("utf-8");
-    assert!(text.contains("tw/one src/lib.rs:"), "{text}");
+    assert!(text.contains("tw/one"), "{text}");
+    assert!(text.contains("src/lib.rs:"), "{text}");
     assert!(text.contains("<->"));
-    assert!(text.ends_with("1 twin\n"));
+    assert!(text.contains("DUPES 1 pair "), "{text}");
 }
 
 #[test]

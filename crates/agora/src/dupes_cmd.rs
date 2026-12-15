@@ -78,30 +78,6 @@ pub fn twins(
     found
 }
 
-fn place_text(p: &Place) -> String {
-    format!(
-        "{}/{} {}:{}-{}",
-        p.repo, p.krate, p.path, p.first_line, p.last_line
-    )
-}
-
-/// The report as text, one line per pair and a count.
-pub fn render_text(found: &[Twin], ascii: bool) -> String {
-    let arrow = if ascii { "<->" } else { "\u{2194}" };
-    let mut out = String::new();
-    for t in found {
-        out.push_str(&format!(
-            "{}  {arrow}  {}  ({} tokens)\n",
-            place_text(&t.a),
-            place_text(&t.b),
-            t.tokens
-        ));
-    }
-    let n = found.len();
-    out.push_str(&format!("{n} {}\n", if n == 1 { "twin" } else { "twins" }));
-    out
-}
-
 fn place_json(p: &Place) -> Value {
     Value::Object(
         Object::new()
