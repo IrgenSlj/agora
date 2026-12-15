@@ -23,6 +23,7 @@ each lane adds its own command.
 - **E4. Log.** SHA-256 and a hash-chained log; `agora diff`, `agora log --verify`.
 - **S3. Plates on screen.** Cards, status and map say where a layer came from.
 - **S4. Draw.** `agora draw`: the stack and every card as one HTML page, no script, no network.
+- **E5. Check.** `agora check`: five rules (layer rule, plates, licences, descriptions, the floor).
 
 ## Next
 
@@ -33,12 +34,10 @@ Screen lane:
 
 Engine lane:
 
-- **E5. Check.** Five rules over the graph as `Check` modules: the layer rule, plates, licences,
-  descriptions, the house floor (`floor.json`). `agora check`, exit 1 on a failing rule.
+- **E6. Catalogue.** `catalogue.json` and a public view of public repositories.
 
 ## Later
 
-6. **Catalogue.** `catalogue.json` and a public view of public repositories.
 7. **Labels.** Plates and descriptions in every mapped crate, added in each repository.
 8. **Duplicates.** Duplicate code across repositories.
 
