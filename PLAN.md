@@ -25,13 +25,15 @@ each lane adds its own command.
 - **S4. Draw.** `agora draw`: the stack and every card as one HTML page, no script, no network.
 - **E5. Check.** `agora check`: five rules (layer rule, plates, licences, descriptions, the floor).
 - **E6. Catalogue.** `agora catalogue`: the public crates as canonical JSON, safe to publish.
+- **S5. Finish the edges.** `diff`, `log` and `check` in the house style; quiet on a closed pipe;
+  colour only on a terminal.
 
 ## Next
 
 Screen lane:
 
-- **S5. Finish the edges.** `diff`, `log` and `check` in the house style; no panic when the
-  output pipe closes (`agora map | head`).
+- **S6. Public page.** `agora draw --public`: the page built from the catalogue alone, so it is
+  safe to publish. Then `agora dupes` in the house style, once E7 lands.
 
 Engine lane:
 
