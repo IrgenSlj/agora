@@ -38,6 +38,9 @@ dependencies = [
 [[package]]
 name = "agora-dupe"
 version = "0.1.0"
+dependencies = [
+ "agora-lex",
+]
 
 [[package]]
 name = "agora-graph"
@@ -61,6 +64,10 @@ dependencies = [
  "agora-graph",
  "agora-model",
 ]
+
+[[package]]
+name = "agora-lex"
+version = "0.1.0"
 
 [[package]]
 name = "agora-log"

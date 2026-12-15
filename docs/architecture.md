@@ -22,6 +22,7 @@ sources → facts → log → graph → checks → views → commands
 |---|---|---|
 | 0 | `agora-json` | strict JSON: read, write, canonical form |
 | 0 | `agora-hash` | SHA-256, written here from FIPS 180-4 |
+| 0 | `agora-lex` | the Rust lexer: tokens with exact text and line, shared by sources and the duplicate finder |
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
 | 2 | `agora-source` | the `Source` trait; `git`, `cargo` and `files` modules |
 | 3 | `agora-graph` | the graph and its queries |
