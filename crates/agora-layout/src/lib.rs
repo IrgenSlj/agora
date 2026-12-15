@@ -122,7 +122,7 @@ impl StackLayout {
 mod tests {
     use super::*;
     use agora_model::Fact;
-    use agora_model::serde_json::json;
+    use agora_model::json;
     use std::path::PathBuf;
 
     fn graph() -> Graph {

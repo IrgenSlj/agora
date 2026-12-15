@@ -1,16 +1,27 @@
 //! The parts model: nodes, edges, facts, findings and the vocabulary.
 #![forbid(unsafe_code)]
 
-use serde::{Deserialize, Serialize};
-pub use serde_json;
+pub use agora_json;
 /// A JSON value, as facts and attributes carry it.
-pub use serde_json::Value;
+pub use agora_json::Value;
+use agora_json::{FromJson, FromJsonError, Object, ToJson, obj};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Turns one expression, or a list of them in `[]`, into a [`Value`].
+#[macro_export]
+macro_rules! json {
+    ([$($item:expr),* $(,)?]) => {
+        $crate::Value::Array(vec![$($crate::json!($item)),*])
+    };
+    ($item:expr) => {
+        $crate::agora_json::ToJson::to_json(&$item)
+    };
+}
+
 /// One statement about a subject, as read by a source.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Fact {
     /// Format version, always 1 today.
     pub v: u32,
@@ -19,7 +30,7 @@ pub struct Fact {
     /// What is stated, such as `git.branch`.
     pub key: String,
     /// The stated value.
-    pub value: serde_json::Value,
+    pub value: Value,
     /// The name of the source that read it.
     pub source: String,
     /// When it was read, RFC 3339 in UTC.
@@ -28,7 +39,7 @@ pub struct Fact {
 
 impl Fact {
     /// Builds a version 1 fact.
-    pub fn new(subject: &str, key: &str, value: serde_json::Value, source: &str, at: &str) -> Fact {
+    pub fn new(subject: &str, key: &str, value: Value, source: &str, at: &str) -> Fact {
         Fact {
             v: 1,
             subject: subject.to_string(),
@@ -41,7 +52,7 @@ impl Fact {
 }
 
 /// The identity of a node, such as `crate:repo/name`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NodeId(pub String);
 
 impl fmt::Display for NodeId {
@@ -51,7 +62,7 @@ impl fmt::Display for NodeId {
 }
 
 /// A part of the stack: a repository or a crate.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     /// Identity.
     pub id: NodeId,
@@ -66,12 +77,11 @@ pub struct Node {
     /// One line about what it is, when declared.
     pub description: Option<String>,
     /// Every other fact about it, by key.
-    pub attrs: BTreeMap<String, serde_json::Value>,
+    pub attrs: BTreeMap<String, Value>,
 }
 
 /// How two nodes relate.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum EdgeKind {
     /// The first holds the second.
@@ -81,7 +91,7 @@ pub enum EdgeKind {
 }
 
 /// A directed link between two nodes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edge {
     /// Where it starts.
     pub from: NodeId,
@@ -92,7 +102,7 @@ pub struct Edge {
 }
 
 /// What a check found. Unused until checks exist.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     /// The name of the check.
     pub check: String,
@@ -103,7 +113,7 @@ pub struct Finding {
 }
 
 /// A kind of part, as shown to people.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct KindDef {
     /// Identity, such as `tool`.
     pub id: String,
@@ -118,7 +128,7 @@ pub struct KindDef {
 }
 
 /// A layer of the stack.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LayerDef {
     /// Number, 0 at the bottom.
     pub n: u8,
@@ -129,7 +139,7 @@ pub struct LayerDef {
 }
 
 /// The shared vocabulary: kinds and layers. It is data, in `vocab.json`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Vocab {
     /// Format version.
     pub v: u32,
@@ -142,8 +152,9 @@ pub struct Vocab {
 impl Vocab {
     /// The vocabulary built into the program.
     pub fn builtin() -> Vocab {
-        serde_json::from_str(include_str!("../vocab.json"))
-            .expect("vocab.json is embedded and valid")
+        let v = agora_json::parse(include_str!("../vocab.json"))
+            .expect("vocab.json is embedded and valid");
+        Vocab::from_json(&v).expect("vocab.json has the right shape")
     }
 
     /// Finds a kind by id.
@@ -154,6 +165,210 @@ impl Vocab {
     /// Finds a layer by number.
     pub fn layer(&self, n: u8) -> Option<&LayerDef> {
         self.layers.iter().find(|l| l.n == n)
+    }
+}
+
+impl ToJson for Fact {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("v", self.v)
+                .with("subject", &self.subject)
+                .with("key", &self.key)
+                .with("value", &self.value)
+                .with("source", &self.source)
+                .with("at", &self.at),
+        )
+    }
+}
+
+impl FromJson for Fact {
+    fn from_json(v: &Value) -> Result<Self, FromJsonError> {
+        let o = obj(v)?;
+        Ok(Fact {
+            v: o.req("v")?,
+            subject: o.req("subject")?,
+            key: o.req("key")?,
+            value: o.req("value")?,
+            source: o.req("source")?,
+            at: o.req("at")?,
+        })
+    }
+}
+
+impl ToJson for NodeId {
+    fn to_json(&self) -> Value {
+        self.0.to_json()
+    }
+}
+
+impl FromJson for NodeId {
+    fn from_json(v: &Value) -> Result<Self, FromJsonError> {
+        String::from_json(v).map(NodeId)
+    }
+}
+
+impl ToJson for Node {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("id", &self.id)
+                .with("kind", &self.kind)
+                .with("name", &self.name)
+                .with("repo", &self.repo)
+                .with("layer", self.layer)
+                .with("description", &self.description)
+                .with("attrs", &self.attrs),
+        )
+    }
+}
+
+impl FromJson for Node {
+    fn from_json(v: &Value) -> Result<Self, FromJsonError> {
+        let o = obj(v)?;
+        Ok(Node {
+            id: o.req("id")?,
+            kind: o.req("kind")?,
+            name: o.req("name")?,
+            repo: o.req("repo")?,
+            layer: o.opt("layer")?,
+            description: o.opt("description")?,
+            attrs: o.req("attrs")?,
+        })
+    }
+}
+
+impl ToJson for EdgeKind {
+    fn to_json(&self) -> Value {
+        match self {
+            EdgeKind::Contains => "contains",
+            EdgeKind::Uses => "uses",
+        }
+        .to_json()
+    }
+}
+
+impl FromJson for EdgeKind {
+    fn from_json(v: &Value) -> Result<Self, FromJsonError> {
+        match v.as_str() {
+            Some("contains") => Ok(EdgeKind::Contains),
+            Some("uses") => Ok(EdgeKind::Uses),
+            _ => Err(FromJsonError::new("expected \"contains\" or \"uses\"")),
+        }
+    }
+}
+
+impl ToJson for Edge {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("from", &self.from)
+                .with("to", &self.to)
+                .with("kind", self.kind),
+        )
+    }
+}
+
+impl FromJson for Edge {
+    fn from_json(v: &Value) -> Result<Self, FromJsonError> {
+        let o = obj(v)?;
+        Ok(Edge {
+            from: o.req("from")?,
+            to: o.req("to")?,
+            kind: o.req("kind")?,
+        })
+    }
+}
+
+impl ToJson for Finding {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("check", &self.check)
+                .with("subject", &self.subject)
+                .with("message", &self.message),
+        )
+    }
+}
+
+impl FromJson for Finding {
+    fn from_json(v: &Value) -> Result<Self, FromJsonError> {
+        let o = obj(v)?;
+        Ok(Finding {
+            check: o.req("check")?,
+            subject: o.req("subject")?,
+            message: o.req("message")?,
+        })
+    }
+}
+
+impl ToJson for KindDef {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("id", &self.id)
+                .with("label", &self.label)
+                .with("glyph", &self.glyph)
+                .with("ascii", &self.ascii)
+                .with("meaning", &self.meaning),
+        )
+    }
+}
+
+impl FromJson for KindDef {
+    fn from_json(v: &Value) -> Result<Self, FromJsonError> {
+        let o = obj(v)?;
+        Ok(KindDef {
+            id: o.req("id")?,
+            label: o.req("label")?,
+            glyph: o.req("glyph")?,
+            ascii: o.req("ascii")?,
+            meaning: o.req("meaning")?,
+        })
+    }
+}
+
+impl ToJson for LayerDef {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("n", self.n)
+                .with("name", &self.name)
+                .with("holds", &self.holds),
+        )
+    }
+}
+
+impl FromJson for LayerDef {
+    fn from_json(v: &Value) -> Result<Self, FromJsonError> {
+        let o = obj(v)?;
+        Ok(LayerDef {
+            n: o.req("n")?,
+            name: o.req("name")?,
+            holds: o.req("holds")?,
+        })
+    }
+}
+
+impl ToJson for Vocab {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("v", self.v)
+                .with("kinds", &self.kinds)
+                .with("layers", &self.layers),
+        )
+    }
+}
+
+impl FromJson for Vocab {
+    fn from_json(v: &Value) -> Result<Self, FromJsonError> {
+        let o = obj(v)?;
+        Ok(Vocab {
+            v: o.req("v")?,
+            kinds: o.req("kinds")?,
+            layers: o.req("layers")?,
+        })
     }
 }
 
@@ -221,14 +436,9 @@ mod tests {
 
     #[test]
     fn fact_round_trips() {
-        let f = Fact::new(
-            "repo:x",
-            "git.branch",
-            serde_json::json!("main"),
-            "git",
-            "t",
-        );
-        let s = serde_json::to_string(&f).expect("serialises");
-        assert_eq!(serde_json::from_str::<Fact>(&s).expect("parses"), f);
+        let f = Fact::new("repo:x", "git.branch", json!("main"), "git", "t");
+        let s = agora_json::to_string(&f.to_json());
+        let back = Fact::from_json(&agora_json::parse(&s).expect("parses")).expect("reads");
+        assert_eq!(back, f);
     }
 }
