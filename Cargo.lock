@@ -24,6 +24,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "agora-json"
+version = "0.1.0"
+
+[[package]]
 name = "agora-layout"
 version = "0.1.0"
 dependencies = [

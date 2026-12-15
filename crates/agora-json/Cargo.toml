@@ -1,0 +1,15 @@
+[package]
+name = "agora-json"
+description = "Strict JSON: read, write, canonical form, typed conversion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.agora]
+layer = 0
+kind = "component"
+
+[lints]
+workspace = true
