@@ -11,6 +11,7 @@ use agora_model::{Fact, NodeId, Value, Vocab, json, now_rfc3339};
 use agora_source::{RepoConfig, Source};
 use agora_term::{ScanSummary, Style};
 use std::ffi::OsString;
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -23,6 +24,7 @@ commands:
   map [--json]     the stack: every crate by layer and repository
   show [--json] <crate>...
                    one card per crate: kind, layer, uses, used by
+  draw [-o FILE]   the stack and a card for every crate, as one HTML page
   diff [--json]    scan, show what changed since the last entry, append one
   log [--json] [--verify]
                    list the log entries; --verify checks the hash chain
@@ -30,6 +32,9 @@ commands:
   --version        the version
 
 An unknown command runs `agora-<command>` from PATH, if there is one.";
+
+/// The commands built in; any other name runs `agora-<name>` from PATH.
+const BUILTIN: [&str; 6] = ["status", "map", "show", "draw", "diff", "log"];
 
 struct Args {
     command: Option<String>,
@@ -40,6 +45,7 @@ struct Args {
     plain: bool,
     ascii: bool,
     width: Option<usize>,
+    output: Option<PathBuf>,
     version: bool,
 }
 
@@ -61,6 +67,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         plain: false,
         ascii: false,
         width: None,
+        output: None,
         version: false,
     };
     let mut p = lexopt::Parser::from_args(args);
@@ -80,15 +87,15 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
                     .map_err(|_| Failure::Usage("--width needs a number".into()))?;
                 a.width = Some(w);
             }
+            Short('o') | Long("output") if a.command.as_deref() == Some("draw") => {
+                a.output = Some(PathBuf::from(p.value().map_err(usage)?));
+            }
             Value(v) if a.command.as_deref() == Some("show") => {
                 a.names.push(v.string().map_err(usage)?);
             }
             Value(v) if a.command.is_none() => {
                 let v = v.string().map_err(usage)?;
-                if !matches!(
-                    v.as_str(),
-                    "status" | "map" | "show" | "diff" | "log" | "help"
-                ) {
+                if v != "help" && !BUILTIN.contains(&v.as_str()) {
                     a.rest = p.raw_args().map_err(usage)?.collect();
                 }
                 a.command = Some(v);
@@ -269,9 +276,7 @@ fn run() -> Result<ExitCode, Failure> {
         println!("{USAGE}");
         return Ok(ExitCode::SUCCESS);
     }
-    if let Some(name) =
-        command.filter(|c| !matches!(*c, "status" | "map" | "show" | "diff" | "log"))
-    {
+    if let Some(name) = command.filter(|c| !BUILTIN.contains(c)) {
         return match external(name, &args.rest) {
             Some(code) => Ok(code),
             None => Err(Failure::Usage(format!("unknown command: {name}"))),
@@ -285,6 +290,12 @@ fn run() -> Result<ExitCode, Failure> {
     }
     if command == Some("log") {
         return log_cmd::log(args.json, args.verify).map_err(Failure::Error);
+    }
+
+    if command == Some("draw") && args.output.is_none() && std::io::stdout().is_terminal() {
+        return Err(Failure::Usage(
+            "agora draw writes HTML: use -o FILE or redirect it".into(),
+        ));
     }
 
     let home = std::env::var_os("HOME")
@@ -334,6 +345,9 @@ fn run() -> Result<ExitCode, Failure> {
     } else {
         Vec::new()
     };
+    if command == Some("draw") {
+        return draw(&graph, config.font.as_deref(), args.output.as_deref());
+    }
     let out = match command {
         Some("show") if args.json => agora_term::render_parts_json(&graph, &shown),
         Some("show") => agora_term::render_parts(&graph, &shown, &Vocab::builtin(), &style),
@@ -355,6 +369,51 @@ fn run() -> Result<ExitCode, Failure> {
         ),
     };
     print!("{out}");
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Reads the heading font, or says why it cannot be used and goes on without it.
+fn heading_font(path: &Path) -> Option<agora_draw::FontFace> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let face = std::fs::read(path)
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| agora_draw::FontFace::new(ext, bytes).map_err(|e| e.to_string()));
+    match face {
+        Ok(face) => Some(face),
+        Err(e) => {
+            eprintln!(
+                "agora: warning: cannot use font {}: {e}; headings use monospace",
+                path.display()
+            );
+            None
+        }
+    }
+}
+
+/// Writes the page to the file, or to standard output.
+fn draw(graph: &Graph, font: Option<&Path>, output: Option<&Path>) -> Result<ExitCode, Failure> {
+    let face = font.and_then(heading_font);
+    let layout = StackLayout::build(graph);
+    let html = agora_draw::render_html(graph, &layout, &Vocab::builtin(), face.as_ref());
+    match output {
+        Some(file) => {
+            std::fs::write(file, html)
+                .map_err(|e| Failure::Error(format!("cannot write {}: {e}", file.display())))?;
+            let crates = graph.nodes().iter().filter(|n| n.kind != "repo").count();
+            let headings = if face.is_some() {
+                "in Confu"
+            } else {
+                "in monospace"
+            };
+            eprintln!(
+                "wrote {}  {} {}  headings {headings}",
+                file.display(),
+                crates,
+                if crates == 1 { "crate" } else { "crates" }
+            );
+        }
+        None => print!("{html}"),
+    }
     Ok(ExitCode::SUCCESS)
 }
 

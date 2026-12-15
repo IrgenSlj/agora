@@ -3,6 +3,7 @@
 use super::*;
 use agora_layout::depths;
 use agora_model::Value;
+use agora_model::agora_json::{self, Object};
 
 /// The width of the field names, and the gap after them.
 const LABEL_W: usize = 9;
@@ -72,6 +73,10 @@ fn collect<'a>(graph: &'a Graph, ids: &[NodeId]) -> Vec<Part<'a>> {
 
 fn plated(n: &Node) -> Option<u8> {
     n.layer.filter(|l| *l <= 7)
+}
+
+fn from_config(n: &Node) -> bool {
+    attr_str(n, "layer.from").is_some_and(|f| f == "config")
 }
 
 /// A name as the card writes it: with its repository when that differs.
@@ -198,10 +203,6 @@ fn crate_atoms(list: &[&Node], from: &Node, vocab: &Vocab, style: &Style) -> Vec
         .collect()
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
-
 fn strings(v: &Value) -> Option<Vec<String>> {
     v.as_array()?
         .iter()
@@ -295,14 +296,25 @@ fn check_groups(graph: &Graph, p: &Part, vocab: &Vocab) -> Vec<Vec<Line>> {
         ));
     }
     if vocab.kind(&p.node.kind).is_some() {
+        let origin = if from_config(p.node) { " (config)" } else { "" };
         groups.push(words(
-            &format!("plate ok: layer {layer}, kind {}", p.node.kind),
+            &format!("plate ok: layer {layer}, kind {}{origin}", p.node.kind),
             Tone::Bright,
         ));
     } else {
         groups.push(words(
             &format!("plate wrong: kind {} is not in the vocabulary", p.node.kind),
             Tone::Alert,
+        ));
+    }
+    if let Some((_, own, plate)) = graph
+        .plate_conflicts()
+        .into_iter()
+        .find(|(id, _, _)| *id == p.node.id)
+    {
+        groups.push(words(
+            &format!("plate conflict: crate says L{own}, config says L{plate}; the crate wins"),
+            Tone::Amber,
         ));
     }
     groups
@@ -358,6 +370,12 @@ fn card(graph: &Graph, p: &Part, vocab: &Vocab, style: &Style) -> String {
             let mut atoms = vec![vec![cell(&format!("L{l}"), Tone::Bright)]];
             if let Some(def) = vocab.layer(l) {
                 atoms.extend(words(&def.name, Tone::Normal));
+            }
+            if from_config(n) {
+                atoms.push(vec![
+                    cell(" ", Tone::Normal),
+                    cell("from config", Tone::Muted),
+                ]);
             }
             flow(atoms, " ", w)
         }
@@ -424,18 +442,33 @@ fn card(graph: &Graph, p: &Part, vocab: &Vocab, style: &Style) -> String {
     }
 
     if plated(n).is_none() {
-        out.push_str(&format!(
-            "  {}\n",
-            style.paint(Tone::Muted, "to place it, add to its Cargo.toml:")
+        let line =
+            |tone: Tone, indent: &str, text: &str| format!("{indent}{}\n", style.paint(tone, text));
+        out.push_str(&line(
+            Tone::Muted,
+            "  ",
+            "to place it, add to its Cargo.toml:",
         ));
-        out.push_str(&format!(
-            "    {}\n",
-            style.paint(Tone::Normal, "[package.metadata.agora]")
+        out.push_str(&line(Tone::Normal, "    ", "[package.metadata.agora]"));
+        out.push_str(&line(Tone::Normal, "    ", "layer = N   # 0 to 7"));
+        out.push_str(&line(
+            Tone::Muted,
+            "  ",
+            "or to the configuration (N is 0 to 7):",
         ));
-        out.push_str(&format!(
-            "    {}\n",
-            style.paint(Tone::Normal, "layer = N   # 0 to 7")
-        ));
+        let full = format!("\"plates\": {{\"{}\": {{\"{}\": N}}}}", n.repo, n.name);
+        if 4 + len(&full) <= style.width {
+            out.push_str(&line(Tone::Normal, "    ", &full));
+        } else {
+            let head = format!("\"plates\": {{\"{}\": {{", n.repo);
+            for piece in split_name(&head, style.width.saturating_sub(4)) {
+                out.push_str(&line(Tone::Normal, "    ", &piece));
+            }
+            let tail = format!("\"{}\": N}}}}", n.name);
+            for piece in split_name(&tail, style.width.saturating_sub(6)) {
+                out.push_str(&line(Tone::Normal, "      ", &piece));
+            }
+        }
     }
     out
 }
@@ -495,118 +528,47 @@ pub fn render_parts(graph: &Graph, ids: &[NodeId], vocab: &Vocab, style: &Style)
     trimmed.join("\n")
 }
 
-/// A JSON value, written by hand so the card owns its field order.
-enum Json {
-    Null,
-    Num(u64),
-    Str(String),
-    List(Vec<Json>),
-    Obj(Vec<(&'static str, Json)>),
-}
-
-impl Json {
-    fn write(&self, indent: usize, out: &mut String) {
-        let pad = |n: usize| " ".repeat(n * 2);
-        match self {
-            Json::Null => out.push_str("null"),
-            Json::Num(n) => out.push_str(&n.to_string()),
-            Json::Str(s) => {
-                out.push('"');
-                for c in s.chars() {
-                    match c {
-                        '"' => out.push_str("\\\""),
-                        '\\' => out.push_str("\\\\"),
-                        '\n' => out.push_str("\\n"),
-                        '\r' => out.push_str("\\r"),
-                        '\t' => out.push_str("\\t"),
-                        c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-                        c => out.push(c),
-                    }
-                }
-                out.push('"');
-            }
-            Json::List(items) if items.is_empty() => out.push_str("[]"),
-            Json::List(items) => {
-                out.push_str("[\n");
-                for (i, item) in items.iter().enumerate() {
-                    out.push_str(&pad(indent + 1));
-                    item.write(indent + 1, out);
-                    out.push_str(if i + 1 < items.len() { ",\n" } else { "\n" });
-                }
-                out.push_str(&pad(indent));
-                out.push(']');
-            }
-            Json::Obj(fields) => {
-                out.push_str("{\n");
-                for (i, (key, value)) in fields.iter().enumerate() {
-                    out.push_str(&pad(indent + 1));
-                    Json::Str((*key).to_string()).write(0, out);
-                    out.push_str(": ");
-                    value.write(indent + 1, out);
-                    out.push_str(if i + 1 < fields.len() { ",\n" } else { "\n" });
-                }
-                out.push_str(&pad(indent));
-                out.push('}');
-            }
-        }
-    }
-}
-
-fn json_of(v: Option<&Value>) -> Json {
+/// A fact as JSON: text, whole number or list; anything else is null.
+fn json_of(v: Option<&Value>) -> Value {
     match v {
-        Some(v) => {
-            if let Some(s) = v.as_str() {
-                Json::Str(s.to_string())
-            } else if let Some(n) = v.as_u64() {
-                Json::Num(n)
-            } else if let Some(items) = v.as_array() {
-                Json::List(items.iter().map(|i| json_of(Some(i))).collect())
-            } else {
-                Json::Null
-            }
-        }
-        None => Json::Null,
+        Some(v) if v.as_str().is_some() || v.as_u64().is_some() => v.clone(),
+        Some(v) => match v.as_array() {
+            Some(items) => Value::Array(items.iter().map(|i| json_of(Some(i))).collect()),
+            None => Value::Null,
+        },
+        None => Value::Null,
     }
 }
 
-fn names_json(list: &[&Node], from: &Node) -> Json {
-    Json::List(
-        list.iter()
-            .map(|n| Json::Str(shown_name(n, from)))
-            .collect(),
-    )
+fn names_json(list: &[&Node], from: &Node) -> Vec<String> {
+    list.iter().map(|n| shown_name(n, from)).collect()
 }
 
 /// The same fields as the cards, as a pretty JSON array with a closing newline.
 pub fn render_parts_json(graph: &Graph, ids: &[NodeId]) -> String {
-    let items: Vec<Json> = collect(graph, ids)
+    let items: Vec<Value> = collect(graph, ids)
         .iter()
         .map(|p| {
             let n = p.node;
-            Json::Obj(vec![
-                ("name", Json::Str(n.name.clone())),
-                ("repo", Json::Str(n.repo.clone())),
-                ("kind", Json::Str(n.kind.clone())),
-                (
-                    "layer",
-                    plated(n).map_or(Json::Null, |l| Json::Num(l.into())),
-                ),
-                ("depth", Json::Num(p.depth as u64)),
-                (
-                    "description",
-                    n.description.clone().map_or(Json::Null, Json::Str),
-                ),
-                ("uses", names_json(&p.uses, n)),
-                ("used_by", names_json(&p.used_by, n)),
-                ("outside", json_of(n.attrs.get("cargo.third_party"))),
-                ("modules", json_of(n.attrs.get("cargo.modules"))),
-                ("version", json_of(n.attrs.get("cargo.version"))),
-                ("license", json_of(n.attrs.get("cargo.license"))),
-            ])
+            Value::Object(
+                Object::new()
+                    .with("name", &n.name)
+                    .with("repo", &n.repo)
+                    .with("kind", &n.kind)
+                    .with("layer", plated(n))
+                    .with("layer_from", attr_str(n, "layer.from"))
+                    .with("depth", p.depth)
+                    .with("description", &n.description)
+                    .with("uses", names_json(&p.uses, n))
+                    .with("used_by", names_json(&p.used_by, n))
+                    .with("outside", json_of(n.attrs.get("cargo.third_party")))
+                    .with("modules", json_of(n.attrs.get("cargo.modules")))
+                    .with("version", json_of(n.attrs.get("cargo.version")))
+                    .with("license", json_of(n.attrs.get("cargo.license"))),
+            )
         })
         .collect();
-    let mut out = String::new();
-    Json::List(items).write(0, &mut out);
+    let mut out = agora_json::to_string_pretty(&Value::Array(items));
     out.push('\n');
     out
 }
@@ -753,6 +715,47 @@ mod tests {
         let out = show(&graph(), &st);
         golden("part_narrow.txt", &out);
         assert!(out.lines().all(|l| len(l) <= 60), "a line is too wide");
+    }
+
+    #[test]
+    fn part_with_plates_golden() {
+        let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
+        let facts = vec![
+            f("crate:alpha/core", "cargo.layer", 1u32.into()),
+            f(
+                "crate:alpha/core",
+                "cargo.targets",
+                vec![Value::from("lib")].into(),
+            ),
+            f("crate:alpha/core", "plate.layer", 5u32.into()),
+            f(
+                "crate:alpha/engine",
+                "cargo.targets",
+                vec![Value::from("lib")].into(),
+            ),
+            f("crate:alpha/engine", "plate.layer", 3u32.into()),
+            f("crate:alpha/engine", "plate.kind", "machine".into()),
+            f(
+                "crate:alpha/bare",
+                "cargo.targets",
+                vec![Value::from("lib")].into(),
+            ),
+        ];
+        let g = Graph::from_facts(&facts, &[("alpha".to_string(), PathBuf::from("/r/alpha"))]);
+        let out = render_parts(
+            &g,
+            &ids(&g, &["core", "engine", "bare"]),
+            &Vocab::builtin(),
+            &style(),
+        );
+        assert!(out.contains("Engines  from config"));
+        assert!(out.contains("plate ok: layer 3, kind machine (config)"));
+        assert!(out.contains("plate conflict: crate says L1, config says L5; the crate wins"));
+        assert!(out.contains("\"plates\": {\"alpha\": {\"bare\": N}}"));
+        golden("part_plates.txt", &out);
+        let json = render_parts_json(&g, &ids(&g, &["core", "engine"]));
+        assert!(json.contains("\"layer_from\": \"crate\""));
+        assert!(json.contains("\"layer_from\": \"config\""));
     }
 
     #[test]

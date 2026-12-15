@@ -38,6 +38,18 @@ number from 0 to 7, or an object with `layer` and an optional `kind`. A crate's 
   } }
 ```
 
+`agora draw -o stack.html` writes the stack and a card for every crate as one HTML page. It has
+no script and makes no network request. To set its headings in a font you own, add a `font`
+member with the path of a font file (`woff2`, `woff`, `ttf` or `otf`). Agora reads the file when
+it draws and embeds it in the page. It never stores it. Without it, or if the file cannot be
+read, headings use a monospace face.
+
+```json
+{ "v": 1,
+  "repos": [ { "name": "alpha", "path": "~/alpha" } ],
+  "font": "~/fonts/YourFont.woff2" }
+```
+
 `feed/revocations.json` stays here because published versions of the earlier TypeScript tool
 (`agora-hub` on npm, tag `v0.7.0`) download it from this branch.
 

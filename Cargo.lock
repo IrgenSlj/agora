@@ -6,6 +6,7 @@ version = 4
 name = "agora"
 version = "0.1.0"
 dependencies = [
+ "agora-draw",
  "agora-graph",
  "agora-layout",
  "agora-log",
@@ -13,6 +14,15 @@ dependencies = [
  "agora-source",
  "agora-term",
  "lexopt",
+]
+
+[[package]]
+name = "agora-draw"
+version = "0.1.0"
+dependencies = [
+ "agora-graph",
+ "agora-layout",
+ "agora-model",
 ]
 
 [[package]]
