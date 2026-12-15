@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod config;
+mod log_cmd;
 
 use agora_graph::Graph;
 use agora_layout::StackLayout;
@@ -22,6 +23,9 @@ commands:
   map [--json]     the stack: every crate by layer and repository
   show [--json] <crate>...
                    one card per crate: kind, layer, uses, used by
+  diff [--json]    scan, show what changed since the last entry, append one
+  log [--json] [--verify]
+                   list the log entries; --verify checks the hash chain
   help             this text
   --version        the version
 
@@ -32,6 +36,7 @@ struct Args {
     rest: Vec<OsString>,
     names: Vec<String>,
     json: bool,
+    verify: bool,
     plain: bool,
     ascii: bool,
     width: Option<usize>,
@@ -52,6 +57,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         rest: Vec::new(),
         names: Vec::new(),
         json: false,
+        verify: false,
         plain: false,
         ascii: false,
         width: None,
@@ -61,6 +67,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
     while let Some(arg) = p.next().map_err(usage)? {
         match arg {
             Long("json") => a.json = true,
+            Long("verify") => a.verify = true,
             Long("plain") => a.plain = true,
             Long("ascii") => a.ascii = true,
             Long("version") | Short('V') => a.version = true,
@@ -78,7 +85,10 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
             }
             Value(v) if a.command.is_none() => {
                 let v = v.string().map_err(usage)?;
-                if !matches!(v.as_str(), "status" | "map" | "show" | "help") {
+                if !matches!(
+                    v.as_str(),
+                    "status" | "map" | "show" | "diff" | "log" | "help"
+                ) {
                     a.rest = p.raw_args().map_err(usage)?.collect();
                 }
                 a.command = Some(v);
@@ -259,7 +269,9 @@ fn run() -> Result<ExitCode, Failure> {
         println!("{USAGE}");
         return Ok(ExitCode::SUCCESS);
     }
-    if let Some(name) = command.filter(|c| !matches!(*c, "status" | "map" | "show")) {
+    if let Some(name) =
+        command.filter(|c| !matches!(*c, "status" | "map" | "show" | "diff" | "log"))
+    {
         return match external(name, &args.rest) {
             Some(code) => Ok(code),
             None => Err(Failure::Usage(format!("unknown command: {name}"))),
@@ -267,6 +279,12 @@ fn run() -> Result<ExitCode, Failure> {
     }
     if command == Some("show") && args.names.is_empty() {
         return Err(Failure::Usage("show needs at least one crate name".into()));
+    }
+    if args.verify && command != Some("log") {
+        return Err(Failure::Usage("--verify belongs to the log command".into()));
+    }
+    if command == Some("log") {
+        return log_cmd::log(args.json, args.verify).map_err(Failure::Error);
     }
 
     let home = std::env::var_os("HOME")
@@ -283,6 +301,9 @@ fn run() -> Result<ExitCode, Failure> {
     let started = Instant::now();
     let mut facts = scan(&repos);
     facts.extend(config::plate_facts(&config.plates));
+    if command == Some("diff") {
+        return log_cmd::diff(&facts, repos.len(), args.json).map_err(Failure::Error);
+    }
     let millis = started.elapsed().as_millis();
     let roots: Vec<(String, PathBuf)> = repos
         .iter()

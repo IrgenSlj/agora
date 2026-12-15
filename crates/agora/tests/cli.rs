@@ -122,3 +122,77 @@ fn show_without_a_name_exits_two() {
     let out = agora(&["show"]);
     assert_eq!(out.status.code(), Some(2));
 }
+
+fn state_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("agora-cli-state-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+fn agora_in(state: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_agora"))
+        .args(args)
+        .env("AGORA_CONFIG", config())
+        .env("AGORA_STATE", state)
+        .output()
+        .expect("agora runs")
+}
+
+#[test]
+fn diff_writes_one_entry_then_sees_no_change() {
+    let state = state_dir("diff");
+    let first = agora_in(&state, &["diff"]);
+    assert_eq!(first.status.code(), Some(0));
+    let text = String::from_utf8(first.stdout).expect("utf-8");
+    assert!(text.starts_with("first entry: "), "{text}");
+    assert!(text.contains(" facts from 1 repos"), "{text}");
+    let log = state.join("log.jsonl");
+    let lines = std::fs::read_to_string(&log).expect("log").lines().count();
+    assert_eq!(lines, 1);
+
+    let second = agora_in(&state, &["diff"]);
+    assert_eq!(second.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(second.stdout).expect("utf-8"),
+        "no change\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&log).expect("log").lines().count(),
+        1
+    );
+    assert!(!state.join("log.jsonl.lock").exists());
+    let _ = std::fs::remove_dir_all(&state);
+}
+
+#[test]
+fn log_verify_passes_then_fails_after_a_corruption() {
+    let state = state_dir("verify");
+    let none = agora_in(&state, &["log"]);
+    assert_eq!(none.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(none.stdout).expect("utf-8"),
+        "no log yet: run agora diff\n"
+    );
+    assert_eq!(agora_in(&state, &["diff"]).status.code(), Some(0));
+    let ok = agora_in(&state, &["log", "--verify"]);
+    assert_eq!(ok.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(ok.stdout).expect("utf-8"),
+        "chain ok: 1 entries\n"
+    );
+
+    let log = state.join("log.jsonl");
+    let text = std::fs::read_to_string(&log).expect("log");
+    let at = text.find("cargo.").expect("a cargo fact") + 1;
+    let mut bytes = text.into_bytes();
+    bytes[at] = b'X';
+    std::fs::write(&log, bytes).expect("corrupt");
+    let bad = agora_in(&state, &["log", "--verify"]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(
+        String::from_utf8(bad.stderr)
+            .expect("utf-8")
+            .contains("line 1")
+    );
+    let _ = std::fs::remove_dir_all(&state);
+}

@@ -21,15 +21,39 @@ sources → facts → log → graph → checks → views → commands
 | Layer | Crate | Holds |
 |---|---|---|
 | 0 | `agora-json` | strict JSON: read, write, canonical form |
+| 0 | `agora-hash` | SHA-256, written here from FIPS 180-4 |
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
 | 2 | `agora-source` | the `Source` trait; `git` and `cargo` modules |
 | 3 | `agora-graph` | the graph and its queries |
+| 4 | `agora-log` | the hash-chained log of scans |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |
 | 6 | `agora` | the binary: commands, arguments, configuration |
 
-Next: `agora-log` (4), `agora-check` (3), `agora-draw` (5). Reserved: catalogue,
+Next: `agora-check` (3), `agora-draw` (5). Reserved: catalogue,
 bench, foundry, contract, door.
+
+## Log format
+
+The log is one JSON Lines file, `log.jsonl`, in Agora's state folder: `$AGORA_STATE`, else
+`$XDG_STATE_HOME/agora`, else `~/.local/state/agora`. Only `agora diff` writes to it. Each line
+is one entry:
+
+```
+{"v":1,"seq":1,"at":"<rfc3339>","prev":"","added":[facts],"removed":[facts],"hash":"<hex>"}
+```
+
+- `seq` counts from 1 with no gaps.
+- `prev` is the `hash` of the entry before it; it is empty for entry 1.
+- `added` and `removed` are facts, sorted by subject, key and value.
+- `hash` is the SHA-256, in lowercase hex, of the canonical JSON (RFC 8785) of the entry
+  without its `hash` member.
+
+A fact is the same fact when its subject, key, source and value are the same. Its own time is
+ignored, so a rescan with no real change adds no entry. Opening the log replays every line and
+checks the order and the chain. A bad line is an error that names the line. A last line with no
+newline is reported as a torn write. Nothing repairs the file. A lock file next to it keeps two
+writers apart.
 
 ## Kinds of part
 

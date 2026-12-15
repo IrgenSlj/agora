@@ -23,5 +23,6 @@ agora-model.workspace = true
 agora-source.workspace = true
 agora-graph.workspace = true
 agora-layout.workspace = true
+agora-log.workspace = true
 agora-term.workspace = true
 lexopt.workspace = true

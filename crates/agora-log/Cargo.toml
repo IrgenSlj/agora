@@ -1,0 +1,19 @@
+[package]
+name = "agora-log"
+description = "A hash-chained, append-only log of scans, as JSON Lines"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.agora]
+layer = 4
+kind = "component"
+
+[lints]
+workspace = true
+
+[dependencies]
+agora-hash.workspace = true
+agora-model.workspace = true

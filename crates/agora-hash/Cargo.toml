@@ -1,0 +1,15 @@
+[package]
+name = "agora-hash"
+description = "SHA-256, written from FIPS 180-4, with no dependencies"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.agora]
+layer = 0
+kind = "component"
+
+[lints]
+workspace = true
