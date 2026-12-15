@@ -72,6 +72,15 @@ makes the command exit 1. The expected values are data, in `crates/agora-check/f
 The `files` source reads the facts `floor` needs: `files.present`, `files.workflows`,
 `files.toolchain` and `files.resolver`. It reads only names and two small files.
 
+## Catalogue
+
+`agora catalogue` writes the public library of code as canonical JSON: for every crate in a
+repository marked `"public": true`, its name, kind, layer, description, licence, version,
+edition, targets, modules and the public crates it uses. Output is sorted and has no
+timestamps, so two runs give the same bytes. It holds no local path, no branch, no change
+count, no head id and no file content. A crate in a repository that is not public never
+appears, not even as the name of a crate that is used.
+
 ## Kinds of part
 
 | Kind | Meaning |

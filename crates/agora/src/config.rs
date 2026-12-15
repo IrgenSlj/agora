@@ -12,7 +12,6 @@ pub struct Config {
     pub plates: Vec<Plate>,
     pub font: Option<PathBuf>,
     /// The names of the repositories marked public.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read by the catalogue command"))]
     pub public: Vec<String>,
 }
 

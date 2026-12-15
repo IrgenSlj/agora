@@ -294,3 +294,72 @@ fn check_with_an_unknown_repository_exits_two() {
     let err = String::from_utf8(out.stderr).expect("utf-8");
     assert!(err.contains("Known repositories: fx"), "{err}");
 }
+
+/// The fixture configuration with the repository marked public, in a folder of its own.
+fn public_config(name: &str) -> (PathBuf, PathBuf) {
+    let dir = scratch(name);
+    let plain = config_with(&dir, "");
+    let text = std::fs::read_to_string(&plain)
+        .expect("read config")
+        .replace(r#""name":"fx","#, r#""name":"fx","public":true,"#);
+    assert!(text.contains(r#""public":true"#));
+    std::fs::write(&plain, text).expect("write config");
+    (dir, plain)
+}
+
+#[test]
+fn catalogue_lists_the_public_crates() {
+    let (_, file) = public_config("cat-public");
+    let out = run(&file, None, &["catalogue"]);
+    assert!(out.status.success());
+    assert!(out.stdout.ends_with(b"\n"));
+    let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+    assert_eq!(v.get("v").and_then(|v| v.as_u64()), Some(1));
+    let repos = v.get("repos").and_then(|v| v.as_array()).expect("repos");
+    assert_eq!(repos.len(), 1);
+    assert_eq!(repos[0].get("name").and_then(|v| v.as_str()), Some("fx"));
+    let crates = repos[0]
+        .get("crates")
+        .and_then(|v| v.as_array())
+        .expect("crates");
+    let names: Vec<&str> = crates
+        .iter()
+        .filter_map(|c| c.get("name").and_then(|n| n.as_str()))
+        .collect();
+    assert_eq!(names, ["alpha", "beta"]);
+    let text = String::from_utf8(out.stdout).expect("utf-8");
+    assert!(!text.contains("manifest_dir"));
+    assert!(!text.contains("/ws"));
+}
+
+#[test]
+fn catalogue_with_no_public_repository_exits_one() {
+    let out = agora(&["catalogue"]);
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(
+        err.contains(
+            r#"no public repositories: mark one with "public": true in the configuration"#
+        ),
+        "{err}"
+    );
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
+fn catalogue_writes_a_file_with_o() {
+    let (dir, file) = public_config("cat-file");
+    let target = dir.join("catalogue.json");
+    let out = run(
+        &file,
+        None,
+        &["catalogue", "-o", target.to_str().expect("utf-8")],
+    );
+    assert!(out.status.success());
+    assert!(out.stdout.is_empty());
+    let bytes = std::fs::read(&target).expect("file written");
+    let v = agora_model::agora_json::parse_bytes(&bytes).expect("valid JSON");
+    assert_eq!(v.get("v").and_then(|v| v.as_u64()), Some(1));
+    let again = run(&file, None, &["catalogue", "--json"]);
+    assert_eq!(again.stdout, bytes);
+}
