@@ -27,12 +27,15 @@ pub struct ScanSummary {
     pub version: &'static str,
 }
 
-/// The wordmark. Kept in one place so it can be replaced by artwork later.
-/// It may have any number of lines and any width.
-pub const LOGO: [&str; 3] = [
-    "▄▀▀▄ ▄▀▀▀ ▄▀▀▄ █▀▀▄ ▄▀▀▄",
-    "█▀▀█ █ ▀█ █  █ █▀▀▄ █▀▀█",
-    "▀  ▀ ▀▄▄▀ ▀▄▄▀ ▀  ▀ ▀  ▀",
+/// The wordmark, drawn from the Confu typeface in half blocks. The font itself is
+/// not stored here. It may have any number of lines and any width.
+pub const LOGO: [&str; 6] = [
+    "     ▄       ▄▄▄█▄▄      ▄▄██▄▄   ████████▄▄      ▄",
+    "    ██▄    ▄████████▄  ▄████████▄ ██████████     ██▄",
+    "   ████▄   █████       ██████████ █████████▀    ████▄",
+    "  ██████▄  █████▄▄███  ██████████ ████▄▄       ██████▄",
+    " ████████▄  ████████▀   ▀███████▀ ███████▄    ████████▄",
+    "▀▀▀▀▀▀▀▀▀▀    ▀▀▀▀        ▀▀▀▀    ▀▀▀▀▀▀▀▀▀▀ ▀▀▀▀▀▀▀▀▀▀",
 ];
 
 /// The green phosphor palette.
@@ -318,7 +321,8 @@ fn render_home_with(graph: &Graph, summary: &ScanSummary, style: &Style, logo: &
         cell("Reads every repo, changes none.", Tone::Muted),
         cell(&format!("version {}", summary.version), Tone::Muted),
     ];
-    if logo_w + 4 + 40 <= style.width {
+    let side_w = side.iter().map(|c| len(&c.0)).max().unwrap_or(0);
+    if logo_w + 4 + side_w <= style.width {
         let rows = logo_lines.len().max(side.len());
         let logo_top = (rows - logo_lines.len()) / 2;
         let side_top = (rows - side.len()) / 2;
