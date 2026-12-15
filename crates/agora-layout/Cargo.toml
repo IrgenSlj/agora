@@ -1,0 +1,19 @@
+[package]
+name = "agora-layout"
+description = "The stack layout: parts placed by layer and repository"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.agora]
+layer = 5
+kind = "component"
+
+[lints]
+workspace = true
+
+[dependencies]
+agora-model.workspace = true
+agora-graph.workspace = true

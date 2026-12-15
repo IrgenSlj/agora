@@ -1,7 +1,25 @@
 # Agora
 
-The TypeScript CLI published on npm as `agora-hub` lives in this repository's history. Its last release is tag `v0.7.0`.
+Agora maps, checks and draws Rust workspaces across several repositories, from the terminal.
+It reads repositories and never changes them.
 
-`feed/revocations.json` stays on this branch because published versions of `agora-hub` download it from here.
+```
+agora           the home screen: every repository at a glance
+agora status    branch, changes and crates per repository
+agora map       the stack: every crate by layer and repository
+```
 
-MIT licence: see `LICENSE`.
+Status: early. See `PLAN.md` for the steps and `docs/architecture.md` for the design.
+
+Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
+
+```json
+{ "v": 1, "repos": [ { "name": "example", "path": "~/code/example" } ] }
+```
+
+Without it, Agora maps the current directory.
+
+`feed/revocations.json` stays here because published versions of the earlier TypeScript tool
+(`agora-hub` on npm, tag `v0.7.0`) download it from this branch.
+
+Licence: `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`).
