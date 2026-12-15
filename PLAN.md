@@ -30,6 +30,9 @@ each lane adds its own command.
   missing plate. Close names on a typo.
 - **E3. Plates in the configuration.** A `plates` member places a crate on a layer without
   editing its repository; the crate's own plate wins. Stray plates and conflicts are reported.
+- **E4. Log.** `agora-hash` (SHA-256, layer 0) and `agora-log` (layer 4): a hash-chained JSON Lines
+  log of scan changes. `agora diff` records and shows changes; `agora log --verify` checks the
+  chain. Only `diff` writes, and only to Agora's state folder.
 
 ## Next
 
@@ -46,13 +49,9 @@ Screen lane, in order:
 
 Engine lane, in order:
 
-- **E4. Log.** `agora-hash` (layer 0): SHA-256 written here, tested on the published vectors.
-  `agora-log` (layer 4): an append-only JSON Lines file of scans; each entry holds the facts
-  added and removed since the last one, and the hash of the previous entry. `agora diff` scans,
-  shows what changed since the last entry and appends one. `agora log` lists entries and
-  verifies the chain. Only `agora diff` writes, and only to Agora's own state folder.
-- **E5. Check.** Rules over the graph as `Check` modules: the layer rule, the house floor,
-  licences, descriptions. `agora check`, exit 1 on a failing rule.
+- **E5. Check.** Five rules over the graph as `Check` modules: the layer rule, plates, licences,
+  descriptions, the house floor (expected values in `floor.json`). `agora check`, exit 1 on
+  a failing rule.
 
 ## Later
 
