@@ -40,26 +40,57 @@ each lane adds its own command.
 
 ## Next
 
+One step per lane at a time, in this order. A step is done when its test passes, not when the
+code compiles.
+
 Screen lane:
 
-- **S8. Find on screen.** `agora find` in the house style: kind, name and place per item, grouped by
-  repository.
+- **S8. Find on screen.** `agora find` in the house style: kind, name and place per item, grouped
+  by repository. *Done when* golden files cover hits in two repositories and a search with none.
+- **S9. Narrow terminals.** Every screen fits 80 columns: long names are cut with `…`, never
+  wrapped; the dupes screen first. `CLICOLOR_FORCE` turns colour on through a pipe. *Done when* a
+  test renders every screen at 80 columns and no line is longer.
 
 Engine lane:
 
-- **E9. Watch.** Later item 7, begun by the preview: a scan and a log entry after each commit, and
-  `agora check` in each repository's CI.
+- **E9. Watch.** The map keeps a public history by itself, pulled, never pushed by the other
+  repositories. The preview workflow also runs on a schedule. Each run does
+  `agora diff --public`, which logs only what `agora catalogue` may publish, and redraws the page.
+  A second job adds the log entry to a `watch` branch of this repository. That job holds the only
+  write permission and runs no code from the other repositories. One run at a time. *Done when* a
+  run with no change adds no entry, a change in a mapped repository appears after the next run,
+  and `agora log --verify` passes on the branch. GitHub stops a public repository's schedules
+  after 60 days with no activity there.
+- **E10. Machine output.** The first form of the door: every `--json` is a stable shape that
+  scripts and agents can rely on. Each carries `v`; `map` and `show` gain the code items; a golden
+  file pins each shape; `docs/json.md` lists them. Changing a shape raises its `v`. *Done when*
+  every command with `--json` has a golden file.
 
 ## Later
 
-6. **Labels.** Plates and descriptions in every mapped crate, added in each repository.
-7. **Watch.** The map keeps itself current: a scan, a log entry and a fresh page after each commit,
-   and `agora check` in each repository's CI. No hand upkeep.
-8. **Formats on the map.** The data shapes and protocols that cross a boundary become parts of
+In this repository:
+
+1. **Formats on the map.** The data shapes and protocols that cross a boundary become parts of
    kind `format`, with who writes and who reads them, so a format change shows in `agora diff`.
+   Declared in the configuration first, as plates were (E3), so no other repository has to change.
+
+Needs work in each mapped repository:
+
+2. **Labels.** Plates, descriptions and formats in every mapped crate.
+3. **Checks there.** `agora check` in each repository's CI.
 
 Reserved: bench (keep-or-revert experiments), foundry (build, sign, release), contract (preview,
-grant, receipt, undo for agents), door (agents query the map).
+grant, receipt, undo for agents), door (agents query the map; begun by E10). Each starts only when
+a step needs it.
+
+## Known limits
+
+| Limit | Fix |
+|---|---|
+| The dupes screen overflows a narrow terminal; colour cannot be forced through a pipe | S9 |
+| `map --json` and `show --json` lack the code items | E10 |
+| Catalogue `uses` are bare crate names, so same-named crates in two repositories look alike | Engine, after E10: add the repository when a name is not unique |
+| Main's required checks name jobs that no longer exist, so CI does not block a push | The owner's call |
 
 Not now: a full-screen interactive terminal. It needs raw terminal mode, so unsafe code or a
 dependency.
