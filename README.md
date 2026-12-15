@@ -46,6 +46,8 @@ member with the path of a font file (`woff2`, `woff`, `ttf` or `otf`). Agora rea
 it draws and embeds it in the page. It never stores it. Without it, or if the file cannot be
 read, headings use a monospace face.
 
+`agora draw --public -o public.html` draws only the public crates, built from the catalogue alone. It shows no path, branch or change count, and no date. A font you set is still embedded, so its licence applies to the published page.
+
 ```json
 { "v": 1,
   "repos": [ { "name": "alpha", "path": "~/alpha" } ],

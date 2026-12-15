@@ -407,3 +407,56 @@ fn output_to_a_pipe_has_no_colour() {
         );
     }
 }
+
+#[test]
+fn draw_public_holds_nothing_from_the_machine() {
+    let (_, file) = public_config("draw-public");
+    let out = run(&file, None, &["draw", "--public"]);
+    assert!(out.status.success());
+    let html = String::from_utf8(out.stdout).expect("utf-8");
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("public crates:"));
+    let fixture = std::fs::canonicalize(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../agora-source/tests/fixtures/ws"),
+    )
+    .expect("fixture exists");
+    let full = fixture.to_string_lossy().to_string();
+    assert!(!html.contains(&full));
+    let last = fixture.file_name().expect("name").to_string_lossy();
+    let parent = full.strip_suffix(last.as_ref()).expect("suffix");
+    assert!(!html.contains(parent.trim_end_matches('/')));
+    assert!(!html.contains("manifest_dir"));
+    assert!(!html.contains("/ws"));
+    let again = run(&file, None, &["draw", "--public"]);
+    assert_eq!(again.stdout, html.as_bytes());
+}
+
+#[test]
+fn draw_public_writes_a_file_with_o() {
+    let (dir, file) = public_config("draw-public-file");
+    let target = dir.join("public.html");
+    let out = run(
+        &file,
+        None,
+        &["draw", "--public", "-o", target.to_str().expect("utf-8")],
+    );
+    assert!(out.status.success());
+    assert!(out.stdout.is_empty());
+    let shown = run(&file, None, &["draw", "--public"]);
+    assert_eq!(std::fs::read(&target).expect("file written"), shown.stdout);
+}
+
+#[test]
+fn draw_public_with_no_public_repository_exits_one() {
+    let out = agora(&["draw", "--public"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    let err = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(err.contains("no public repositories"), "{err}");
+}
+
+#[test]
+fn public_belongs_to_draw_only() {
+    let out = agora(&["status", "--public"]);
+    assert_eq!(out.status.code(), Some(2));
+}

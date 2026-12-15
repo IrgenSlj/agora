@@ -189,3 +189,115 @@ fn the_page_says_what_it_shows() {
     assert!(html.contains("<span class=\"badge amber\">NEEDS A PLATE</span>"));
     assert!(html.contains("class=\"bad\""));
 }
+
+fn krate(name: &str, layer: Option<u8>, uses: &[&str]) -> agora_graph::catalogue::CatalogueCrate {
+    agora_graph::catalogue::CatalogueCrate {
+        name: name.to_string(),
+        kind: "component".to_string(),
+        layer,
+        description: None,
+        licence: None,
+        version: None,
+        edition: None,
+        targets: vec!["lib".to_string()],
+        modules: Vec::new(),
+        uses: uses.iter().map(|u| u.to_string()).collect(),
+    }
+}
+
+fn public_catalogue() -> agora_graph::catalogue::Catalogue {
+    let mut core = krate("core", Some(1), &[]);
+    core.description = Some("The core".to_string());
+    core.licence = Some("MIT".to_string());
+    core.version = Some("0.2.0".to_string());
+    core.modules = vec!["graph".to_string(), "model".to_string()];
+    agora_graph::catalogue::Catalogue {
+        v: 1,
+        repos: vec![
+            agora_graph::catalogue::CatalogueRepo {
+                name: "alpha".to_string(),
+                crates: vec![krate("app", Some(6), &["core"]), core],
+            },
+            agora_graph::catalogue::CatalogueRepo {
+                name: "beta".to_string(),
+                crates: vec![krate("beta-one", None, &["core"])],
+            },
+        ],
+    }
+}
+
+fn public_page() -> String {
+    render_public(&public_catalogue(), &Vocab::builtin(), None)
+}
+
+#[test]
+fn public_page_golden() {
+    golden("draw_public.html", &public_page());
+}
+
+#[test]
+fn the_public_page_is_the_same_every_time() {
+    assert_eq!(public_page(), public_page());
+}
+
+#[test]
+fn the_public_page_says_how_many_crates() {
+    let html = public_page();
+    assert!(html.contains("<b>public crates:</b> 3 in 2 repositories"));
+    assert!(!html.contains("layer violation"));
+    assert!(!html.contains("not read"));
+    assert!(!html.contains("not set"));
+    assert!(!html.contains("no description yet"));
+    assert!(!html.contains("OUTSIDE"));
+    assert!(!html.contains("\"plates\""));
+}
+
+#[test]
+fn a_cross_repository_use_keeps_its_link() {
+    let html = public_page();
+    assert!(html.contains("href=\"#card-alpha-core\""));
+}
+
+#[test]
+fn the_public_page_leaks_nothing_private() {
+    use agora_graph::catalogue::catalogue;
+    let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
+    let facts = vec![
+        f("crate:pub/a", "cargo.manifest_dir", json!("secret-dir/a")),
+        f("crate:pub/a", "cargo.third_party", json!(["hidden-dep"])),
+        f("crate:pub/a", "cargo.uses", json!("crate:priv/p")),
+        f("crate:priv/p", "cargo.layer", json!(2)),
+        f("repo:pub", "git.branch", json!("hidden-branch")),
+        f("repo:pub", "git.head", json!("deadbeef1234")),
+        f("repo:pub", "git.changes", json!(7)),
+    ];
+    let repos = [
+        ("pub".to_string(), PathBuf::from("/home/someone/pub")),
+        ("priv".to_string(), PathBuf::from("/home/someone/priv")),
+    ];
+    let graph = Graph::from_facts(&facts, &repos);
+    let cat = catalogue(&graph, &["pub".to_string()]);
+    let html = render_public(&cat, &Vocab::builtin(), None);
+    for secret in [
+        "/home",
+        "someone",
+        "secret-dir",
+        "hidden-dep",
+        "hidden-branch",
+        "deadbeef",
+        "priv",
+        "branch",
+    ] {
+        assert!(!html.contains(secret), "{secret} leaked");
+    }
+    assert!(html.contains("<b>public crates:</b> 1 in 1 repository"));
+}
+
+#[test]
+fn the_public_graph_has_no_paths() {
+    let g = public_graph(&public_catalogue());
+    for n in g.nodes() {
+        assert!(!n.attrs.contains_key("cargo.manifest_dir"));
+    }
+    assert_eq!(g.crates_in("alpha").len(), 2);
+}
