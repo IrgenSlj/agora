@@ -53,15 +53,50 @@ One line per step; git holds the detail.
 ## Next
 
 One step per lane at a time, in this order. A step is done when its test passes, not when the
-code compiles.
+code compiles. Planned with the owner on 2026-12-16; not started until the owner says go.
 
-Screen lane: none queued.
+Each step names its gear, a proposal (the owner's yes first): **1 sketch** (git-ignored, never
+pushed, its result is a verdict), **2 develop** (on `main` under a hidden `agora draft <name>`;
+one smoke test, then behaviour tests as the shape settles), **3 fit** (the check command, layers,
+JSON shape), **4 engineer** (goldens, three systems, docs), **5 run** (in use, watched); **N**
+parks an idea, **R** deletes the code and keeps the lesson. A step starts at the lowest gear that
+still has an open question.
 
-Engine lane: none queued. The next steps come from `## Later`, chosen with the owner.
+Engine lane:
+- **E14. Formats on the map** (gear 3). The configuration declares formats as it declares plates:
+  `formats`, each with an `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids).
+  They become parts of kind `format` with `writes` and `reads` edges; `show`, `map --json` and
+  `draw` include them; `check` warns on a format with no writer or no reader, or one that names
+  no crate; the catalogue publishes a format only when all its crates are public.
+  *Done when* a configuration with the 22 formats the two repositories listed maps them all, a
+  changed reader shows in `agora diff`, and goldens pin `show` and `map --json`.
+- **E15. Gears on the map** (gear 2, then 4). A crate may declare `gear` in
+  `[package.metadata.agora]` or a plate, as it declares `layer`. `status`, `show` and `draw` show
+  it; `check` warns when a crate depends on a crate in a lower gear; the catalogue holds gear 4
+  and up, or undeclared. *Done when* a fixture with a gear-2 crate used by a gear-4 crate gives
+  one finding, and the gear-2 crate is absent from `catalogue`.
+- **E16. Experiments** (gear 1, then 2): Later item 2. *Done when* the sketch's verdict is
+  written; the steps after it are planned from the verdict.
+
+Screen lane:
+- **S10. Matrix** (gear 3). `agora map --matrix`: crates in layer order on both axes, one mark per
+  dependency; a mark above the diagonal breaks the layer rule and shows in the warning colour.
+  Also a sheet in `agora draw`. *Done when* a golden pins the matrix for the fixture
+  workspaces, an upward dependency lands above the diagonal, and it fits 80 columns or says
+  why not.
+- **S11. Axonometric sketch** (gear 1, the first trial of the gears). Layers as stacked plates,
+  crates as blocks, repositories side by side, dependencies falling downward and an upward one
+  pointing up in red; projected in Rust into plain SVG, no script. *Done when* the sketch has
+  drawn the owner's real repositories once and the verdict (up, park or drop) is written. Up
+  means a gear-2 step, `agora draw --axo`.
+- **S12. Formats on screen** (gear 3, after E14). Formats drawn as services that run through
+  the floors, from the writer to its readers, in `draw` and `show`.
+
+## Later`, chosen with the owner.
 
 ## Later
 
-In this repository:
+In this repository (items 1 and 2 are queued in Next as E14 and E16):
 
 1. **Formats on the map.** Every shape that crosses a boundary (data, file, protocol or API)
    becomes a part of kind `format`, with who writes and who reads it, so a format change shows
@@ -73,7 +108,13 @@ In this repository:
    pushes, steps per active hour), with the spread, never one ratio. It reruns nothing, unlike the
    bench. It shows evidence; the user decides.
 
-Needs work in each mapped repository:
+The drawing set's later sheets, each a gear-1 sketch first: a plan per layer (what sits on each
+floor across repositories); a metric city (footprint lines, height agent spend, colour findings;
+private only); a filmstrip of the log, one small section per entry; cross-repository edges
+bundled along repository and crate.
+
+Other repositories: collected here and sent together later, one prompt per repository. Add to
+this list as more turn up; nothing goes out before the owner says so.
 
 3. **Labels.** Layers and descriptions are in every mapped crate's `Cargo.toml`; formats remain.
    A crate that spans layers takes the layer of its highest part and splits only when a named
@@ -81,6 +122,13 @@ Needs work in each mapped repository:
 4. **Checks there.** `agora check` in each repository's CI.
 5. **CI on the map.** CI runs, durations and failures become facts, so `agora` shows CI health
    and a session check flags an agent waiting on CI.
+6. **Format lists.** Each repository lists the formats that cross a crate or repository
+   boundary (name, writer, reader); two have, the rest follow. They feed E14's configuration.
+7. **Gears there.** The gear rule in each repository's shared rules, once the owner approves it
+   here; then `gear` on crates that are not engineered yet (test kernels, spikes).
+8. **The sketching app's pad.** An Agora sheet as an underlay to draw over, once the pad's
+   underlays land; later, a hand sketch of the intended architecture read back and compared with
+   the map as built.
 
 **CI, loose for now.** A push runs the local check's twin on Linux and Windows plus `deny`;
 macOS runs on pull requests, weekly and by hand. Tighten when a trigger fires: the first outside
