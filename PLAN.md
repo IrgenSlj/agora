@@ -54,15 +54,18 @@ Screen lane:
 Engine lane:
 
 - **E11. Session gauge.** Agora measures the work of coding agents, not only the code. It reads
-  the session records an agent keeps on disk, a folder of JSON Lines files named in the
-  configuration, and turns each session into facts: requests and tokens (input, output, cache
-  read, cache write) for each model and effort level; calls per tool and per skill; compactions
+  the session records each agent keeps on disk (folders of JSON Lines files named in the
+  configuration), with one reader per agent's record format, all giving the same facts. Each
+  session becomes one summary per model and effort level, never one per request: requests and
+  tokens (input, output, cache read, cache write); calls per tool and per skill; compactions
   (the agent summarising its context to make room); helper agents; reads and edits per file inside
-  a mapped repository, so the spend lands on the map. Names and counts only: no prompt, file text
+  a mapped repository, so the spend lands on the map. The documented fact names are the format;
+  there is no separate file format. Names and counts only: no prompt, file text
   or account detail enters a fact, paths outside mapped repositories are dropped, and these facts
   never reach `agora catalogue` or `--public`. A record the reader does not know is counted, not
   guessed. `agora sessions` shows one row per session; `--json` keeps the shape. It describes; it
-  does not rank settings, since settings follow the task. *Done when* golden files pin the facts
+  does not rank settings, since settings follow the task. First use: sessions held at one effort
+  level against sessions that raise it only after a failed check. *Done when* golden files pin the facts
   and the table for a hand-made sample folder (two sessions, one helper, one compaction, one
   unknown record), and a test finds no prompt text in any output.
 - **E9. Watch.** The map keeps a public history by itself, pulled, never pushed by the other
@@ -86,14 +89,18 @@ In this repository:
    becomes a part of kind `format`, with who writes and who reads it, so a format change shows
    in `agora diff`.
    Declared in the configuration first, as plates were (E3), so no other repository has to change.
+   Two mapped repositories have listed theirs, 22 formats with writer and reader: the first input.
 
 Needs work in each mapped repository:
 
-2. **Labels.** Plates, descriptions and formats in every mapped crate.
+2. **Labels.** Layers and descriptions are in every mapped crate's `Cargo.toml`; formats remain.
+   A crate that spans layers takes the layer of its highest part and splits only when a named
+   need arises.
 3. **Checks there.** `agora check` in each repository's CI.
 
 Reserved: bench (keep-or-revert experiments: the same past steps rerun under two settings,
-graded by the check command and each step's test, measured by E11; it shows pass rate against
+graded by the check command and each step's test, measured by E11; small, five steps by two
+settings by two runs, so it points a direction and proves nothing; it shows pass rate against
 tokens, never one ratio), foundry (build, sign, release), contract (preview,
 grant, receipt, undo for agents), door (agents query the map; begun by E10). Each starts only when
 a step needs it.
@@ -105,7 +112,7 @@ a step needs it.
 | The dupes screen overflows a narrow terminal; colour cannot be forced through a pipe | S9 |
 | `map --json` and `show --json` lack the code items | E10 |
 | Catalogue `uses` are bare crate names, so same-named crates in two repositories look alike | Engine, after E10: add the repository when a name is not unique |
-| Main's required checks name jobs that no longer exist, so CI does not block a push | The owner's call |
+| No kind fits a crate built to run in a web page (WebAssembly) | `vocab.json`: add one, with its meaning |
 
 Not now: a full-screen interactive terminal. It needs raw terminal mode, so unsafe code or a
 dependency.
