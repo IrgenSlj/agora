@@ -39,17 +39,16 @@ One line per step; git holds the detail.
   time with no edit between, and effort changed mid-session; commands are matched, never kept.
 - **S8. Find on screen.** `agora find` in the house style: kind, name, crate and place per item,
   grouped by repository; a long name or place is cut with `…`.
+- **S9. Narrow terminals.** Every screen fits 80 columns, tested in one place: long names are cut
+  with `…`; the status table drops HEAD, then DESCRIBED, then LABELLED when it must.
+  `CLICOLOR_FORCE` keeps colour through a pipe; `NO_COLOR` still wins.
 
 ## Next
 
 One step per lane at a time, in this order. A step is done when its test passes, not when the
 code compiles.
 
-Screen lane:
-
-- **S9. Narrow terminals.** Every screen fits 80 columns: long names are cut with `…`, never
-  wrapped; the dupes screen first. `CLICOLOR_FORCE` turns colour on through a pipe. *Done when* a
-  test renders every screen at 80 columns and no line is longer.
+Screen lane: none queued; E13 and E10 will each need their screen.
 
 Engine lane:
 
@@ -108,7 +107,6 @@ a step needs it.
 
 | Limit | Fix |
 |---|---|
-| The dupes screen overflows a narrow terminal; colour cannot be forced through a pipe | S9 |
 | `map --json` and `show --json` lack the code items | E10 |
 | Catalogue `uses` are bare crate names, so same-named crates in two repositories look alike | Engine, after E10: add the repository when a name is not unique |
 | No kind fits a crate built to run in a web page (WebAssembly) | `vocab.json`: add one, with its meaning |

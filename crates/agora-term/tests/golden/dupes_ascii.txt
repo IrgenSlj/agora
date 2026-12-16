@@ -1,9 +1,11 @@
 DUPES
 TOKENS  WHERE
-   351  alpha/core  src/parse.rs:53-82
-   <->  beta/lib    src/deeply/nested/folders/of/modules/read.rs:98-127
-    64  alpha/core  src/a.rs:5-20
-   <->  alpha/tool  src/b.rs:7-22
+   351  alpha/core                             src/parse.rs:53-82
+   <->  beta/lib                               src/deeply/nested/folders/of/modules/read.rs:98-127
+    64  alpha/core                             src/a.rs:5-20
+   <->  alpha/tool                             src/b.rs:7-22
+    40  alpha/render-surface-with-a-long-name  src/paint.rs:12-40
+   <->  beta-with-a-long-repository-name/lib   src/x.rs:3-31
 
 ----------------------------------------------------------------------------------------------------
-DUPES 2 pairs | ACROSS REPOS 1 | REPOS 2
+DUPES 3 pairs | ACROSS REPOS 2 | REPOS 3

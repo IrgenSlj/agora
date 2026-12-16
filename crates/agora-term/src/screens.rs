@@ -1,6 +1,6 @@
 //! The diff, log and check screens, drawn from plain data.
 
-use super::{Style, Tone, cut_left, footer, heading, len, pad, plural, wrap_words};
+use super::{Style, Tone, cut_left, cut_right, footer, heading, len, pad, plural, wrap_words};
 use agora_model::agora_json;
 use agora_model::{Fact, Finding, Level};
 
@@ -302,20 +302,24 @@ pub fn render_dupes(twins: &[agora_dupe::Twin], style: &Style) -> String {
             .max()
             .unwrap_or(0)
             .max(len("TOKENS"));
+        // A name takes at most half the line; the place gets the rest, at least 12.
         let name_w = twins
             .iter()
             .flat_map(|t| [len(&name(&t.a)), len(&name(&t.b))])
             .max()
-            .unwrap_or(0);
+            .unwrap_or(0)
+            .min(style.width.saturating_sub(tok_w + 4) / 2)
+            .max(12);
         let room = style.width.saturating_sub(tok_w + 2 + name_w + 2).max(12);
         out.push_str(&style.paint(Tone::Muted, &format!("{}  WHERE", pad("TOKENS", tok_w))));
         out.push('\n');
         let arrow = if style.ascii { "<->" } else { "\u{2194}" };
         let side = |lead: String, p: &agora_dupe::Place| {
+            let who = cut_right(&name(p), name_w, style.ascii);
             format!(
                 "{lead}  {}{}  {}\n",
-                style.paint(Tone::Bright, &name(p)),
-                " ".repeat(name_w - len(&name(p))),
+                style.paint(Tone::Bright, &who),
+                " ".repeat(name_w - len(&who)),
                 style.paint(Tone::Muted, &place_where(p, room, style.ascii)),
             )
         };
@@ -361,7 +365,7 @@ pub fn render_dupes(twins: &[agora_dupe::Twin], style: &Style) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::tests::{golden, style};
     use agora_model::{NodeId, Value, json};
@@ -370,7 +374,7 @@ mod tests {
         Fact::new(subject, key, value, "t", "t")
     }
 
-    fn added() -> Vec<Fact> {
+    pub(crate) fn added() -> Vec<Fact> {
         vec![
             fact("crate:alpha/core", "cargo.layer", json!(2)),
             fact("repo:alpha", "git.branch", json!("main")),
@@ -384,7 +388,7 @@ mod tests {
         ]
     }
 
-    fn removed() -> Vec<Fact> {
+    pub(crate) fn removed() -> Vec<Fact> {
         vec![fact("crate:alpha/core", "cargo.layer", json!(1))]
     }
 
@@ -402,7 +406,7 @@ mod tests {
         }
     }
 
-    fn rows() -> Vec<LogRow> {
+    pub(crate) fn rows() -> Vec<LogRow> {
         vec![
             LogRow {
                 seq: 1,
@@ -459,7 +463,7 @@ mod tests {
         ]
     }
 
-    fn check_with(style: &Style) -> String {
+    pub(crate) fn check_with(style: &Style) -> String {
         let all = findings();
         let found: Vec<&Finding> = all.iter().collect();
         render_check(&found, &["alpha", "beta", "quiet"], style)
@@ -521,7 +525,7 @@ mod tests {
         }
     }
 
-    fn twins() -> Vec<agora_dupe::Twin> {
+    pub(crate) fn twins() -> Vec<agora_dupe::Twin> {
         vec![
             agora_dupe::Twin {
                 a: place("alpha", "core", "src/parse.rs", 53, 82),
@@ -538,6 +542,17 @@ mod tests {
                 a: place("alpha", "core", "src/a.rs", 5, 20),
                 b: place("alpha", "tool", "src/b.rs", 7, 22),
                 tokens: 64,
+            },
+            agora_dupe::Twin {
+                a: place(
+                    "alpha",
+                    "render-surface-with-a-long-name",
+                    "src/paint.rs",
+                    12,
+                    40,
+                ),
+                b: place("beta-with-a-long-repository-name", "lib", "src/x.rs", 3, 31),
+                tokens: 40,
             },
         ]
     }
@@ -562,7 +577,7 @@ mod tests {
     fn dupes_count_pairs_across_repos() {
         let out = render_dupes(&twins(), &style());
         assert!(
-            out.contains("DUPES 2 pairs \u{2502} ACROSS REPOS 1 \u{2502} REPOS 2"),
+            out.contains("DUPES 3 pairs \u{2502} ACROSS REPOS 2 \u{2502} REPOS 3"),
             "{out}"
         );
     }

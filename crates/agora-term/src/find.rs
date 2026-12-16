@@ -56,7 +56,7 @@ pub fn render_find(hits: &[Hit], words: &[String], style: &Style) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::tests::{golden, style};
 
@@ -71,7 +71,7 @@ mod tests {
         }
     }
 
-    fn hits() -> Vec<Hit> {
+    pub(crate) fn hits() -> Vec<Hit> {
         vec![
             hit("alpha", "core", "fn", "parse", "src/lib.rs", 4),
             hit("alpha", "core", "struct", "Parser", "src/parse.rs", 18),
@@ -87,7 +87,7 @@ mod tests {
         ]
     }
 
-    fn words() -> Vec<String> {
+    pub(crate) fn words() -> Vec<String> {
         vec!["parse".into()]
     }
 

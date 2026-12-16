@@ -51,6 +51,8 @@ commands:
   help             this text
   --version        the version
 
+Colour is on at a terminal; CLICOLOR_FORCE=1 keeps it through a pipe;
+NO_COLOR or --plain turns it off. --width, then COLUMNS, sets the width.
 An unknown command runs `agora-<command>` from PATH, if there is one.";
 
 /// The commands built in; any other name runs `agora-<name>` from PATH.
@@ -322,23 +324,31 @@ fn is_executable(p: &Path) -> bool {
     p.is_file()
 }
 
-/// Colour, glyphs and width from the flags and the environment. Colour only on a terminal.
+/// Colour, glyphs and width from the flags and the environment.
 fn style_of(args: &Args) -> Style {
-    let env_set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
-    let plain = args.plain
-        || args.ascii
-        || !std::io::stdout().is_terminal()
-        || env_set("NO_COLOR")
-        || std::env::var("TERM").is_ok_and(|t| t == "dumb");
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let colour = wants_colour(
+        args.plain || args.ascii,
+        std::io::stdout().is_terminal(),
+        env("NO_COLOR").is_some(),
+        env("CLICOLOR_FORCE").is_some_and(|v| v != "0"),
+        env("TERM").is_some_and(|t| t == "dumb"),
+    );
     let width = args
         .width
-        .or_else(|| std::env::var("COLUMNS").ok().and_then(|c| c.parse().ok()))
+        .or_else(|| env("COLUMNS").and_then(|c| c.parse().ok()))
         .unwrap_or(120);
     Style {
-        colour: !plain,
+        colour,
         ascii: args.ascii,
         width,
     }
+}
+
+/// Colour on a terminal, or through a pipe when `CLICOLOR_FORCE` asks. A flag,
+/// `NO_COLOR` or a dumb terminal turns it off whatever else is set.
+fn wants_colour(flag_off: bool, terminal: bool, no_colour: bool, force: bool, dumb: bool) -> bool {
+    !flag_off && !no_colour && !dumb && (terminal || force)
 }
 
 fn run() -> Result<ExitCode, Failure> {
@@ -653,5 +663,20 @@ fn main() -> ExitCode {
             eprintln!("agora: {m}");
             ExitCode::from(1)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wants_colour;
+
+    #[test]
+    fn colour_is_forced_through_a_pipe_unless_turned_off() {
+        assert!(wants_colour(false, true, false, false, false));
+        assert!(!wants_colour(false, false, false, false, false));
+        assert!(wants_colour(false, false, false, true, false));
+        assert!(!wants_colour(true, false, false, true, false));
+        assert!(!wants_colour(false, false, true, true, false));
+        assert!(!wants_colour(false, true, false, false, true));
     }
 }

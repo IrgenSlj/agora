@@ -415,20 +415,36 @@ fn render_home_with(graph: &Graph, summary: &ScanSummary, style: &Style, logo: &
 
     out.push_str(&render_status(graph, summary.now, style));
     out.push('\n');
-    let cmds: Vec<String> = [
+    // The next commands, on as many lines as the width needs, under one label.
+    let lead = "next   ";
+    let mut lines: Vec<Vec<&str>> = vec![Vec::new()];
+    let mut used = len(lead);
+    for c in [
         "agora map",
         "agora show <crate>",
         "agora status --json",
         "agora help",
-    ]
-    .iter()
-    .map(|c| style.paint(Tone::Normal, c))
-    .collect();
-    out.push_str(&format!(
-        "{}   {}\n\n",
-        style.paint(Tone::Muted, "next"),
-        cmds.join("   ")
-    ));
+    ] {
+        let last = lines.last_mut().expect("one line exists");
+        if !last.is_empty() && used + 3 + len(c) > style.width {
+            lines.push(Vec::new());
+            used = len(lead);
+        } else if !last.is_empty() {
+            used += 3;
+        }
+        used += len(c);
+        lines.last_mut().expect("one line exists").push(c);
+    }
+    for (i, line) in lines.iter().enumerate() {
+        let label = if i == 0 {
+            format!("{}   ", style.paint(Tone::Muted, "next"))
+        } else {
+            " ".repeat(len(lead))
+        };
+        let cmds: Vec<String> = line.iter().map(|c| style.paint(Tone::Normal, c)).collect();
+        out.push_str(&format!("{label}{}\n", cmds.join("   ")));
+    }
+    out.push('\n');
 
     let (scan_value, scan_tone) = if t.missing == 0 {
         (
@@ -583,12 +599,9 @@ pub fn render_status(graph: &Graph, now: u64, style: &Style) -> String {
             }),
         ]);
     }
-    let mut widths: Vec<usize> = head.iter().map(|h| len(h)).collect();
-    for row in &rows {
-        for (w, c) in widths.iter_mut().zip(row) {
-            *w = (*w).max(len(&c.0));
-        }
-    }
+    let mut head: Vec<&str> = head.to_vec();
+    fit_table(&mut head, &mut rows, style);
+    let widths = column_widths(&head, &rows);
     let mut out = heading(style, "STATUS", Tone::Bright, "");
     let header: Vec<String> = head
         .iter()
@@ -618,6 +631,57 @@ pub fn render_status(graph: &Graph, now: u64, style: &Style) -> String {
         out.push_str(&notes);
     }
     out
+}
+
+/// Columns of the status table that a cut name may not make narrower than this.
+const NAME_FLOOR: usize = 16;
+
+/// Status columns dropped, in this order, while the table is wider than the screen.
+const DROP_ORDER: [&str; 3] = ["HEAD", "DESCRIBED", "LABELLED"];
+
+/// The width of each column: its heading or its widest cell.
+fn column_widths(head: &[&str], rows: &[Vec<Cell>]) -> Vec<usize> {
+    let mut widths: Vec<usize> = head.iter().map(|h| len(h)).collect();
+    for row in rows {
+        for (w, c) in widths.iter_mut().zip(row) {
+            *w = (*w).max(len(&c.0));
+        }
+    }
+    widths
+}
+
+/// Makes the status table fit the screen: first the repository and branch names are
+/// cut with an ellipsis, then columns are dropped in `DROP_ORDER`.
+fn fit_table(head: &mut Vec<&str>, rows: &mut [Vec<Cell>], style: &Style) {
+    let total = |head: &[&str], rows: &[Vec<Cell>]| {
+        let w = column_widths(head, rows);
+        w.iter().sum::<usize>() + 2 * w.len().saturating_sub(1)
+    };
+    if total(head, rows) <= style.width {
+        return;
+    }
+    for col in ["REPO", "BRANCH"] {
+        if let Some(i) = head.iter().position(|h| *h == col) {
+            for row in rows.iter_mut() {
+                if let Some(c) = row.get_mut(i) {
+                    c.0 = cut_right(&c.0, NAME_FLOOR, style.ascii);
+                }
+            }
+        }
+    }
+    for col in DROP_ORDER {
+        if total(head, rows) <= style.width {
+            return;
+        }
+        if let Some(i) = head.iter().position(|h| *h == col) {
+            head.remove(i);
+            for row in rows.iter_mut() {
+                if i < row.len() {
+                    row.remove(i);
+                }
+            }
+        }
+    }
 }
 
 /// Packs `glyph name` entries into lines of at most `w` characters. An entry that
@@ -1058,6 +1122,52 @@ pub(crate) mod tests {
             actual, want,
             "{name} differs; run with AGORA_BLESS=1 to update"
         );
+    }
+
+    /// Every screen at 80 columns, in Unicode and in ASCII: no line is longer.
+    #[test]
+    fn every_screen_fits_80_columns() {
+        use crate::{find, part, screens};
+        let mut long = Vec::new();
+        for ascii in [false, true] {
+            let st = Style {
+                width: 80,
+                ascii,
+                ..style()
+            };
+            let g = graph();
+            let l = StackLayout::build(&g);
+            let screens = [
+                ("home", render_home(&g, &summary(), &st)),
+                ("status", render_status(&g, NOW, &st)),
+                ("map", render_map(&g, &l, &Vocab::builtin(), &st)),
+                ("show", part::tests::show(&part::tests::graph(), &st)),
+                (
+                    "diff",
+                    render_change(
+                        &screens::tests::added(),
+                        &screens::tests::removed(),
+                        Some(2),
+                        &st,
+                    ),
+                ),
+                ("log", render_log(&screens::tests::rows(), &st)),
+                ("check", screens::tests::check_with(&st)),
+                ("dupes", render_dupes(&screens::tests::twins(), &st)),
+                (
+                    "find",
+                    render_find(&find::tests::hits(), &find::tests::words(), &st),
+                ),
+            ];
+            for (name, out) in screens {
+                for line in out.lines() {
+                    if len(line) > 80 {
+                        long.push(format!("{name} (ascii {ascii}): {line}"));
+                    }
+                }
+            }
+        }
+        assert!(long.is_empty(), "lines over 80:\n{}", long.join("\n"));
     }
 
     #[test]

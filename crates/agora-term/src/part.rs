@@ -574,14 +574,15 @@ pub fn render_parts_json(graph: &Graph, ids: &[NodeId]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::tests::{golden, style};
     use agora_model::Fact;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     const LONG: &str = "alpha-a-deliberately-long-crate-name-that-keeps-going-and-going-on";
 
-    fn graph() -> Graph {
+    pub(crate) fn graph() -> Graph {
         let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
         let list = |items: &[&str]| -> Value {
             items
@@ -653,14 +654,6 @@ mod tests {
         Graph::from_facts(&facts, &repos)
     }
 
-    fn style() -> Style {
-        Style {
-            colour: false,
-            ascii: false,
-            width: 100,
-        }
-    }
-
     fn ids(g: &Graph, names: &[&str]) -> Vec<NodeId> {
         names
             .iter()
@@ -669,23 +662,7 @@ mod tests {
             .collect()
     }
 
-    fn golden(name: &str, actual: &str) {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/golden")
-            .join(name);
-        if std::env::var("AGORA_BLESS").is_ok_and(|v| v == "1") {
-            std::fs::write(&path, actual).expect("write golden");
-            return;
-        }
-        let want =
-            std::fs::read_to_string(&path).expect("golden file exists; run with AGORA_BLESS=1");
-        assert_eq!(
-            actual, want,
-            "{name} differs; run with AGORA_BLESS=1 to update"
-        );
-    }
-
-    fn show(g: &Graph, style: &Style) -> String {
+    pub(crate) fn show(g: &Graph, style: &Style) -> String {
         let all = ids(g, &["app", "alpha/core", LONG, "beta/core"]);
         render_parts(g, &all, &Vocab::builtin(), style)
     }
