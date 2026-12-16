@@ -70,8 +70,9 @@ Engine lane:
 
 In this repository:
 
-1. **Formats on the map.** The data shapes and protocols that cross a boundary become parts of
-   kind `format`, with who writes and who reads them, so a format change shows in `agora diff`.
+1. **Formats on the map.** Every shape that crosses a boundary (data, file, protocol or API)
+   becomes a part of kind `format`, with who writes and who reads it, so a format change shows
+   in `agora diff`.
    Declared in the configuration first, as plates were (E3), so no other repository has to change.
 
 Needs work in each mapped repository:

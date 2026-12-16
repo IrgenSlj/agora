@@ -92,7 +92,7 @@ appears, not even as the name of a crate that is used.
 | tool | a program that runs and ends |
 | component | a library crate |
 | part | a module inside a crate |
-| format | a data shape that crosses a boundary |
+| format | a shape that crosses a boundary: data, file, protocol or API |
 
 A crate may declare its layer and kind in `[package.metadata.agora]`; otherwise the kind is
 derived from its targets and the layer is unknown. The user's configuration may also place a

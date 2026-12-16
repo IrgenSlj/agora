@@ -76,7 +76,8 @@ KINDS OF PART
   ▸ tool       a program that runs and ends
   ■ component  a library crate
   · part       a module inside a crate
-  ◇ format     a data shape that crosses a boundary
+  ◇ format     a shape that crosses a boundary: data, file,
+               protocol or API
 
 ────────────────────────────────────────────────────────────
 SHOWN 4 │ ON LAYERS 2 │ NEED A PLATE 2
