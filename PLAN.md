@@ -94,6 +94,14 @@ Needs work in each mapped repository:
    need arises.
 3. **Checks there.** `agora check` in each repository's CI.
 
+4. **CI on the map.** CI runs, durations and failures become facts, so `agora` shows CI health
+   and a session check flags an agent waiting on CI.
+
+**CI, loose for now.** A push runs the local check's twin on Linux and Windows plus `deny`;
+macOS runs on pull requests, weekly and by hand. Tighten when a trigger fires: the first outside
+contributor or public release puts every system on every push and makes all checks required; a
+weekly run red twice in a row moves that system back to every push.
+
 Reserved: bench (keep-or-revert experiments: the same past steps rerun under two settings,
 graded by the check command and each step's test, measured by E11; small, five steps by two
 settings by two runs, so it points a direction and proves nothing; it shows pass rate against
