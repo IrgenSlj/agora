@@ -251,6 +251,30 @@ fn modules_line(n: &Node, w: usize) -> Vec<Line> {
     flow(atoms, " ", w)
 }
 
+/// Reads and edits agents made in the crate, when the view was asked for them.
+fn spend_line(n: &Node, w: usize) -> Option<Vec<Line>> {
+    let (reads, edits, sessions) = spend(n)?;
+    if reads + edits == 0 {
+        return Some(vec![vec![cell("no reads or edits", Tone::Dim)]]);
+    }
+    let text = format!(
+        "{}, {} in {}",
+        plural(reads as usize, "read", "reads"),
+        plural(edits as usize, "edit", "edits"),
+        plural(sessions as usize, "session", "sessions"),
+    );
+    Some(flow(words(&text, Tone::Normal), " ", w))
+}
+
+/// Reads, edits and sessions from the `spend.` attributes, which only `--spend` sets.
+pub(crate) fn spend(n: &Node) -> Option<(u64, u64, u64)> {
+    Some((
+        attr_u64(n, "spend.reads")?,
+        attr_u64(n, "spend.edits")?,
+        attr_u64(n, "spend.sessions")?,
+    ))
+}
+
 fn release_line(n: &Node, w: usize) -> Vec<Line> {
     let mut atoms: Vec<Line> = Vec::new();
     if let Some(v) = attr_str(n, "cargo.version") {
@@ -408,6 +432,9 @@ fn card(graph: &Graph, p: &Part, vocab: &Vocab, style: &Style) -> String {
     row(&mut out, style, "OUTSIDE", &outside_line(n, w));
     row(&mut out, style, "PARTS", &modules_line(n, w));
     row(&mut out, style, "RELEASE", &release_line(n, w));
+    if let Some(line) = spend_line(n, w) {
+        row(&mut out, style, "SPEND", &line);
+    }
 
     let groups = check_groups(graph, p, vocab);
     if !groups.is_empty() {
@@ -692,6 +719,46 @@ pub(crate) mod tests {
         let out = show(&graph(), &st);
         golden("part_narrow.txt", &out);
         assert!(out.lines().all(|l| len(l) <= 60), "a line is too wide");
+    }
+
+    #[test]
+    fn part_with_spend_golden() {
+        let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
+        let lib = || -> Value { vec![Value::from("lib")].into() };
+        let mut facts = vec![
+            f("crate:alpha/core", "cargo.layer", 1u32.into()),
+            f("crate:alpha/core", "cargo.targets", lib()),
+            f("crate:alpha/quiet", "cargo.layer", 2u32.into()),
+            f("crate:alpha/quiet", "cargo.targets", lib()),
+        ];
+        for (id, reads, edits, sessions) in [
+            ("crate:alpha/core", 41u32, 12u32, 3u32),
+            ("crate:alpha/quiet", 0, 0, 0),
+        ] {
+            facts.push(f(id, "spend.reads", reads.into()));
+            facts.push(f(id, "spend.edits", edits.into()));
+            facts.push(f(id, "spend.sessions", sessions.into()));
+        }
+        let g = Graph::from_facts(&facts, &[("alpha".to_string(), PathBuf::from("/r/alpha"))]);
+        let out = render_parts(
+            &g,
+            &ids(&g, &["core", "quiet"]),
+            &Vocab::builtin(),
+            &style(),
+        );
+        assert!(
+            out.contains("SPEND    41 reads, 12 edits in 3 sessions"),
+            "{out}"
+        );
+        assert!(out.contains("no reads or edits"), "{out}");
+        golden("part_spend.txt", &out);
+        let plain = render_parts(
+            &graph(),
+            &ids(&graph(), &["core"]),
+            &Vocab::builtin(),
+            &style(),
+        );
+        assert!(!plain.contains("SPEND"), "only --spend shows it");
     }
 
     #[test]

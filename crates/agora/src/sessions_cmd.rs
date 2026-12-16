@@ -97,6 +97,30 @@ pub(crate) fn run(
         .map_err(Failure::Error)
 }
 
+/// The reads and edits in the configured session folders that hold a grant. Never asks:
+/// with no grant it fails and says how to give one.
+pub(crate) fn granted_touches(
+    folders: &[PathBuf],
+    repos: &[RepoConfig],
+) -> Result<Vec<sessions::Touch>, Failure> {
+    let file = crate::log_cmd::state_dir()
+        .map_err(Failure::Error)?
+        .join("sessions-grants.json");
+    let grants = load(&file)?;
+    let granted: Vec<PathBuf> = folders
+        .iter()
+        .filter(|f| grants.iter().any(|g| Path::new(&g.0) == f.as_path()))
+        .cloned()
+        .collect();
+    if granted.is_empty() {
+        return Err(Failure::Error(
+            "--spend needs a granted session folder: run `agora sessions` first".into(),
+        ));
+    }
+    let scan = sessions::scan(&granted, repos).map_err(|e| Failure::Error(e.to_string()))?;
+    Ok(scan.touches)
+}
+
 /// Removes the grants for `names`, or every grant when none is named.
 fn forget(
     file: &Path,
@@ -140,7 +164,8 @@ fn notice(folder: &Path, found: Option<(usize, u64)>) -> String {
     format!(
         "agora sessions reads the agent session records in\n  {}\n  {found}\n\
          It reads: session ids, times, model and effort names, token counts, tool and skill\n\
-         names, compactions and helper agents, for sessions run in a mapped repository.\n\
+         names, compactions and helper agents, for sessions run in a mapped repository, and\n\
+         the paths of files read or edited, counted only when inside a mapped repository.\n\
          It never reads: prompts, replies, commands, file contents or account details.\n\
          It keeps only your answer and sends nothing anywhere.\n",
         folder.display()

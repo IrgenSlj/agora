@@ -8,6 +8,7 @@ mod dupes_cmd;
 mod find_cmd;
 mod log_cmd;
 mod sessions_cmd;
+mod spend;
 
 use agora_graph::Graph;
 use agora_layout::StackLayout;
@@ -27,11 +28,13 @@ commands:
   (none)           the home screen
   status [--json]  branch, changes and crates per repository
   map [--json]     the stack: every crate by layer and repository
-  show [--json] <crate>...
+  show [--json] [--spend] <crate>...
                    one card per crate: kind, layer, uses, used by
-  draw [--public] [-o FILE]
+  draw [--public | --spend] [-o FILE]
                    the stack and a card for every crate, as one HTML page;
                    --public draws the public crates only
+  --spend          with show or draw: the reads and edits agents made in
+                   each crate, from granted session folders; never logged
   diff [--json]    scan, show what changed since the last entry, append one
   log [--json] [--verify]
                    list the log entries; --verify checks the hash chain
@@ -83,6 +86,7 @@ struct Args {
     output: Option<PathBuf>,
     min: Option<usize>,
     allow: Vec<PathBuf>,
+    spend: bool,
     version: bool,
 }
 
@@ -108,6 +112,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         output: None,
         min: None,
         allow: Vec::new(),
+        spend: false,
         version: false,
     };
     let mut p = lexopt::Parser::from_args(args);
@@ -138,6 +143,9 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
             }
             Long("allow") if a.command.as_deref() == Some("sessions") => {
                 a.allow.push(PathBuf::from(p.value().map_err(usage)?));
+            }
+            Long("spend") if matches!(a.command.as_deref(), Some("show" | "draw")) => {
+                a.spend = true;
             }
             Short('o') | Long("output")
                 if matches!(a.command.as_deref(), Some("draw" | "catalogue")) =>
@@ -382,6 +390,11 @@ fn run() -> Result<ExitCode, Failure> {
             "--public belongs to the draw command".into(),
         ));
     }
+    if args.spend && args.public {
+        return Err(Failure::Usage(
+            "--spend is private: it cannot go with --public".into(),
+        ));
+    }
     let style = style_of(&args);
     if command == Some("log") {
         return log_cmd::log(args.json, args.verify, &style).map_err(Failure::Error);
@@ -434,7 +447,12 @@ fn run() -> Result<ExitCode, Failure> {
         .iter()
         .map(|r| (r.name.clone(), r.path.clone()))
         .collect();
-    let graph = Graph::from_facts(&facts, &roots);
+    let mut graph = Graph::from_facts(&facts, &roots);
+    if args.spend {
+        let touches = sessions_cmd::granted_touches(&config.sessions, &repos)?;
+        facts.extend(spend::facts(&graph, &touches, &now_rfc3339()));
+        graph = Graph::from_facts(&facts, &roots);
+    }
     if matches!(command, Some("draw" | "catalogue")) {
         for line in read_errors(&facts) {
             eprintln!("agora: warning: {line}");

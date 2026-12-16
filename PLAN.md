@@ -37,6 +37,8 @@ One line per step; git holds the detail.
   the user granted; `forget` takes a grant back; nothing stored.
 - **E12. Session checks.** `agora sessions` flags waiting on CI or sleeping, a file read a third
   time with no edit between, and effort changed mid-session; commands are matched, never kept.
+- **E13. Session spend on the map.** `show --spend` and `draw --spend`: reads, edits and
+  sessions per crate, from granted folders only; worked out per run, never logged or public.
 - **S8. Find on screen.** `agora find` in the house style: kind, name, crate and place per item,
   grouped by repository; a long name or place is cut with `…`.
 - **S9. Narrow terminals.** Every screen fits 80 columns, tested in one place: long names are cut
@@ -52,9 +54,6 @@ Screen lane: none queued; E13 and E10 will each need their screen.
 
 Engine lane:
 
-- **E13. Session spend on the map.** Reads and edits per file inside a mapped repository put the
-  session spend on the map, in private views only. *Done when* a golden private view shows it and
-  the public views carry none of it.
 - **E9. Watch.** The map keeps a public history by itself, pulled, never pushed by the other
   repositories. The preview workflow also runs on a schedule. Each run does
   `agora diff --public`, which logs only what `agora catalogue` may publish, and redraws the page.
@@ -109,6 +108,8 @@ a step needs it.
 |---|---|
 | `map --json` and `show --json` lack the code items | E10 |
 | Catalogue `uses` are bare crate names, so same-named crates in two repositories look alike | Engine, after E10: add the repository when a name is not unique |
+| `--spend` rereads every granted record on each run, so it is slow on large folders | Engine: read only records newer than the last run's, if it matters in use |
+| Spend counts reads and edits, not tokens: a tool call's tokens are not split by file | Engine, if a need is named |
 | No kind fits a crate built to run in a web page (WebAssembly) | `vocab.json`: add one, with its meaning |
 
 Not now: a full-screen interactive terminal. It needs raw terminal mode, so unsafe code or a

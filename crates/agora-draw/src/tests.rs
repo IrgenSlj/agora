@@ -271,6 +271,9 @@ fn the_public_page_leaks_nothing_private() {
         f("repo:pub", "git.branch", json!("hidden-branch")),
         f("repo:pub", "git.head", json!("deadbeef1234")),
         f("repo:pub", "git.changes", json!(7)),
+        f("crate:pub/a", "spend.reads", json!(41)),
+        f("crate:pub/a", "spend.edits", json!(12)),
+        f("crate:pub/a", "spend.sessions", json!(3)),
     ];
     let repos = [
         ("pub".to_string(), PathBuf::from("/home/someone/pub")),
@@ -288,6 +291,8 @@ fn the_public_page_leaks_nothing_private() {
         "deadbeef",
         "priv",
         "branch",
+        "SPEND",
+        "41 reads",
     ] {
         assert!(!html.contains(secret), "{secret} leaked");
     }
@@ -301,4 +306,30 @@ fn the_public_graph_has_no_paths() {
         assert!(!n.attrs.contains_key("cargo.manifest_dir"));
     }
     assert_eq!(g.crates_in("alpha").len(), 2);
+}
+
+#[test]
+fn session_spend_shows_on_the_private_page_only() {
+    let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
+    let facts = vec![
+        f("crate:alpha/core", "cargo.layer", json!(1)),
+        f("crate:alpha/core", "spend.reads", json!(41)),
+        f("crate:alpha/core", "spend.edits", json!(12)),
+        f("crate:alpha/core", "spend.sessions", json!(3)),
+        f("crate:alpha/bare", "cargo.layer", json!(1)),
+        f("crate:alpha/bare", "spend.reads", json!(0)),
+        f("crate:alpha/bare", "spend.edits", json!(0)),
+        f("crate:alpha/bare", "spend.sessions", json!(0)),
+    ];
+    let graph = Graph::from_facts(&facts, &[("alpha".to_string(), PathBuf::from("/r/alpha"))]);
+    let html = page(&graph, None);
+    assert!(
+        html.contains("41 reads, 12 edits in 3 sessions"),
+        "private page"
+    );
+    assert!(html.contains("no reads or edits"));
+    assert!(
+        !page(&fixture("x"), None).contains("SPEND"),
+        "only --spend adds it"
+    );
 }

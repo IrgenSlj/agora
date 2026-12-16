@@ -115,6 +115,26 @@ impl Ctx<'_> {
         }
     }
 
+    /// Reads and edits agents made in the crate; `None` unless the view was asked for them.
+    fn spend(&self, n: &Node) -> Option<String> {
+        let get = |k: &str| n.attrs.get(k).and_then(Value::as_u64);
+        let (reads, edits, sessions) = (
+            get("spend.reads")?,
+            get("spend.edits")?,
+            get("spend.sessions")?,
+        );
+        if reads + edits == 0 {
+            return Some(dim("no reads or edits"));
+        }
+        let n = |x: u64| usize::try_from(x).unwrap_or(usize::MAX);
+        Some(format!(
+            "{}, {} in {}",
+            plural(n(reads), "read", "reads"),
+            plural(n(edits), "edit", "edits"),
+            plural(n(sessions), "session", "sessions"),
+        ))
+    }
+
     fn checks(&self, n: &Node, layer: u8) -> Vec<(&'static str, String)> {
         let mut checks = Vec::new();
         let broken: Vec<&Node> = self
@@ -258,6 +278,11 @@ impl Ctx<'_> {
                 .any(|k| attr_str(n, k).is_some())
         {
             row(&mut out, "RELEASE", &self.release(n));
+        }
+        if !self.public
+            && let Some(spend) = self.spend(n)
+        {
+            row(&mut out, "SPEND", &spend);
         }
         if let Some(layer) = plated(n) {
             let items: String = self

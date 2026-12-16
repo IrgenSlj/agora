@@ -632,9 +632,12 @@ fn session_fixture(dir: &Path) -> PathBuf {
         "proj-b/s3.jsonl",
     ] {
         let text = std::fs::read_to_string(src.join(rel)).expect("fixture file");
+        let inner = |p: &Path| quoted(p).trim_matches('"').to_string();
         let text = text
             .replace("\"@REPO@\"", &quoted(&repo))
-            .replace("\"@SUB@\"", &quoted(&repo.join("src")));
+            .replace("\"@SUB@\"", &quoted(&repo.join("src")))
+            .replace("\"@REPO@/", &format!("\"{}/", inner(&repo)))
+            .replace("\"@SUB@/", &format!("\"{}/", inner(&repo.join("src"))));
         let to = out.join(rel);
         std::fs::create_dir_all(to.parent().expect("parent")).expect("dir");
         std::fs::write(to, text).expect("write");
@@ -723,16 +726,8 @@ fn sessions_table_and_json_hold_names_and_counts_only() {
 #[test]
 fn a_stored_grant_reads_and_forget_takes_it_back() {
     let (records, config, state) = sessions_setup("sessions-forget");
-    std::fs::create_dir_all(&state).expect("state");
+    grant(&state, &records);
     let grants = state.join("sessions-grants.json");
-    std::fs::write(
-        &grants,
-        format!(
-            r#"{{"v":1,"grants":[{{"folder":{:?},"granted":"2026-12-16T00:00:00Z"}}]}}"#,
-            records.to_string_lossy()
-        ),
-    )
-    .expect("grants");
     assert!(run(&config, Some(&state), &["sessions"]).status.success());
     let out = run(&config, Some(&state), &["sessions", "forget"]);
     assert!(out.status.success());
@@ -754,4 +749,63 @@ fn sessions_allow_must_name_a_configured_folder() {
         &["sessions", "--allow", "/not/configured"],
     );
     assert_eq!(out.status.code(), Some(2));
+}
+
+/// Writes a stored grant for `records` into `state`.
+fn grant(state: &Path, records: &Path) {
+    std::fs::create_dir_all(state).expect("state");
+    std::fs::write(
+        state.join("sessions-grants.json"),
+        format!(
+            r#"{{"v":1,"grants":[{{"folder":{:?},"granted":"2026-12-16T00:00:00Z"}}]}}"#,
+            records.to_string_lossy()
+        ),
+    )
+    .expect("grants");
+}
+
+#[test]
+fn spend_shows_reads_per_crate_from_a_granted_folder() {
+    let (records, config, state) = sessions_setup("spend-show");
+    grant(&state, &records);
+    let out = run(&config, Some(&state), &["show", "alpha", "beta", "--spend"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains("SPEND    3 reads, 0 edits in 1 session"),
+        "{text}"
+    );
+    assert!(text.contains("SPEND    no reads or edits"), "{text}");
+    for m in MARKERS {
+        assert!(!text.contains(m), "{m} leaked: {text}");
+    }
+    let page = scratch("spend-show").join("page.html");
+    let out = run(
+        &config,
+        Some(&state),
+        &["draw", "--spend", "-o", &page.to_string_lossy()],
+    );
+    assert!(out.status.success());
+    let html = std::fs::read_to_string(&page).expect("page");
+    assert!(html.contains("3 reads, 0 edits in 1 session"));
+    let plain = run(&config, Some(&state), &["show", "alpha"]);
+    assert!(!String::from_utf8_lossy(&plain.stdout).contains("SPEND"));
+}
+
+#[test]
+fn spend_needs_a_grant_and_stays_private() {
+    let (_, config, state) = sessions_setup("spend-refuse");
+    let out = run(&config, Some(&state), &["show", "alpha", "--spend"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("agora sessions"));
+    let out = run(&config, Some(&state), &["draw", "--public", "--spend"]);
+    assert_eq!(out.status.code(), Some(2));
+    for cmd in ["diff", "map", "catalogue"] {
+        let out = run(&config, Some(&state), &[cmd, "--spend"]);
+        assert_eq!(out.status.code(), Some(2), "{cmd} takes no --spend");
+    }
 }

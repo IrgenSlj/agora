@@ -83,6 +83,24 @@ pub struct Scan {
     pub bad_lines: u64,
     /// Records of a type the reader does not read, by type name.
     pub other_types: BTreeMap<String, u64>,
+    /// Reads and edits of files inside mapped repositories, one per session and file.
+    /// Files outside them are dropped. Worked out on each run and never stored.
+    pub touches: Vec<Touch>,
+}
+
+/// One session's reads and edits of one file in a mapped repository.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Touch {
+    /// The session id.
+    pub session: String,
+    /// The repository that holds the file.
+    pub repo: String,
+    /// The file, relative to the repository, with `/` between folders.
+    pub path: String,
+    /// Read calls.
+    pub reads: u64,
+    /// Edit, write and notebook edit calls.
+    pub edits: u64,
 }
 
 /// Why a session folder could not be read.
@@ -121,6 +139,7 @@ struct Acc {
     skills: BTreeMap<String, u64>,
     groups: BTreeMap<(String, String, bool), Group>,
     reads: HashMap<(String, String), u32>,
+    touched: BTreeMap<String, (u64, u64)>,
     waits: u64,
     rereads: u64,
     effort: Option<String>,
@@ -202,20 +221,44 @@ impl<'a> Reader<'a> {
 
     /// The repository whose folder holds `cwd`; the deepest wins.
     fn repo_of(&self, cwd: &str) -> Option<&str> {
-        let cwd = Path::new(cwd);
-        self.repos
+        self.repo_and_rest(cwd).map(|(r, _)| r)
+    }
+
+    /// The repository whose folder holds `path`, the deepest, and the rest of the path
+    /// with `/` between its parts.
+    fn repo_and_rest(&self, path: &str) -> Option<(&str, String)> {
+        let path = Path::new(path);
+        let repo = self
+            .repos
             .iter()
-            .filter(|r| cwd.starts_with(&r.path))
-            .max_by_key(|r| r.path.components().count())
-            .map(|r| r.name.as_str())
+            .filter(|r| path.starts_with(&r.path))
+            .max_by_key(|r| r.path.components().count())?;
+        let rest = path.strip_prefix(&repo.path).ok()?;
+        let parts: Vec<String> = rest
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        Some((repo.name.as_str(), parts.join("/")))
     }
 
     /// The finished scan.
     pub fn finish(mut self) -> Scan {
-        let mut out: Vec<Session> = std::mem::take(&mut self.sessions)
-            .into_iter()
-            .map(|(id, acc)| session(id, acc))
-            .collect();
+        let mut out = Vec::new();
+        for (id, mut acc) in std::mem::take(&mut self.sessions) {
+            for (path, (reads, edits)) in std::mem::take(&mut acc.touched) {
+                if let Some((repo, rest)) = self.repo_and_rest(&path).filter(|(_, r)| !r.is_empty())
+                {
+                    self.scan.touches.push(Touch {
+                        session: id.clone(),
+                        repo: repo.to_string(),
+                        path: rest,
+                        reads,
+                        edits,
+                    });
+                }
+            }
+            out.push(session(id, acc));
+        }
         out.sort_by(|a, b| (&a.first, &a.id).cmp(&(&b.first, &b.id)));
         self.scan.sessions = out;
         self.scan
@@ -356,6 +399,7 @@ fn watch_tool(acc: &mut Acc, record: &Value, name: &str, input: Option<&Value>) 
     match name {
         "Read" => {
             if let Some(path) = field("file_path") {
+                acc.touched.entry(path.to_string()).or_default().0 += 1;
                 let n = acc.reads.entry((agent, path.to_string())).or_default();
                 *n += 1;
                 if *n == 3 {
@@ -365,6 +409,7 @@ fn watch_tool(acc: &mut Acc, record: &Value, name: &str, input: Option<&Value>) 
         }
         "Edit" | "Write" | "NotebookEdit" => {
             if let Some(path) = field("file_path").or_else(|| field("notebook_path")) {
+                acc.touched.entry(path.to_string()).or_default().1 += 1;
                 acc.reads.remove(&(agent, path.to_string()));
             }
         }
@@ -633,6 +678,33 @@ mod tests {
         ];
         let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
         assert_eq!(read_all(&refs).sessions[0].effort_changes, 2);
+    }
+
+    #[test]
+    fn touches_keep_files_in_mapped_repositories_only() {
+        let call = |name: &str, value: &str, req: &str| {
+            format!(
+                r#"{{"type":"assistant","sessionId":"s1","cwd":"/w/app","requestId":"{req}","message":{{"model":"m","content":[{{"type":"tool_use","name":"{name}","input":{{"file_path":"{value}"}}}}]}}}}"#
+            )
+        };
+        let lines = [
+            call("Read", "/w/app/src/lib.rs", "1"),
+            call("Read", "/w/app/src/lib.rs", "2"),
+            call("Edit", "/w/app/src/lib.rs", "3"),
+            call("Write", "/w/app/README.md", "4"),
+            call("Read", "/home/me/private/notes.md", "5"),
+            call("Read", "/w/app", "6"),
+        ];
+        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let got = read_all(&refs).touches;
+        let want = |path: &str, reads, edits| Touch {
+            session: "s1".into(),
+            repo: "app".into(),
+            path: path.into(),
+            reads,
+            edits,
+        };
+        assert_eq!(got, vec![want("README.md", 0, 1), want("src/lib.rs", 2, 1)]);
     }
 
     fn read_all(lines: &[&str]) -> Scan {

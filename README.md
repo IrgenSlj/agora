@@ -16,7 +16,7 @@ It reads repositories and never changes them.
 agora            the home screen: every repository at a glance
 agora status     branch, changes and crates per repository
 agora map        the stack: every crate by layer and repository
-agora show       one card per named crate
+agora show       one card per named crate; `--spend` adds what agents read and edited there
 agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)
 agora diff       scan, show what changed since the last scan, and log it
 agora log        list the log of scans; `--verify` checks its hash chain
@@ -75,6 +75,11 @@ asks. Only `y` or `yes` grants; the grant and its date go to `sessions-grants.js
 folder, and `agora sessions forget` takes it back. Without a terminal it refuses, unless
 `--allow FOLDER` grants that folder for one run. Sessions from outside your mapped repositories
 are dropped, and the summaries are never stored or sent.
+
+`agora show --spend` and `agora draw --spend` add a SPEND row to each card: the reads and edits
+agents made in that crate's files, and in how many sessions. They read granted folders only and
+never ask; the counts are worked out on each run, never logged, and never reach `--public` or the
+catalogue.
 
 ```json
 { "v": 1,
