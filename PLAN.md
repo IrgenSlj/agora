@@ -13,30 +13,26 @@ each lane adds its own command.
 
 ## Done
 
-1. **Map.** Model, git and Cargo sources, graph, stack layout, terminal; `agora`, `status`, `map`.
+One line per step; git holds the detail.
 
-- **S1. Screens.** Home, status and map in the approved design, with the Confu wordmark.
-- **E1. JSON.** `agora-json`: strict reader, canonical writer, typed conversion, no dependencies.
-- **E2. Own JSON everywhere.** serde gone; lexopt is the only outside dependency.
-- **S2. Show.** `agora show <crate>...`: one part card per crate.
-- **E3. Plates in the configuration.** Place a crate on a layer without editing its repository.
+- **Map.** Model, git and Cargo sources, graph, stack layout, terminal; `agora`, `status`, `map`.
+- **S1. Screens.** Home, status and map in the approved design.
+- **E1. JSON.** `agora-json`: strict reader, canonical writer, no dependencies.
+- **E2. Own JSON everywhere.** lexopt is the only outside dependency.
+- **S2. Show.** `agora show`: one card per crate.
+- **E3. Plates.** The configuration places a crate on a layer.
 - **E4. Log.** SHA-256 and a hash-chained log; `agora diff`, `agora log --verify`.
 - **S3. Plates on screen.** Cards, status and map say where a layer came from.
-- **S4. Draw.** `agora draw`: the stack and every card as one HTML page, no script, no network.
-- **E5. Check.** `agora check`: five rules (layer rule, plates, licences, descriptions, the floor).
-- **E6. Catalogue.** `agora catalogue`: the public crates as canonical JSON, safe to publish.
-- **S5. Finish the edges.** `diff`, `log` and `check` in the house style; quiet on a closed pipe;
-  colour only on a terminal.
-- **E7. Duplicates.** `agora dupes`: code shared by crates, found by token fingerprints, so renamed
-  copies still match.
-- **S6. Public page.** `agora draw --public`: the page built from the catalogue alone.
-- **S7. Duplicates on screen.** `agora dupes` in the house style: two lines per pair, a footer
-  with the counts.
-- **E8. Code library.** Every `pub` item of every crate as facts; `agora find <word>`; items in the
-  catalogue; one lexer, `agora-lex`, for the sources and the duplicate finder.
-- **Preview.** A draft of the public page deploys from main after every push, even when the checks
-  fail, marked work in progress and not indexed. The repositories it draws are a repository
-  variable, `PREVIEW_REPOS`.
+- **S4. Draw.** `agora draw`: one HTML page, no script, no network.
+- **E5. Check.** `agora check`: five rules.
+- **E6. Catalogue.** `agora catalogue`: the public crates as canonical JSON.
+- **S5. Edges.** House style for `diff`, `log`, `check`; quiet on a closed pipe.
+- **E7. Duplicates.** `agora dupes`: token fingerprints, so renamed copies match.
+- **S6. Public page.** `agora draw --public`, from the catalogue alone.
+- **S7. Duplicates on screen.** Two lines per pair, a footer with the counts.
+- **E8. Code library.** Every `pub` item as facts; `agora find`; one lexer, `agora-lex`.
+- **Preview.** The public page deploys from `main` on every push, marked as a draft; the
+  repositories it draws are the variable `PREVIEW_REPOS`.
 
 ## Next
 

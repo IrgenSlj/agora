@@ -13,15 +13,17 @@ Today Agora maps, checks and draws Rust workspaces across several repositories, 
 It reads repositories and never changes them.
 
 ```
-agora           the home screen: every repository at a glance
-agora status    branch, changes and crates per repository
-agora map       the stack: every crate by layer and repository
-agora diff      scan, show what changed since the last scan, and log it
-agora log       list the log of scans; `--verify` checks its hash chain
-agora check     run the checks over the map; exit 1 when one fails; `agora check <repo>` for one
+agora            the home screen: every repository at a glance
+agora status     branch, changes and crates per repository
+agora map        the stack: every crate by layer and repository
+agora show       one card per named crate
+agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)
+agora diff       scan, show what changed since the last scan, and log it
+agora log        list the log of scans; `--verify` checks its hash chain
+agora check      run the checks over the map; exit 1 when one fails; `agora check <repo>` for one
 agora catalogue  write the public crates as JSON (`-o FILE`); needs `"public": true` on a repository
-agora dupes   code that appears in more than one crate (`--min N` tokens); `agora dupes <repo>` for one
-agora find    public items whose name holds every word (`--json`); exit 1 when none
+agora dupes      code that appears in more than one crate (`--min N` tokens); `agora dupes <repo>` for one
+agora find       public items whose name holds every word (`--json`); exit 1 when none
 ```
 
 Status: early. See `PLAN.md` for the steps and `docs/architecture.md` for the design.

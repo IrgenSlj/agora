@@ -12,7 +12,7 @@ across repositories. It only reads the repositories it maps.
 - A new crate only when its dependencies differ or another repository could reuse it; otherwise a
   module inside the stage's crate.
 - Extension points are traits (`Source`, `Check`, `View`, `Command`) registered in one plain list.
-- The vocabulary (kinds, layers, glyphs, colours) is data in `vocab.json`, not code.
+- The vocabulary (kinds, layers, glyphs) is data in `vocab.json`, not code.
 
 ## House rules
 - Allowed dependency today: lexopt.

@@ -27,14 +27,12 @@ sources → facts → log → graph → checks → views → commands
 | 2 | `agora-source` | the `Source` trait; `git`, `cargo` and `files` modules |
 | 3 | `agora-graph` | the graph and its queries |
 | 3 | `agora-check` | the `Check` trait and the five checks |
-| 3 | `agora-dupe` | code shared by crates: lexer, winnowing, matching; no I/O |
+| 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |
 | 4 | `agora-log` | the hash-chained log of scans |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |
 | 5 | `agora-draw` | the page renderer: the stack and part cards as one HTML file |
 | 6 | `agora` | the binary: commands, arguments, configuration |
-
-Reserved: catalogue, bench, foundry, contract, door.
 
 ## Log format
 
@@ -83,16 +81,10 @@ timestamps, so two runs give the same bytes. It holds no local path, no branch, 
 count, no head id and no file content. A crate in a repository that is not public never
 appears, not even as the name of a crate that is used.
 
-## Kinds of part
+## Kinds and layers
 
-| Kind | Meaning |
-|---|---|
-| product | something a person installs and uses |
-| machine | a long-running program: a daemon, an engine, a server |
-| tool | a program that runs and ends |
-| component | a library crate |
-| part | a module inside a crate |
-| format | a shape that crosses a boundary: data, file, protocol or API |
+The kinds of part and the layers, with their meanings and glyphs, are data in
+`crates/agora-model/vocab.json`; read them there.
 
 A crate may declare its layer and kind in `[package.metadata.agora]`; otherwise the kind is
 derived from its targets and the layer is unknown. The user's configuration may also place a
@@ -103,16 +95,3 @@ own `cargo.layer` and `cargo.kind` win; the graph records the origin as `layer.f
 - A new source, check, view or command implements its trait and joins one list.
 - Outside tools: an `agora-<name>` program on `PATH` runs as `agora <name>`.
 - Every format carries a version field `v`.
-
-## Layers
-
-| Layer | Name | What lives there |
-|---|---|---|
-| 0 | Primitives | maths, strict JSON, hashing, atomic write, transport |
-| 1 | Contracts | traits, units, schemas, file formats, command tables |
-| 2 | Modules and adapters | things that plug into a contract |
-| 3 | Engines | what runs the modules |
-| 4 | Session | documents, history, migrations, vaults |
-| 5 | Control, surface, render | commands, permissions, gestures, previews |
-| 6 | Hosts | CLI, daemon, web, native shell, plugin, MCP server |
-| 7 | Interface | widgets, app screens |
