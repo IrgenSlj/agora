@@ -53,7 +53,8 @@ One line per step; git holds the detail.
 ## Next
 
 One step per lane at a time, in this order. A step is done when its test passes, not when the
-code compiles. Planned with the owner on 2026-12-16; not started until the owner says go.
+code compiles. Planned with the owner on 2026-12-16; the screen lane's S11, S13, S14 and S15
+approved 2026-12-17, in that order, before S10 and S12.
 
 Each step names its gear, a proposal (the owner's yes first). Three gears do work; two gates
 between them hold the checks that would otherwise be gears of their own.
@@ -89,12 +90,51 @@ Engine lane:
   the gear-2 crate is absent from `catalogue`.
 
 Screen lane:
+Views (owner, 2026-12-17). One view spec, read by one module, written two ways: text for
+agents and the cube for people. Agents drive the drawing; people preview, play and share it.
+1. Agora only reads; it writes to the screen or to one named file.
+2. One spec has three spellings (flags, a line of text, the page address) and the same spec gives
+   the same crates in the same places.
+3. Agents get text: one line per crate with what it uses. People get the cube.
+4. A text cut to a token budget says what it cut and how to ask for the rest, never silently.
+5. Layout and names are computed in Rust and pinned by goldens; the page only shows, hides and
+   zooms what Rust placed.
+6. The public cube holds catalogue crates only, and a test says so.
+7. Own code, std and lexopt; no network.
+8. Token counts are estimates (4 characters a token) and say so.
+
+The cube page is what Agora is expected to give the owner whenever a view is asked for, and the
+text answer names the command that draws it. It is interactive for preview and sharing, never for
+editing: section planes on sliders (floors on the left, repositories on top) that cut, ghost and
+zoom; iso, front, side and top views; colour, size, grouping and names modes; hover for a name and
+its uses; the address carries the whole view, so a link shares it. This is the one `draw` page
+with a script: inline, small, no network request, and the page still shows the whole cube without
+it. Every other `draw` page keeps no script.
+
 - **S11. Axonometric sketch** (gear 1, the first trial of the gears). Question: can a reader see
   an upward dependency, and which repository leans on which, faster than in the stack view?
-  An exploded axonometric: layers as plates pulled apart, so no plate hides another; crates as
-  blocks; repositories side by side; dependencies drop through the gaps; an upward one points up
-  in red. Plain SVG projected in Rust, no script. *Done when* it has drawn the owner's real
-  repositories once and the verdict is written. Up means a gear-2 step, `agora draw --axo`.
+  Drafts 1 to 5 drew the owner's real repositories as a cube (floors as dashed planes,
+  repositories as strips, blocks to scale, cuts on sliders); the owner called draft 5 much better,
+  names still weak. Draft 6: names on the lid when they fit, each with the zoom from which it fits
+  (computed in Rust), so zooming into a cut names more; callouts with leaders that do not cross
+  for the still picture; hover for the rest; iso, front, side and top views. *Done when* the owner
+  gives the verdict. Up means S15.
+- **S13. View spec** (gear 2). Hidden `agora draft view SPEC [--tokens N]`. The spec, first form:
+  `floors=2-5 repos=agora,Ludwig focus=agora-graph around=1 colour=reach group=role size=lines
+  names=lid tokens=2000`; unknown keys are refused. It selects crates and writes the text answer:
+  a header with the spec, one line per crate with its layer and what it uses, ranked by reach
+  when the budget cuts, a `cut:` line naming what was left out and the spec that asks for it,
+  and a `draw:` line with the command that draws the same view. *Done when* specs on the fixture
+  give the expected crate sets, a budgeted answer stays under its estimate and names its cut, and
+  a bad key is refused.
+- **S14. Brief trial** (gear 1). Question: does the view text save an agent tokens? On three past
+  tasks from this repository's history, an agent given the task with and without the text; count
+  tokens read before the first right edit. *Done when* the verdict is written; up turns S13 into
+  `agora map --view` (gear 3).
+- **S15. Cube in draw** (gear 2, then 3, after S11 is up). `agora draw --cube [--view SPEC]`,
+  rewritten from the sketch: layout and names in Rust from the spec, the viewer above, a golden
+  for the fixture cube, and a test that `--public --cube` holds catalogue crates only. Gate B
+  writes the layer and the page shape down; gear 3 adds `docs/cube.md`, the viewer's contract.
 - **S10. Matrix** (gear 3). `agora map --matrix`: crates in layer order on both axes, one
   character per dependency; a mark above the diagonal breaks the layer rule and shows in the
   warning colour. Columns are numbered, so about 55 crates fit 80 columns; past that, one matrix
