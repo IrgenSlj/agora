@@ -571,15 +571,18 @@ fn find_lists_a_hit() {
     let out = agora(&["find", "HELLO"]);
     assert!(out.status.success());
     let text = String::from_utf8(out.stdout).expect("utf-8");
-    assert!(text.contains("fx/alpha  fn  hello  src/lib.rs:4"), "{text}");
-    assert!(text.ends_with("1 item\n"), "{text}");
+    assert!(
+        text.contains("\nfx\n  fn  hello  alpha  src/lib.rs:4\n"),
+        "{text}"
+    );
+    assert!(text.contains("FOUND 1 item "), "{text}");
 }
 
 #[test]
 fn find_with_no_hit_exits_one() {
     let out = agora(&["find", "nothing_like_this"]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stdout).ends_with("0 items\n"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("FOUND 0 items"));
 }
 
 #[test]

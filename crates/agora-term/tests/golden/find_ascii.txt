@@ -1,0 +1,12 @@
+FIND  parse
+
+alpha
+  fn      parse                  core  src/lib.rs:4
+  struct  Parser                 core  src/parse.rs:18
+  method  parse_every_argume...  tool  ...odules/args.rs:120
+
+beta
+  trait   Parse                  lib   src/read.rs:7
+
+------------------------------------------------------------
+FOUND 4 items | REPOS 2

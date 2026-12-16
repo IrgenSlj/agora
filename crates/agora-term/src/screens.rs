@@ -1,6 +1,6 @@
 //! The diff, log and check screens, drawn from plain data.
 
-use super::{Style, Tone, footer, heading, len, pad, plural, wrap_words};
+use super::{Style, Tone, cut_left, footer, heading, len, pad, plural, wrap_words};
 use agora_model::agora_json;
 use agora_model::{Fact, Finding, Level};
 
@@ -273,15 +273,11 @@ pub fn render_check(found: &[&Finding], repos: &[&str], style: &Style) -> String
 /// The place of one side of a pair, `path:first-last`, cut from the left with an
 /// ellipsis when it is longer than `room`. The line range is always kept.
 fn place_where(p: &agora_dupe::Place, room: usize, ascii: bool) -> String {
-    let text = format!("{}:{}-{}", p.path, p.first_line, p.last_line);
-    let size = len(&text);
-    if size <= room {
-        return text;
-    }
-    let dots = if ascii { "..." } else { "\u{2026}" };
-    let keep = room.saturating_sub(len(dots));
-    let tail: String = text.chars().skip(size - keep.min(size)).collect();
-    format!("{dots}{tail}")
+    cut_left(
+        &format!("{}:{}-{}", p.path, p.first_line, p.last_line),
+        room,
+        ascii,
+    )
 }
 
 /// Tokens from which a pair is worth a loud colour.

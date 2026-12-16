@@ -5,8 +5,10 @@ use agora_graph::Graph;
 use agora_layout::{StackLayout, depth_name};
 use agora_model::{Node, NodeId, Vocab};
 
+mod find;
 mod part;
 mod screens;
+pub use find::render_find;
 pub use part::{find_parts, near_names, render_parts, render_parts_json};
 pub use screens::{
     LogRow, finding_repo, render_change, render_check, render_dupes, render_first_entry, render_log,
@@ -122,6 +124,32 @@ fn paint_line(style: &Style, line: &Line, width: usize) -> String {
     let mut out: String = line.iter().map(|c| style.paint(c.1, &c.0)).collect();
     out.push_str(&" ".repeat(width.saturating_sub(line_len(line))));
     out
+}
+
+/// The ellipsis: `…`, or `...` in ASCII mode.
+fn dots(ascii: bool) -> &'static str {
+    if ascii { "..." } else { "\u{2026}" }
+}
+
+/// Keeps the end of `text` within `room` columns, with an ellipsis in front when cut.
+fn cut_left(text: &str, room: usize, ascii: bool) -> String {
+    let size = len(text);
+    if size <= room {
+        return text.to_string();
+    }
+    let keep = room.saturating_sub(len(dots(ascii))).min(size);
+    let tail: String = text.chars().skip(size - keep).collect();
+    format!("{}{tail}", dots(ascii))
+}
+
+/// Keeps the start of `text` within `room` columns, with an ellipsis after it when cut.
+fn cut_right(text: &str, room: usize, ascii: bool) -> String {
+    if len(text) <= room {
+        return text.to_string();
+    }
+    let keep = room.saturating_sub(len(dots(ascii)));
+    let head: String = text.chars().take(keep).collect();
+    format!("{head}{}", dots(ascii))
 }
 
 fn pad(s: &str, w: usize) -> String {

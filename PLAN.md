@@ -37,6 +37,8 @@ One line per step; git holds the detail.
   the user granted; `forget` takes a grant back; nothing stored.
 - **E12. Session checks.** `agora sessions` flags waiting on CI or sleeping, a file read a third
   time with no edit between, and effort changed mid-session; commands are matched, never kept.
+- **S8. Find on screen.** `agora find` in the house style: kind, name, crate and place per item,
+  grouped by repository; a long name or place is cut with `…`.
 
 ## Next
 
@@ -45,8 +47,6 @@ code compiles.
 
 Screen lane:
 
-- **S8. Find on screen.** `agora find` in the house style: kind, name and place per item, grouped
-  by repository. *Done when* golden files cover hits in two repositories and a search with none.
 - **S9. Narrow terminals.** Every screen fits 80 columns: long names are cut with `…`, never
   wrapped; the dupes screen first. `CLICOLOR_FORCE` turns colour on through a pipe. *Done when* a
   test renders every screen at 80 columns and no line is longer.

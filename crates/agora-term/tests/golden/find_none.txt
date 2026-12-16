@@ -1,0 +1,6 @@
+FIND  parse
+
+no public item's name holds every word
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+FOUND 0 items │ REPOS 0

@@ -451,7 +451,7 @@ fn run() -> Result<ExitCode, Failure> {
         let text = if args.json {
             find_cmd::render_json(&hits)
         } else {
-            find_cmd::render_text(&hits)
+            agora_term::render_find(&hits, &args.names, &style)
         };
         write_out(&text).map_err(Failure::Error)?;
         return Ok(ExitCode::from(u8::from(hits.is_empty())));
