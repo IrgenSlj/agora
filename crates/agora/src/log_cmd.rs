@@ -119,10 +119,6 @@ pub fn log(json: bool, verify: bool, public: bool, style: &Style) -> Result<Exit
         });
     }
     let log = opened.map_err(|e| e.to_string())?;
-    if json && log.entries().is_empty() {
-        write_out("no log yet: run agora diff\n")?;
-        return Ok(ExitCode::SUCCESS);
-    }
     if json {
         let entries: Vec<Value> = log
             .entries()

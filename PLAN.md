@@ -37,6 +37,8 @@ One line per step; git holds the detail.
   the user granted; `forget` takes a grant back; nothing stored.
 - **E12. Session checks.** `agora sessions` flags waiting on CI or sleeping, a file read a third
   time with no edit between, and effort changed mid-session; commands are matched, never kept.
+- **E10. Machine output.** Every `--json` carries `v` and has a golden file; `map` and `show`
+  hold the code items; `docs/json.md` lists the shapes. `--json` without a shape is refused.
 - **E9. Watch.** `agora diff --public` logs only what the catalogue may publish, in its own
   log; the preview workflow runs daily and its record job, the only one that may write, appends
   each entry to the `watch` branch and refuses a rewritten log.
@@ -53,14 +55,9 @@ One line per step; git holds the detail.
 One step per lane at a time, in this order. A step is done when its test passes, not when the
 code compiles.
 
-Screen lane: none queued; E10 will need its screen.
+Screen lane: none queued.
 
-Engine lane:
-
-- **E10. Machine output.** The first form of the door: every `--json` is a stable shape that
-  scripts and agents can rely on. Each carries `v`; `map` and `show` gain the code items; a golden
-  file pins each shape; `docs/json.md` lists them. Changing a shape raises its `v`. *Done when*
-  every command with `--json` has a golden file.
+Engine lane: none queued. The next steps come from `## Later`, chosen with the owner.
 
 ## Later
 
@@ -101,8 +98,7 @@ a step needs it.
 
 | Limit | Fix |
 |---|---|
-| `map --json` and `show --json` lack the code items | E10 |
-| Catalogue `uses` are bare crate names, so same-named crates in two repositories look alike | Engine, after E10: add the repository when a name is not unique |
+| Catalogue `uses` are bare crate names, so same-named crates in two repositories look alike | Engine: add the repository when a name is not unique |
 | `--spend` rereads every granted record on each run, so it is slow on large folders | Engine: read only records newer than the last run's, if it matters in use |
 | Spend counts reads and edits, not tokens: a tool call's tokens are not split by file | Engine, if a need is named |
 | The `watch` branch holds the log, not a view of it: no page shows the public history yet | Screen, if a need is named |

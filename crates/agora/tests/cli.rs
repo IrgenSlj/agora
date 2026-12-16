@@ -109,11 +109,11 @@ fn show_prints_a_card_for_a_known_crate() {
 }
 
 #[test]
-fn show_json_is_an_array_of_cards() {
+fn show_json_holds_one_card_per_part() {
     let out = agora(&["show", "--json", "alpha", "beta"]);
     assert_eq!(out.status.code(), Some(0));
     let text = String::from_utf8(out.stdout).expect("utf-8");
-    assert!(text.starts_with("[\n  {\n    \"name\": \"alpha\","));
+    assert!(text.starts_with("{\n  \"v\": 1,\n  \"parts\": [\n    {\n      \"name\": \"alpha\","));
     assert!(text.contains("\"name\": \"beta\""));
 }
 
@@ -174,6 +174,11 @@ fn log_verify_passes_then_fails_after_a_corruption() {
     assert_eq!(none.status.code(), Some(0));
     let text = String::from_utf8(none.stdout).expect("utf-8");
     assert!(text.contains("no log yet: run agora diff\n"), "{text}");
+    let empty = agora_in(&state, &["log", "--json"]);
+    assert_eq!(
+        String::from_utf8_lossy(&empty.stdout),
+        "{\n  \"v\": 1,\n  \"entries\": []\n}\n"
+    );
     assert_eq!(agora_in(&state, &["diff"]).status.code(), Some(0));
     let ok = agora_in(&state, &["log", "--verify"]);
     assert_eq!(ok.status.code(), Some(0));
@@ -202,7 +207,7 @@ fn log_verify_passes_then_fails_after_a_corruption() {
 fn show_json_says_where_the_layer_came_from() {
     let out = agora(&["show", "--json", "alpha", "beta"]);
     let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
-    let cards = v.as_array().expect("array");
+    let cards = v.get("parts").and_then(|p| p.as_array()).expect("parts");
     assert_eq!(
         cards[0].get("layer_from").and_then(|v| v.as_str()),
         Some("crate")
@@ -467,6 +472,7 @@ fn dupes_finds_a_pasted_function_across_two_crates() {
     let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
     let twins = v.get("twins").and_then(|v| v.as_array()).expect("twins");
     assert_eq!(twins.len(), 1);
+    golden("dupes.json", &steady(&out.stdout));
     let path = |side: &str| {
         twins[0]
             .get(side)
@@ -867,4 +873,94 @@ fn diff_public_logs_the_catalogue_only_in_a_log_of_its_own() {
     );
     let wrong = run(&config, Some(&state), &["map", "--public"]);
     assert_eq!(wrong.status.code(), Some(2));
+}
+
+/// Makes JSON output machine-free: values that change with the clock, the head or the folder
+/// become `"<varies>"`, so a golden file pins the shape and the stable values.
+fn steady(bytes: &[u8]) -> String {
+    use agora_model::agora_json::{self, Object, Value};
+    const VARIES: [&str; 8] = [
+        "branch",
+        "head",
+        "changes",
+        "unpushed",
+        "last_commit",
+        "at",
+        "time",
+        "hash",
+    ];
+    fn walk(v: &Value, varies_here: bool) -> Value {
+        match v {
+            Value::Object(o) => {
+                let git_fact = o
+                    .get("key")
+                    .and_then(Value::as_str)
+                    .is_some_and(|k| k.starts_with("git."));
+                let mut out = Object::new();
+                for (k, v) in o.iter() {
+                    let varies = VARIES.contains(&k.as_str())
+                        || (git_fact && k == "value")
+                        || (k == "prev" && v.as_str().is_some_and(|p| !p.is_empty()));
+                    out.insert(k.clone(), walk(v, varies));
+                }
+                Value::Object(out)
+            }
+            Value::Array(a) => Value::Array(a.iter().map(|v| walk(v, varies_here)).collect()),
+            _ if varies_here && !v.is_null() => Value::from("<varies>"),
+            _ => v.clone(),
+        }
+    }
+    let v = agora_json::parse_bytes(bytes).expect("valid JSON");
+    let mut text = agora_json::to_string_pretty(&walk(&v, false));
+    text.push('\n');
+    text
+}
+
+#[test]
+fn every_json_shape_has_a_golden_file() {
+    let dir = scratch("json-shapes");
+    let state = dir.join("state");
+    let _ = std::fs::remove_dir_all(&state);
+    let config = config_with(&dir, "");
+    let shapes: [(&str, &[&str]); 8] = [
+        ("status.json", &["status", "--json"]),
+        ("map.json", &["map", "--json"]),
+        ("show.json", &["show", "--json", "alpha"]),
+        ("check.json", &["check", "--json"]),
+        ("find.json", &["find", "--json", "hello"]),
+        ("diff.json", &["diff", "--json"]),
+        ("log.json", &["log", "--json"]),
+        ("log_verify.json", &["log", "--json", "--verify"]),
+    ];
+    for (name, args) in shapes {
+        let out = run(&config, Some(&state), args);
+        assert!(
+            out.status.code().is_some_and(|c| c <= 1),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+        assert_eq!(
+            v.get("v").and_then(|v| v.as_u64()),
+            Some(1),
+            "{name} lacks v"
+        );
+        let text = steady(&out.stdout);
+        golden(name, &text);
+    }
+    let public = dir.join("public");
+    std::fs::create_dir_all(&public).expect("dir");
+    let config = config_with(&public, "");
+    let text = std::fs::read_to_string(&config).expect("config");
+    std::fs::write(
+        &config,
+        text.replacen("\"path\"", "\"public\":true,\"path\"", 1),
+    )
+    .expect("public config");
+    let out = run(&config, Some(&state), &["catalogue"]);
+    assert!(out.status.success());
+    golden("catalogue.json", &steady(&out.stdout));
+    for args in [&["--json"][..], &["draw", "--json"]] {
+        assert_eq!(run(&config, Some(&state), args).status.code(), Some(2));
+    }
 }

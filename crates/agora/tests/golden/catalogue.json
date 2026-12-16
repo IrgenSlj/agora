@@ -1,0 +1,52 @@
+{
+  "repos": [
+    {
+      "crates": [
+        {
+          "description": "The lowest fixture crate",
+          "edition": "2024",
+          "items": [
+            {
+              "kind": "fn",
+              "name": "hello",
+              "path": "src/lib.rs"
+            }
+          ],
+          "kind": "component",
+          "layer": 0,
+          "licence": "MIT",
+          "modules": [
+            "extra",
+            "util"
+          ],
+          "name": "alpha",
+          "targets": [
+            "lib"
+          ],
+          "uses": [],
+          "version": "0.2.0"
+        },
+        {
+          "description": null,
+          "edition": "2024",
+          "items": [],
+          "kind": "component",
+          "layer": null,
+          "licence": "MIT",
+          "modules": [],
+          "name": "beta",
+          "targets": [
+            "bin",
+            "lib"
+          ],
+          "uses": [
+            "alpha"
+          ],
+          "version": "0.3.0"
+        }
+      ],
+      "name": "fx"
+    }
+  ],
+  "v": 1
+}

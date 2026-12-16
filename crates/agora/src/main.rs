@@ -261,7 +261,8 @@ fn map_json(graph: &Graph) -> Value {
                     .with("name", &n.name)
                     .with("repo", &n.repo)
                     .with("layer", n.layer)
-                    .with("description", &n.description),
+                    .with("description", &n.description)
+                    .with("items", agora_graph::library::items(n)),
             )
         })
         .collect();
@@ -392,6 +393,11 @@ fn run() -> Result<ExitCode, Failure> {
     if args.public && !matches!(command, Some("draw" | "diff" | "log")) {
         return Err(Failure::Usage(
             "--public belongs to the draw, diff and log commands".into(),
+        ));
+    }
+    if args.json && matches!(command, None | Some("draw")) {
+        return Err(Failure::Usage(
+            "--json has no shape here: see docs/json.md for the commands that take it".into(),
         ));
     }
     if args.spend && args.public {

@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "parts": [
+    {
+      "name": "alpha",
+      "repo": "fx",
+      "kind": "component",
+      "layer": 0,
+      "layer_from": "crate",
+      "depth": 0,
+      "description": "The lowest fixture crate",
+      "uses": [],
+      "used_by": [
+        "beta"
+      ],
+      "outside": 0,
+      "modules": [
+        "extra",
+        "util"
+      ],
+      "version": "0.2.0",
+      "license": "MIT",
+      "items": [
+        {
+          "kind": "fn",
+          "name": "hello",
+          "path": "src/lib.rs",
+          "line": 4
+        }
+      ],
+      "spend": null
+    }
+  ]
+}

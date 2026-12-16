@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "twins": [
+    {
+      "tokens": 102,
+      "a": {
+        "repo": "tw",
+        "crate": "one",
+        "path": "src/lib.rs",
+        "first_line": 1,
+        "last_line": 10
+      },
+      "b": {
+        "repo": "tw",
+        "crate": "two",
+        "path": "src/lib.rs",
+        "first_line": 1,
+        "last_line": 10
+      }
+    }
+  ]
+}

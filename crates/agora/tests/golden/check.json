@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "findings": [
+    {
+      "check": "licence",
+      "level": "fail",
+      "subject": "crate:fx/alpha",
+      "message": "fx/alpha is licensed MIT. Change it to MIT OR Apache-2.0."
+    },
+    {
+      "check": "description",
+      "level": "warn",
+      "subject": "crate:fx/beta",
+      "message": "fx/beta has no description. Add one to Cargo.toml."
+    },
+    {
+      "check": "floor",
+      "level": "warn",
+      "subject": "crate:fx/beta",
+      "message": "fx/beta has no rust-version. Set it in Cargo.toml."
+    },
+    {
+      "check": "licence",
+      "level": "fail",
+      "subject": "crate:fx/beta",
+      "message": "fx/beta is licensed MIT. Change it to MIT OR Apache-2.0."
+    },
+    {
+      "check": "plate",
+      "level": "warn",
+      "subject": "crate:fx/beta",
+      "message": "fx/beta needs a plate: add [package.metadata.agora] layer, or a plate in the configuration."
+    },
+    {
+      "check": "floor",
+      "level": "fail",
+      "subject": "repo:fx",
+      "message": "fx has no AGENTS.md. Add it."
+    },
+    {
+      "check": "floor",
+      "level": "fail",
+      "subject": "repo:fx",
+      "message": "fx has no LICENSE-APACHE. Add it."
+    },
+    {
+      "check": "floor",
+      "level": "fail",
+      "subject": "repo:fx",
+      "message": "fx has no LICENSE-MIT. Add it."
+    },
+    {
+      "check": "floor",
+      "level": "fail",
+      "subject": "repo:fx",
+      "message": "fx has no SECURITY.md. Add it."
+    },
+    {
+      "check": "floor",
+      "level": "fail",
+      "subject": "repo:fx",
+      "message": "fx has no deny.toml. Add it."
+    }
+  ],
+  "fail": 7,
+  "warn": 3
+}

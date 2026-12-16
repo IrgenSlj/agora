@@ -1,7 +1,59 @@
 //! The code library: public items of every crate, searched by name.
 
 use crate::Graph;
-use agora_model::Value;
+use agora_model::agora_json::{Object, ToJson};
+use agora_model::{Node, Value};
+
+/// One public item of a crate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    /// `fn`, `method`, `struct`, `enum`, `union`, `trait`, `type`, `const`, `static` or `mod`.
+    pub kind: String,
+    /// The item's name.
+    pub name: String,
+    /// The file, relative to the crate's folder.
+    pub path: String,
+    /// The line of the name, counted from 1.
+    pub line: u32,
+}
+
+impl ToJson for Item {
+    fn to_json(&self) -> Value {
+        Value::Object(
+            Object::new()
+                .with("kind", &self.kind)
+                .with("name", &self.name)
+                .with("path", &self.path)
+                .with("line", self.line),
+        )
+    }
+}
+
+/// A crate's public items, by path, then line, then name. Entries that lack a field are skipped.
+pub fn items(node: &Node) -> Vec<Item> {
+    let mut out: Vec<Item> = node
+        .attrs
+        .get("rust.items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let text = |key: &str| item.get(key).and_then(Value::as_str).map(str::to_string);
+            Some(Item {
+                kind: text("kind")?,
+                name: text("name")?,
+                path: text("path")?,
+                line: item
+                    .get("line")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok())
+                    .unwrap_or(0),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| (&a.path, a.line, &a.name).cmp(&(&b.path, b.line, &b.name)));
+    out
+}
 
 /// One public item that matched a search.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,32 +79,16 @@ pub fn find(graph: &Graph, words: &[String]) -> Vec<Hit> {
     let mut hits = Vec::new();
     for repo in graph.repos() {
         for node in graph.crates_in(&repo.name) {
-            let list = node
-                .attrs
-                .get("rust.items")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten();
-            for item in list {
-                let text = |key: &str| item.get(key).and_then(Value::as_str);
-                let (Some(kind), Some(name), Some(path)) =
-                    (text("kind"), text("name"), text("path"))
-                else {
-                    continue;
-                };
-                let lower = name.to_lowercase();
+            for item in items(node) {
+                let lower = item.name.to_lowercase();
                 if words.iter().all(|w| lower.contains(w.as_str())) {
                     hits.push(Hit {
                         repo: repo.name.clone(),
                         krate: node.name.clone(),
-                        kind: kind.to_string(),
-                        name: name.to_string(),
-                        path: path.to_string(),
-                        line: item
-                            .get("line")
-                            .and_then(Value::as_u64)
-                            .and_then(|n| u32::try_from(n).ok())
-                            .unwrap_or(0),
+                        kind: item.kind,
+                        name: item.name,
+                        path: item.path,
+                        line: item.line,
                     });
                 }
             }

@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "items": [
+    {
+      "repo": "fx",
+      "crate": "alpha",
+      "kind": "fn",
+      "name": "hello",
+      "path": "src/lib.rs",
+      "line": 4
+    }
+  ]
+}

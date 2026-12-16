@@ -27,7 +27,8 @@ agora find       public items whose name holds every word (`--json`); exit 1 whe
 agora sessions   what coding agents spent, one row per session; asks before it reads
 ```
 
-Status: early. See `PLAN.md` for the steps and `docs/architecture.md` for the design.
+Status: early. See `PLAN.md` for the steps, `docs/architecture.md` for the design and
+`docs/json.md` for the `--json` shapes scripts can rely on.
 
 `agora diff` is the only command that writes facts. It appends to `log.jsonl` in Agora's own state
 folder (`$AGORA_STATE`, else `$XDG_STATE_HOME/agora`, else `~/.local/state/agora`). Each entry

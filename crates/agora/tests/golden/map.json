@@ -1,0 +1,59 @@
+{
+  "edges": [
+    {
+      "from": "repo:fx",
+      "kind": "contains",
+      "to": "crate:fx/alpha"
+    },
+    {
+      "from": "crate:fx/beta",
+      "kind": "uses",
+      "to": "crate:fx/alpha"
+    },
+    {
+      "from": "repo:fx",
+      "kind": "contains",
+      "to": "crate:fx/beta"
+    }
+  ],
+  "nodes": [
+    {
+      "description": null,
+      "id": "repo:fx",
+      "items": [],
+      "kind": "repo",
+      "layer": null,
+      "name": "fx",
+      "repo": "fx"
+    },
+    {
+      "description": "The lowest fixture crate",
+      "id": "crate:fx/alpha",
+      "items": [
+        {
+          "kind": "fn",
+          "line": 4,
+          "name": "hello",
+          "path": "src/lib.rs"
+        }
+      ],
+      "kind": "component",
+      "layer": 0,
+      "name": "alpha",
+      "repo": "fx"
+    },
+    {
+      "description": null,
+      "id": "crate:fx/beta",
+      "items": [],
+      "kind": "component",
+      "layer": null,
+      "name": "beta",
+      "repo": "fx"
+    }
+  ],
+  "plate_conflicts": [],
+  "stray_plates": [],
+  "v": 1,
+  "violations": []
+}

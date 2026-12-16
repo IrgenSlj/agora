@@ -572,8 +572,9 @@ fn names_json(list: &[&Node], from: &Node) -> Vec<String> {
 }
 
 /// The same fields as the cards, as a pretty JSON array with a closing newline.
+/// Its shape is in `docs/json.md`: `{"v": 1, "parts": [...]}`.
 pub fn render_parts_json(graph: &Graph, ids: &[NodeId]) -> String {
-    let items: Vec<Value> = collect(graph, ids)
+    let parts: Vec<Value> = collect(graph, ids)
         .iter()
         .map(|p| {
             let n = p.node;
@@ -591,11 +592,22 @@ pub fn render_parts_json(graph: &Graph, ids: &[NodeId]) -> String {
                     .with("outside", json_of(n.attrs.get("cargo.third_party")))
                     .with("modules", json_of(n.attrs.get("cargo.modules")))
                     .with("version", json_of(n.attrs.get("cargo.version")))
-                    .with("license", json_of(n.attrs.get("cargo.license"))),
+                    .with("license", json_of(n.attrs.get("cargo.license")))
+                    .with("items", agora_graph::library::items(n))
+                    .with(
+                        "spend",
+                        spend(n).map(|(reads, edits, sessions)| {
+                            Object::new()
+                                .with("reads", reads)
+                                .with("edits", edits)
+                                .with("sessions", sessions)
+                        }),
+                    ),
             )
         })
         .collect();
-    let mut out = agora_json::to_string_pretty(&Value::Array(items));
+    let doc = Object::new().with("v", 1u8).with("parts", parts);
+    let mut out = agora_json::to_string_pretty(&Value::Object(doc));
     out.push('\n');
     out
 }
@@ -816,9 +828,11 @@ pub(crate) mod tests {
     fn json_keeps_field_order() {
         let g = graph();
         let out = render_parts_json(&g, &ids(&g, &["beta/core"]));
-        assert!(out.starts_with("[\n  {\n    \"name\": \"core\",\n    \"repo\": \"beta\","));
+        let head = "{\n  \"v\": 1,\n  \"parts\": [\n    {\n      \"name\": \"core\",\n      \"repo\": \"beta\",";
+        assert!(out.starts_with(head), "{out}");
         assert!(out.contains("\"layer\": null"));
         assert!(out.contains("\"uses\": []"));
-        assert!(out.ends_with("}\n]\n"));
+        assert!(out.contains("\"spend\": null"));
+        assert!(out.ends_with("}\n  ]\n}\n"));
     }
 }

@@ -1,0 +1,19 @@
+{
+  "plate_conflicts": [],
+  "repos": [
+    {
+      "branch": "<varies>",
+      "changes": "<varies>",
+      "crates": 2,
+      "described": 1,
+      "head": "<varies>",
+      "labelled": 1,
+      "last_commit": "<varies>",
+      "missing": false,
+      "name": "fx",
+      "unpushed": "<varies>"
+    }
+  ],
+  "stray_plates": [],
+  "v": 1
+}

@@ -1,0 +1,299 @@
+{
+  "v": 1,
+  "seq": 1,
+  "added": [
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.description",
+      "value": "The lowest fixture crate",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.edition",
+      "value": "2024",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.kind",
+      "value": "component",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.layer",
+      "value": 0,
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.license",
+      "value": "MIT",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.manifest_dir",
+      "value": "alpha",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.modules",
+      "value": [
+        "extra",
+        "util"
+      ],
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.rust_version",
+      "value": "1.95",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.targets",
+      "value": [
+        "lib"
+      ],
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.third_party",
+      "value": 0,
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "cargo.version",
+      "value": "0.2.0",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "rust.items",
+      "value": [
+        {
+          "kind": "fn",
+          "name": "hello",
+          "path": "src/lib.rs",
+          "line": 4
+        }
+      ],
+      "source": "rust",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/alpha",
+      "key": "rust.lines",
+      "value": 6,
+      "source": "rust",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "cargo.description",
+      "value": null,
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "cargo.edition",
+      "value": "2024",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "cargo.license",
+      "value": "MIT",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "cargo.manifest_dir",
+      "value": "beta",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "cargo.modules",
+      "value": [],
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "cargo.targets",
+      "value": [
+        "bin",
+        "lib"
+      ],
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "cargo.third_party",
+      "value": 0,
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "cargo.uses",
+      "value": "crate:fx/alpha",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "cargo.version",
+      "value": "0.3.0",
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "rust.items",
+      "value": [],
+      "source": "rust",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
+      "key": "rust.lines",
+      "value": 2,
+      "source": "rust",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "cargo.packages",
+      "value": 2,
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "files.present",
+      "value": [
+        "Cargo.toml",
+        "rust-toolchain.toml"
+      ],
+      "source": "files",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "files.resolver",
+      "value": "3",
+      "source": "files",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "files.toolchain",
+      "value": "1.95.0",
+      "source": "files",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "files.workflows",
+      "value": [
+        "ci.yml"
+      ],
+      "source": "files",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "git.branch",
+      "value": "<varies>",
+      "source": "git",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "git.changes",
+      "value": "<varies>",
+      "source": "git",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "git.head",
+      "value": "<varies>",
+      "source": "git",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "git.last_commit",
+      "value": "<varies>",
+      "source": "git",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "git.unpushed",
+      "value": "<varies>",
+      "source": "git",
+      "at": "<varies>"
+    }
+  ],
+  "removed": []
+}
