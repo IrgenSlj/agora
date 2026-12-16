@@ -8,7 +8,7 @@
 
 use crate::RepoConfig;
 use agora_model::agora_json::{self, Value};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -62,6 +62,12 @@ pub struct Session {
     pub skills: BTreeMap<String, u64>,
     /// One group per model, effort level and kind of agent.
     pub groups: Vec<Group>,
+    /// Check: commands that wait (a `watch`, or a `sleep` of ten seconds or more).
+    pub waits: u64,
+    /// Check: times one agent read one file a third time with no edit of it between.
+    pub rereads: u64,
+    /// Check: times the main agent's effort level changed, which voids the prompt cache.
+    pub effort_changes: u64,
 }
 
 /// What a scan found.
@@ -114,6 +120,11 @@ struct Acc {
     tools: BTreeMap<String, u64>,
     skills: BTreeMap<String, u64>,
     groups: BTreeMap<(String, String, bool), Group>,
+    reads: HashMap<(String, String), u32>,
+    waits: u64,
+    rereads: u64,
+    effort: Option<String>,
+    effort_changes: u64,
 }
 
 /// Builds a [`Scan`] one file at a time. Pure: the caller does the reading.
@@ -255,6 +266,7 @@ fn take_reply(acc: &mut Acc, record: &Value, message: Option<&Value>, helper: bo
                 continue;
             }
             let name = tool_name(text(b, "name").unwrap_or("?"));
+            watch_tool(acc, record, &name, b.get("input"));
             if name == "Skill" {
                 let skill = b.get("input").and_then(|i| text(i, "skill")).unwrap_or("?");
                 *acc.skills.entry(skill.to_string()).or_default() += 1;
@@ -269,6 +281,12 @@ fn take_reply(acc: &mut Acc, record: &Value, message: Option<&Value>, helper: bo
         return;
     }
     let model = text(message, "model").unwrap_or("?").to_string();
+    if let Some(e) = text(record, "effort").filter(|_| !helper) {
+        if acc.effort.as_deref().is_some_and(|last| last != e) {
+            acc.effort_changes += 1;
+        }
+        acc.effort = Some(e.to_string());
+    }
     let effort = text(record, "effort").unwrap_or("default").to_string();
     let g = acc
         .groups
@@ -324,7 +342,52 @@ fn session(id: String, mut acc: Acc) -> Session {
         tools: acc.tools,
         skills: acc.skills,
         groups: acc.groups.into_values().collect(),
+        waits: acc.waits,
+        rereads: acc.rereads,
+        effort_changes: acc.effort_changes,
     }
+}
+
+/// Feeds the checks from one tool call. Paths and commands are matched here and never kept
+/// past the session: only the counts leave.
+fn watch_tool(acc: &mut Acc, record: &Value, name: &str, input: Option<&Value>) {
+    let agent = text(record, "agentId").unwrap_or("").to_string();
+    let field = |k: &str| input.and_then(|i| text(i, k));
+    match name {
+        "Read" => {
+            if let Some(path) = field("file_path") {
+                let n = acc.reads.entry((agent, path.to_string())).or_default();
+                *n += 1;
+                if *n == 3 {
+                    acc.rereads += 1;
+                }
+            }
+        }
+        "Edit" | "Write" | "NotebookEdit" => {
+            if let Some(path) = field("file_path").or_else(|| field("notebook_path")) {
+                acc.reads.remove(&(agent, path.to_string()));
+            }
+        }
+        "Bash" if field("command").is_some_and(waits) => acc.waits += 1,
+        _ => {}
+    }
+}
+
+/// True when a shell command waits: a `watch` word or flag, or a `sleep` of ten seconds or more.
+pub fn waits(command: &str) -> bool {
+    let words: Vec<&str> = command
+        .split(|c: char| c.is_whitespace() || ";&|()".contains(c))
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.iter().enumerate().any(|(i, w)| {
+        *w == "watch"
+            || *w == "--watch"
+            || (*w == "sleep"
+                && words
+                    .get(i + 1)
+                    .and_then(|n| n.trim_end_matches('s').parse::<f64>().ok())
+                    .is_some_and(|n| n >= 10.0))
+    })
 }
 
 /// Unix seconds from an RFC 3339 time in UTC (`2026-12-16T03:02:11.123Z`); fractions dropped.
@@ -506,6 +569,74 @@ mod tests {
             (x.first.as_str(), x.last.as_str()),
             ("2026-12-16T10:00:00Z", "2026-12-16T11:15:00Z")
         );
+    }
+
+    #[test]
+    fn waiting_commands() {
+        for c in [
+            "ci run watch 42",
+            "x checks --watch",
+            "sleep 30",
+            "make && sleep 90s; ls",
+        ] {
+            assert!(waits(c), "{c}");
+        }
+        for c in [
+            "sleep 2",
+            "echo watched",
+            "cargo test",
+            "sleep",
+            "stopwatch 30",
+        ] {
+            assert!(!waits(c), "{c}");
+        }
+    }
+
+    #[test]
+    fn a_third_read_with_no_edit_between_counts_once() {
+        let call = |name: &str, key: &str, value: &str, req: &str| {
+            format!(
+                r#"{{"type":"assistant","sessionId":"s1","cwd":"/w/app","requestId":"{req}","message":{{"model":"m","content":[{{"type":"tool_use","name":"{name}","input":{{"{key}":"{value}"}}}}]}}}}"#
+            )
+        };
+        let read = |f: &str, r: &str| call("Read", "file_path", f, r);
+        let lines = [
+            read("/a", "1"),
+            read("/a", "2"),
+            call("Edit", "file_path", "/a", "3"),
+            read("/a", "4"),
+            read("/a", "5"),
+            read("/b", "6"),
+            read("/b", "7"),
+            read("/b", "8"),
+            read("/b", "9"),
+            call("Bash", "command", "sleep 15", "10"),
+        ];
+        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let x = &read_all(&refs).sessions[0];
+        assert_eq!((x.rereads, x.waits), (1, 1));
+    }
+
+    #[test]
+    fn effort_changes_count_on_the_main_agent_only() {
+        let at = |e: &str, r: &str, side: bool| {
+            format!(
+                r#"{{"type":"assistant","sessionId":"s1","cwd":"/w/app","isSidechain":{side},"agentId":"h","requestId":"{r}","effort":"{e}","message":{{"model":"m"}}}}"#
+            )
+        };
+        let lines = [
+            at("high", "1", false),
+            at("low", "2", true),
+            at("high", "3", false),
+            at("xhigh", "4", false),
+            at("high", "5", false),
+        ];
+        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        assert_eq!(read_all(&refs).sessions[0].effort_changes, 2);
+    }
+
+    fn read_all(lines: &[&str]) -> Scan {
+        read(lines)
     }
 
     #[test]

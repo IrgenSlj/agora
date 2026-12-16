@@ -35,6 +35,8 @@ One line per step; git holds the detail.
   repositories it draws are the variable `PREVIEW_REPOS`.
 - **E11. Session gauge.** `agora sessions`: names and counts per session, read only from folders
   the user granted; `forget` takes a grant back; nothing stored.
+- **E12. Session checks.** `agora sessions` flags waiting on CI or sleeping, a file read a third
+  time with no edit between, and effort changed mid-session; commands are matched, never kept.
 
 ## Next
 
@@ -51,12 +53,9 @@ Screen lane:
 
 Engine lane:
 
-- **E12. Session checks.** Rules over the session summaries for the waste shapes measured most
-  often in our own records: waiting on CI or sleeping; the same file read three times with no edit
-  between; effort changed mid-session, which voids the prompt cache. A command is matched against
-  fixed patterns and only the count is kept. Reads and edits per file inside a mapped repository
-  put the spend on the map, in private views only. *Done when* each rule has a golden case that
-  fires and one that does not.
+- **E13. Session spend on the map.** Reads and edits per file inside a mapped repository put the
+  session spend on the map, in private views only. *Done when* a golden private view shows it and
+  the public views carry none of it.
 - **E9. Watch.** The map keeps a public history by itself, pulled, never pushed by the other
   repositories. The preview workflow also runs on a schedule. Each run does
   `agora diff --public`, which logs only what `agora catalogue` may publish, and redraws the page.

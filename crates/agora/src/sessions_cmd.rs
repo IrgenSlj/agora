@@ -206,6 +206,7 @@ fn render_text(scan: &Scan) -> String {
             s.helpers,
         ));
     }
+    out.push_str(&render_checks(scan, w));
     let other: u64 = scan.other_types.values().sum();
     let n = scan.sessions.len() as u64;
     out.push_str(&format!(
@@ -219,6 +220,29 @@ fn render_text(scan: &Scan) -> String {
         plural(scan.bad_lines),
         plural(other),
     ));
+    out
+}
+
+/// One line per session and check that fired, or one line saying none did.
+fn render_checks(scan: &Scan, w: usize) -> String {
+    let mut out = String::new();
+    for s in &scan.sessions {
+        let started = s.first.get(5..16).unwrap_or("").replace('T', " ");
+        let fired = [
+            (s.waits, "command waited on CI or slept 10 s or more"),
+            (s.rereads, "file read a third time with no edit between"),
+            (
+                s.effort_changes,
+                "effort change, which voids the prompt cache",
+            ),
+        ];
+        for (n, what) in fired.into_iter().filter(|(n, _)| *n > 0) {
+            out.push_str(&format!("{:w$}  {started:11}  {n} {what}\n", s.repo));
+        }
+    }
+    if out.is_empty() {
+        out.push_str("no check fired\n");
+    }
     out
 }
 
@@ -262,6 +286,15 @@ fn render_json(scan: &Scan) -> String {
                     .with("prompts", s.prompts)
                     .with("compactions", s.compactions)
                     .with("helpers", s.helpers)
+                    .with(
+                        "checks",
+                        Value::Object(
+                            Object::new()
+                                .with("waits", s.waits)
+                                .with("rereads", s.rereads)
+                                .with("effort_changes", s.effort_changes),
+                        ),
+                    )
                     .with("tools", counts(&s.tools))
                     .with("skills", counts(&s.skills))
                     .with("groups", groups),
@@ -340,6 +373,19 @@ fn save(file: &Path, grants: &[(String, String)]) -> Result<(), Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_with_no_waste_says_so() {
+        let quiet = agora_source::sessions::Session {
+            repo: "fx".into(),
+            ..Default::default()
+        };
+        let scan = Scan {
+            sessions: vec![quiet],
+            ..Default::default()
+        };
+        assert_eq!(render_checks(&scan, 4), "no check fired\n");
+    }
 
     #[test]
     fn only_y_or_yes_grants() {
