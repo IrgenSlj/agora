@@ -24,8 +24,15 @@ pub(crate) fn state_dir() -> Result<PathBuf, String> {
     Ok(PathBuf::from(home).join(".local/state/agora"))
 }
 
-fn log_path() -> Result<PathBuf, String> {
-    Ok(state_dir()?.join("log.jsonl"))
+/// The log of scans, or with `public` the log of the catalogue: a separate file, so the public
+/// history never holds a private fact.
+fn log_path(public: bool) -> Result<PathBuf, String> {
+    let name = if public {
+        "public-log.jsonl"
+    } else {
+        "log.jsonl"
+    };
+    Ok(state_dir()?.join(name))
 }
 
 fn facts_json(facts: &[Fact]) -> Value {
@@ -33,8 +40,14 @@ fn facts_json(facts: &[Fact]) -> Value {
 }
 
 /// Scans were made by the caller; this compares them with the log, appends and prints.
-pub fn diff(facts: &[Fact], repos: usize, json: bool, style: &Style) -> Result<ExitCode, String> {
-    let path = log_path()?;
+pub fn diff(
+    facts: &[Fact],
+    repos: usize,
+    json: bool,
+    public: bool,
+    style: &Style,
+) -> Result<ExitCode, String> {
+    let path = log_path(public)?;
     let mut log = Log::open(&path).map_err(|e| e.to_string())?;
     let first = log.entries().is_empty();
     let change = log.changes(facts);
@@ -66,8 +79,8 @@ pub fn diff(facts: &[Fact], repos: usize, json: bool, style: &Style) -> Result<E
 }
 
 /// Lists the entries, or checks the chain with `verify`.
-pub fn log(json: bool, verify: bool, style: &Style) -> Result<ExitCode, String> {
-    let path = log_path()?;
+pub fn log(json: bool, verify: bool, public: bool, style: &Style) -> Result<ExitCode, String> {
+    let path = log_path(public)?;
     let opened = Log::open(&path);
     if verify {
         return Ok(match opened {
@@ -82,7 +95,9 @@ pub fn log(json: bool, verify: bool, style: &Style) -> Result<ExitCode, String> 
                         agora_json::to_string_pretty(&Value::Object(o))
                     ))?;
                 } else {
-                    write_out(&format!("chain ok: {} entries\n", log.entries().len()))?;
+                    let n = log.entries().len();
+                    let noun = if n == 1 { "entry" } else { "entries" };
+                    write_out(&format!("chain ok: {n} {noun}\n"))?;
                 }
                 ExitCode::SUCCESS
             }

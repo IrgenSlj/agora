@@ -35,9 +35,13 @@ commands:
                    --public draws the public crates only
   --spend          with show or draw: the reads and edits agents made in
                    each crate, from granted session folders; never logged
-  diff [--json]    scan, show what changed since the last entry, append one
-  log [--json] [--verify]
-                   list the log entries; --verify checks the hash chain
+  diff [--json] [--public]
+                   scan, show what changed since the last entry, append one;
+                   --public logs only what the catalogue may publish, in a
+                   log of its own
+  log [--json] [--verify] [--public]
+                   list the log entries; --verify checks the hash chain;
+                   --public reads the public log
   check [--json] [<repo>...]
                    run the checks; exit 1 when one fails
   catalogue [-o FILE]
@@ -385,9 +389,9 @@ fn run() -> Result<ExitCode, Failure> {
     if args.verify && command != Some("log") {
         return Err(Failure::Usage("--verify belongs to the log command".into()));
     }
-    if args.public && command != Some("draw") {
+    if args.public && !matches!(command, Some("draw" | "diff" | "log")) {
         return Err(Failure::Usage(
-            "--public belongs to the draw command".into(),
+            "--public belongs to the draw, diff and log commands".into(),
         ));
     }
     if args.spend && args.public {
@@ -397,7 +401,7 @@ fn run() -> Result<ExitCode, Failure> {
     }
     let style = style_of(&args);
     if command == Some("log") {
-        return log_cmd::log(args.json, args.verify, &style).map_err(Failure::Error);
+        return log_cmd::log(args.json, args.verify, args.public, &style).map_err(Failure::Error);
     }
 
     if command == Some("draw") && args.output.is_none() && std::io::stdout().is_terminal() {
@@ -425,7 +429,8 @@ fn run() -> Result<ExitCode, Failure> {
             .collect();
         return sessions_cmd::run(&config.sessions, &repos, &args.names, &allow, args.json);
     }
-    let wants_public = command == Some("catalogue") || (command == Some("draw") && args.public);
+    let wants_public =
+        command == Some("catalogue") || (matches!(command, Some("draw" | "diff")) && args.public);
     if wants_public && config.public.is_empty() {
         return Err(Failure::Error(catalogue_cmd::NO_PUBLIC.into()));
     }
@@ -439,8 +444,9 @@ fn run() -> Result<ExitCode, Failure> {
     let started = Instant::now();
     let mut facts = scan(&repos);
     facts.extend(config::plate_facts(&config.plates));
-    if command == Some("diff") {
-        return log_cmd::diff(&facts, repos.len(), args.json, &style).map_err(Failure::Error);
+    if command == Some("diff") && !args.public {
+        return log_cmd::diff(&facts, repos.len(), args.json, false, &style)
+            .map_err(Failure::Error);
     }
     let millis = started.elapsed().as_millis();
     let roots: Vec<(String, PathBuf)> = repos
@@ -453,10 +459,15 @@ fn run() -> Result<ExitCode, Failure> {
         facts.extend(spend::facts(&graph, &touches, &now_rfc3339()));
         graph = Graph::from_facts(&facts, &roots);
     }
-    if matches!(command, Some("draw" | "catalogue")) {
+    if matches!(command, Some("draw" | "catalogue" | "diff")) {
         for line in read_errors(&facts) {
             eprintln!("agora: warning: {line}");
         }
+    }
+    if command == Some("diff") {
+        let public = catalogue_cmd::facts(&graph, &config.public);
+        return log_cmd::diff(&public, config.public.len(), args.json, true, &style)
+            .map_err(Failure::Error);
     }
     if command == Some("catalogue") {
         return catalogue_cmd::catalogue(&graph, &config.public, args.output.as_deref())

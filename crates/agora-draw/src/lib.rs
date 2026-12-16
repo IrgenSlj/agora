@@ -12,7 +12,7 @@ mod text;
 use agora_graph::Graph;
 use agora_graph::catalogue::Catalogue;
 use agora_layout::StackLayout;
-use agora_model::{Fact, Node, Value, Vocab};
+use agora_model::{Node, Vocab};
 use std::fmt;
 use std::path::PathBuf;
 use text::{esc, plural};
@@ -197,62 +197,12 @@ pub fn render_public(cat: &Catalogue, vocab: &Vocab, font: Option<&FontFace>) ->
 
 /// A graph made from the catalogue and nothing else. Every repository root is empty.
 pub fn public_graph(cat: &Catalogue) -> Graph {
-    let at = "0";
-    let source = "catalogue";
-    let mut facts = Vec::new();
-    for repo in &cat.repos {
-        for k in &repo.crates {
-            let subject = format!("crate:{}/{}", repo.name, k.name);
-            let mut put = |key: &str, value: Value| {
-                facts.push(Fact::new(&subject, key, value, source, at));
-            };
-            put("cargo.kind", Value::from(k.kind.as_str()));
-            if let Some(layer) = k.layer {
-                put("cargo.layer", Value::from(i32::from(layer)));
-            }
-            let texts = [
-                ("cargo.description", &k.description),
-                ("cargo.license", &k.licence),
-                ("cargo.version", &k.version),
-                ("cargo.edition", &k.edition),
-            ];
-            for (key, text) in texts {
-                if let Some(t) = text {
-                    put(key, Value::from(t.as_str()));
-                }
-            }
-            let lists = [("cargo.targets", &k.targets), ("cargo.modules", &k.modules)];
-            for (key, items) in lists {
-                if !items.is_empty() {
-                    let items: Vec<Value> = items.iter().map(|i| Value::from(i.as_str())).collect();
-                    put(key, Value::Array(items));
-                }
-            }
-            for used in &k.uses {
-                let home = cat
-                    .repos
-                    .iter()
-                    .find(|r| r.name == repo.name && r.crates.iter().any(|c| &c.name == used))
-                    .or_else(|| {
-                        cat.repos
-                            .iter()
-                            .find(|r| r.crates.iter().any(|c| &c.name == used))
-                    });
-                if let Some(home) = home {
-                    put(
-                        "cargo.uses",
-                        Value::from(format!("crate:{}/{used}", home.name)),
-                    );
-                }
-            }
-        }
-    }
     let roots: Vec<(String, PathBuf)> = cat
         .repos
         .iter()
         .map(|r| (r.name.clone(), PathBuf::new()))
         .collect();
-    Graph::from_facts(&facts, &roots)
+    Graph::from_facts(&agora_graph::catalogue::facts(cat), &roots)
 }
 
 fn public_line(nodes: &[&Node], graph: &Graph) -> String {

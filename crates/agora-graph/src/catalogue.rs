@@ -7,7 +7,7 @@
 
 use crate::Graph;
 use agora_model::agora_json::{Object, ToJson};
-use agora_model::{Node, Value};
+use agora_model::{Fact, Node, Value};
 use std::collections::BTreeSet;
 
 /// The public crates of the public repositories.
@@ -195,11 +195,85 @@ impl ToJson for Catalogue {
     }
 }
 
+/// The catalogue as facts, keyed as a scan would key them: the public page draws from these.
+/// They carry no time, so the same catalogue always gives the same facts.
+pub fn facts(cat: &Catalogue) -> Vec<Fact> {
+    let mut facts = Vec::new();
+    for repo in &cat.repos {
+        for k in &repo.crates {
+            let subject = format!("crate:{}/{}", repo.name, k.name);
+            let mut put = |key: &str, value: Value| {
+                facts.push(Fact::new(&subject, key, value, SOURCE, "0"));
+            };
+            put("cargo.kind", Value::from(k.kind.as_str()));
+            if let Some(layer) = k.layer {
+                put("cargo.layer", Value::from(i32::from(layer)));
+            }
+            let texts = [
+                ("cargo.description", &k.description),
+                ("cargo.license", &k.licence),
+                ("cargo.version", &k.version),
+                ("cargo.edition", &k.edition),
+            ];
+            for (key, text) in texts {
+                if let Some(t) = text {
+                    put(key, Value::from(t.as_str()));
+                }
+            }
+            let lists = [("cargo.targets", &k.targets), ("cargo.modules", &k.modules)];
+            for (key, items) in lists {
+                if !items.is_empty() {
+                    let items: Vec<Value> = items.iter().map(|i| Value::from(i.as_str())).collect();
+                    put(key, Value::Array(items));
+                }
+            }
+            for used in &k.uses {
+                if let Some(home) = home_of(cat, &repo.name, used) {
+                    put("cargo.uses", Value::from(format!("crate:{home}/{used}")));
+                }
+            }
+        }
+    }
+    facts
+}
+
+/// One fact per public item, so a log of the catalogue names each item that comes or goes.
+pub fn item_facts(cat: &Catalogue) -> Vec<Fact> {
+    let mut facts = Vec::new();
+    for repo in &cat.repos {
+        for k in &repo.crates {
+            let subject = format!("crate:{}/{}", repo.name, k.name);
+            for item in &k.items {
+                facts.push(Fact::new(
+                    &subject,
+                    "catalogue.item",
+                    item.to_json(),
+                    SOURCE,
+                    "0",
+                ));
+            }
+        }
+    }
+    facts
+}
+
+const SOURCE: &str = "catalogue";
+
+/// The repository a used crate lives in: its user's own first, else the first that has it.
+fn home_of<'a>(cat: &'a Catalogue, user: &str, used: &str) -> Option<&'a str> {
+    let has = |r: &&CatalogueRepo| r.crates.iter().any(|c| c.name == used);
+    cat.repos
+        .iter()
+        .find(|r| r.name == user && has(r))
+        .or_else(|| cat.repos.iter().find(has))
+        .map(|r| r.name.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use agora_model::agora_json::to_canonical;
-    use agora_model::{Fact, json};
+    use agora_model::{agora_json, json};
     use std::path::PathBuf;
 
     fn f(subject: &str, key: &str, value: Value) -> Fact {
@@ -335,5 +409,36 @@ mod tests {
         ] {
             assert!(!text.contains(secret), "{secret} leaked: {text}");
         }
+    }
+
+    #[test]
+    fn catalogue_facts_are_stable_public_and_one_per_item() {
+        let cat = catalogue(&graph(), &public());
+        let mut all = facts(&cat);
+        all.extend(item_facts(&cat));
+        let text: Vec<String> = all
+            .iter()
+            .map(|f| {
+                format!(
+                    "{} {} {}",
+                    f.subject,
+                    f.key,
+                    agora_json::to_canonical(&f.value)
+                )
+            })
+            .collect();
+        let joined = text.join("\n");
+        for hidden in ["someone", "secret", "deadbeef", "hidden-branch", "\"line\""] {
+            assert!(!joined.contains(hidden), "{hidden} leaked:\n{joined}");
+        }
+        assert!(all.iter().all(|f| f.at == "0" && f.source == "catalogue"));
+        let items: Vec<&String> = text
+            .iter()
+            .filter(|t| t.contains("catalogue.item"))
+            .collect();
+        assert_eq!(items.len(), 2, "{joined}");
+        assert!(joined.contains("crate:pub/zed cargo.uses \"crate:pub/abe\""));
+        let again = catalogue(&graph(), &public());
+        assert_eq!(facts(&again), facts(&cat));
     }
 }

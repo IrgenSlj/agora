@@ -37,6 +37,9 @@ One line per step; git holds the detail.
   the user granted; `forget` takes a grant back; nothing stored.
 - **E12. Session checks.** `agora sessions` flags waiting on CI or sleeping, a file read a third
   time with no edit between, and effort changed mid-session; commands are matched, never kept.
+- **E9. Watch.** `agora diff --public` logs only what the catalogue may publish, in its own
+  log; the preview workflow runs daily and its record job, the only one that may write, appends
+  each entry to the `watch` branch and refuses a rewritten log.
 - **E13. Session spend on the map.** `show --spend` and `draw --spend`: reads, edits and
   sessions per crate, from granted folders only; worked out per run, never logged or public.
 - **S8. Find on screen.** `agora find` in the house style: kind, name, crate and place per item,
@@ -50,18 +53,10 @@ One line per step; git holds the detail.
 One step per lane at a time, in this order. A step is done when its test passes, not when the
 code compiles.
 
-Screen lane: none queued; E13 and E10 will each need their screen.
+Screen lane: none queued; E10 will need its screen.
 
 Engine lane:
 
-- **E9. Watch.** The map keeps a public history by itself, pulled, never pushed by the other
-  repositories. The preview workflow also runs on a schedule. Each run does
-  `agora diff --public`, which logs only what `agora catalogue` may publish, and redraws the page.
-  A second job adds the log entry to a `watch` branch of this repository. That job holds the only
-  write permission and runs no code from the other repositories. One run at a time. *Done when* a
-  run with no change adds no entry, a change in a mapped repository appears after the next run,
-  and `agora log --verify` passes on the branch. GitHub stops a public repository's schedules
-  after 60 days with no activity there.
 - **E10. Machine output.** The first form of the door: every `--json` is a stable shape that
   scripts and agents can rely on. Each carries `v`; `map` and `show` gain the code items; a golden
   file pins each shape; `docs/json.md` lists them. Changing a shape raises its `v`. *Done when*
@@ -110,6 +105,7 @@ a step needs it.
 | Catalogue `uses` are bare crate names, so same-named crates in two repositories look alike | Engine, after E10: add the repository when a name is not unique |
 | `--spend` rereads every granted record on each run, so it is slow on large folders | Engine: read only records newer than the last run's, if it matters in use |
 | Spend counts reads and edits, not tokens: a tool call's tokens are not split by file | Engine, if a need is named |
+| The `watch` branch holds the log, not a view of it: no page shows the public history yet | Screen, if a need is named |
 | No kind fits a crate built to run in a web page (WebAssembly) | `vocab.json`: add one, with its meaning |
 
 Not now: a full-screen interactive terminal. It needs raw terminal mode, so unsafe code or a

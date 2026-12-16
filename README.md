@@ -18,8 +18,8 @@ agora status     branch, changes and crates per repository
 agora map        the stack: every crate by layer and repository
 agora show       one card per named crate; `--spend` adds what agents read and edited there
 agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)
-agora diff       scan, show what changed since the last scan, and log it
-agora log        list the log of scans; `--verify` checks its hash chain
+agora diff       scan, show what changed since the last scan, and log it; `--public` logs the catalogue
+agora log        list the log of scans; `--verify` checks its hash chain; `--public` for the public log
 agora check      run the checks over the map; exit 1 when one fails; `agora check <repo>` for one
 agora catalogue  write the public crates as JSON (`-o FILE`); needs `"public": true` on a repository
 agora dupes      code that appears in more than one crate (`--min N` tokens); `agora dupes <repo>` for one
@@ -33,6 +33,11 @@ Status: early. See `PLAN.md` for the steps and `docs/architecture.md` for the de
 folder (`$AGORA_STATE`, else `$XDG_STATE_HOME/agora`, else `~/.local/state/agora`). Each entry
 holds the facts added and removed, and the hash of the entry before it. See the log format in
 `docs/architecture.md`.
+
+`agora diff --public` keeps a second log, `public-log.jsonl`, of only what the catalogue may
+publish: names, kinds, layers, stated text and public items, never a path, branch or head.
+`agora log --public` reads it. This repository's preview workflow runs it every day and adds each
+new entry to its `watch` branch, so the map keeps a public history by itself.
 
 Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 

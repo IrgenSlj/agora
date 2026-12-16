@@ -179,7 +179,7 @@ fn log_verify_passes_then_fails_after_a_corruption() {
     assert_eq!(ok.status.code(), Some(0));
     assert_eq!(
         String::from_utf8(ok.stdout).expect("utf-8"),
-        "chain ok: 1 entries\n"
+        "chain ok: 1 entry\n"
     );
 
     let log = state.join("log.jsonl");
@@ -808,4 +808,47 @@ fn spend_needs_a_grant_and_stays_private() {
         let out = run(&config, Some(&state), &[cmd, "--spend"]);
         assert_eq!(out.status.code(), Some(2), "{cmd} takes no --spend");
     }
+}
+
+#[test]
+fn diff_public_logs_the_catalogue_only_in_a_log_of_its_own() {
+    let dir = scratch("diff-public");
+    let state = dir.join("state");
+    let _ = std::fs::remove_dir_all(&state);
+    let plain = run(config(), Some(&state), &["diff", "--public"]);
+    assert_eq!(plain.status.code(), Some(1), "no public repository");
+    let config = config_with(&dir, "");
+    let text = std::fs::read_to_string(&config).expect("config");
+    std::fs::write(
+        &config,
+        text.replacen("\"path\"", "\"public\":true,\"path\"", 1),
+    )
+    .expect("public config");
+    let first = run(&config, Some(&state), &["diff", "--public", "--json"]);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let first = String::from_utf8_lossy(&first.stdout);
+    assert!(first.contains("\"seq\": 1"), "{first}");
+    assert!(first.contains("catalogue.item"), "{first}");
+    let again = run(&config, Some(&state), &["diff", "--public", "--json"]);
+    assert!(String::from_utf8_lossy(&again.stdout).contains("\"seq\": null"));
+    let log = std::fs::read_to_string(state.join("public-log.jsonl")).expect("public log");
+    assert_eq!(log.lines().count(), 1);
+    for hidden in ["fixtures", "git.", "manifest_dir", "\"line\""] {
+        assert!(!log.contains(hidden), "{hidden} leaked");
+    }
+    assert!(
+        !state.join("log.jsonl").exists(),
+        "the private log is untouched"
+    );
+    let verify = run(&config, Some(&state), &["log", "--public", "--verify"]);
+    assert_eq!(
+        String::from_utf8_lossy(&verify.stdout),
+        "chain ok: 1 entry\n"
+    );
+    let wrong = run(&config, Some(&state), &["map", "--public"]);
+    assert_eq!(wrong.status.code(), Some(2));
 }

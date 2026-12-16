@@ -4,18 +4,26 @@ name: preview
 # checks fail. The page says it is work in progress and asks search engines
 # not to index it. The repository variable PREVIEW_REPOS lists the other
 # public repositories to draw, by name; without it, only this one is drawn.
+#
+# Each run also keeps the public history: `agora diff --public` logs what the
+# catalogue may publish, and the record job appends the entry to the `watch`
+# branch. Only the record job may write, and it runs nothing from the other
+# repositories. GitHub stops the schedule after 60 days with no activity.
 
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# One run at a time, and none cut short: the log must not fork.
 concurrency:
   group: preview
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -43,6 +51,17 @@ jobs:
             git clone --quiet --depth 1 "https://github.com/$OWNER/$r.git" "$r"
             if [ -f "$r/rust-toolchain.toml" ]; then (cd "$r" && rustup toolchain install); fi
           done
+      - name: Fetch the public log from the watch branch
+        run: |
+          mkdir -p watch
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          found=0; git ls-remote --exit-code --heads "$url" watch > /dev/null || found=$?
+          case $found in
+            0) git clone --quiet --depth 1 --branch watch "$url" watch-branch
+               cp watch-branch/public-log.jsonl watch/ ;;
+            2) echo "no watch branch yet: the log starts here" ;;
+            *) echo "cannot reach $url"; exit 1 ;;
+          esac
       - name: Draw the page
         run: |
           cfg='{"v":1,"repos":[{"name":"agora","path":"agora","public":true}'
@@ -54,10 +73,49 @@ jobs:
           mkdir -p _site
           "$AGORA" draw --public -o page.html
           "$AGORA" catalogue -o _site/catalogue.json
+          AGORA_STATE="$PWD/watch" "$AGORA" diff --public
+          AGORA_STATE="$PWD/watch" "$AGORA" log --public --verify
           note="<p style=\"margin:0 0 16px;padding:4px 8px;border:1px solid #FFB000;color:#FFB000\">WORK IN PROGRESS · draft of main at ${SHA:0:7}, $(date -u +%F) · not ready</p>"
           sed -e 's|<head>|<head><meta name="robots" content="noindex">|' \
               -e "s|<body>|<body>$note|" page.html > _site/index.html
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-log
+          path: watch/public-log.jsonl
+          if-no-files-found: error
+          retention-days: 1
+
+  record:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: public-log
+          path: ${{ runner.temp }}/new
+      # Appends only: the new log must begin with the old one, byte for byte.
+      - name: Add the entry to the watch branch
+        run: |
+          new="$RUNNER_TEMP/new/public-log.jsonl"
+          if git ls-remote --exit-code --heads origin watch > /dev/null; then
+            git fetch --quiet --depth 1 origin watch
+            git switch --quiet -C watch FETCH_HEAD
+            size=$(wc -c < public-log.jsonl)
+            head -c "$size" "$new" | cmp -s - public-log.jsonl || { echo "the log was rewritten"; exit 1; }
+          else
+            git switch --quiet --orphan watch
+          fi
+          cp "$new" public-log.jsonl
+          git add public-log.jsonl
+          if git diff --cached --quiet; then echo "no change: no entry"; exit 0; fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Public log: entry $(wc -l < public-log.jsonl | tr -d " ")"
+          git push --quiet origin watch
 
   deploy:
     needs: build

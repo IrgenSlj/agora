@@ -16,6 +16,14 @@ pub fn render(graph: &Graph, public: &[String]) -> String {
     s
 }
 
+/// What `agora diff --public` logs: the catalogue as facts, one per public item besides.
+pub fn facts(graph: &Graph, public: &[String]) -> Vec<agora_model::Fact> {
+    let cat = build(graph, public);
+    let mut facts = agora_graph::catalogue::facts(&cat);
+    facts.extend(agora_graph::catalogue::item_facts(&cat));
+    facts
+}
+
 /// Writes the catalogue to the file, or to standard output.
 pub fn catalogue(graph: &Graph, public: &[String], output: Option<&Path>) -> Result<(), String> {
     let text = render(graph, public);
