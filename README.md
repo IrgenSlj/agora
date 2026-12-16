@@ -1,6 +1,14 @@
 # Agora
 
-Agora maps, checks and draws Rust workspaces across several repositories, from the terminal.
+**A code factory.** Humans and agents build an inclusive Rust culture together: open-source wealth,
+production work, and constant improvement of the tools, the communication and the way plans are
+carried out. Every plan can always be made more ready for production, more efficient and lighter on
+tokens.
+
+Agora explores how to monitor and manage large Rust projects. It organises code as patterns,
+components, parts, systems and infrastructure, in a quest for ever more innovation.
+
+Today Agora maps, checks and draws Rust workspaces across several repositories, from the terminal.
 It reads repositories and never changes them.
 
 ```
