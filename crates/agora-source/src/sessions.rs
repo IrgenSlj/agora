@@ -88,6 +88,15 @@ pub struct Scan {
     pub touches: Vec<Touch>,
 }
 
+/// A path as an agent writes it. Windows paths from `canonicalize` carry the verbatim prefix
+/// `\\?\`, under which `C:\x` and `\\?\C:\x` are different paths; this takes it off a drive path.
+fn plain(path: &str) -> &str {
+    match path.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest,
+        _ => path,
+    }
+}
+
 /// One session's reads and edits of one file in a mapped repository.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Touch {
@@ -227,13 +236,15 @@ impl<'a> Reader<'a> {
     /// The repository whose folder holds `path`, the deepest, and the rest of the path
     /// with `/` between its parts.
     fn repo_and_rest(&self, path: &str) -> Option<(&str, String)> {
-        let path = Path::new(path);
-        let repo = self
+        let path = Path::new(plain(path));
+        let root = |r: &RepoConfig| PathBuf::from(plain(&r.path.to_string_lossy()));
+        let (repo, root) = self
             .repos
             .iter()
-            .filter(|r| path.starts_with(&r.path))
-            .max_by_key(|r| r.path.components().count())?;
-        let rest = path.strip_prefix(&repo.path).ok()?;
+            .map(|r| (r, root(r)))
+            .filter(|(_, root)| path.starts_with(root))
+            .max_by_key(|(_, root)| root.components().count())?;
+        let rest = path.strip_prefix(&root).ok()?;
         let parts: Vec<String> = rest
             .components()
             .map(|c| c.as_os_str().to_string_lossy().into_owned())
@@ -520,6 +531,13 @@ fn read_file(reader: &mut Reader<'_>, path: &Path) -> Result<(), SessionError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_verbatim_prefix_comes_off_drive_paths_only() {
+        assert_eq!(plain(r"\\?\C:\code\alpha"), r"C:\code\alpha");
+        assert_eq!(plain(r"\\?\UNC\server\share"), r"\\?\UNC\server\share");
+        assert_eq!(plain("/home/someone/alpha"), "/home/someone/alpha");
+    }
 
     fn repos() -> Vec<RepoConfig> {
         vec![RepoConfig {

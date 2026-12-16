@@ -616,13 +616,33 @@ fn catalogue_carries_the_items() {
     );
 }
 
+/// Puts `dir` for each quoted `"MARK"` or `"MARK/a/b"`, joining the rest part by part: a
+/// Windows path from `canonicalize` does not take `/` as a separator.
+fn place(text: &str, mark: &str, dir: &Path) -> String {
+    let open = format!("\"{mark}");
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(&open) {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at + open.len()..];
+        let end = tail.find('"').expect("closing quote");
+        let path = tail[..end]
+            .split('/')
+            .filter(|p| !p.is_empty())
+            .fold(dir.to_path_buf(), |p, part| p.join(part));
+        out.push_str(&format!("{:?}", path.to_string_lossy()));
+        rest = &tail[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Copies the sample session folder into `dir`, placing its sessions in the fixture repository.
 fn session_fixture(dir: &Path) -> PathBuf {
     let repo = std::fs::canonicalize(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../agora-source/tests/fixtures/ws"),
     )
     .expect("fixture exists");
-    let quoted = |p: &Path| format!("{:?}", p.to_string_lossy());
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sessions");
     let out = dir.join("records");
     for rel in [
@@ -632,12 +652,8 @@ fn session_fixture(dir: &Path) -> PathBuf {
         "proj-b/s3.jsonl",
     ] {
         let text = std::fs::read_to_string(src.join(rel)).expect("fixture file");
-        let inner = |p: &Path| quoted(p).trim_matches('"').to_string();
-        let text = text
-            .replace("\"@REPO@\"", &quoted(&repo))
-            .replace("\"@SUB@\"", &quoted(&repo.join("src")))
-            .replace("\"@REPO@/", &format!("\"{}/", inner(&repo)))
-            .replace("\"@SUB@/", &format!("\"{}/", inner(&repo.join("src"))));
+        let text = place(&text, "@REPO@", &repo);
+        let text = place(&text, "@SUB@", &repo.join("src"));
         let to = out.join(rel);
         std::fs::create_dir_all(to.parent().expect("parent")).expect("dir");
         std::fs::write(to, text).expect("write");
