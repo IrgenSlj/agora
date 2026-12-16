@@ -50,20 +50,35 @@ Screen lane:
 Engine lane:
 
 - **E11. Session gauge.** Agora measures the work of coding agents, not only the code. It reads
-  the session records each agent keeps on disk (folders of JSON Lines files named in the
-  configuration), with one reader per agent's record format, all giving the same facts. Each
-  session becomes one summary per model and effort level, never one per request: requests and
-  tokens (input, output, cache read, cache write); calls per tool and per skill; compactions
-  (the agent summarising its context to make room); helper agents; reads and edits per file inside
-  a mapped repository, so the spend lands on the map. The documented fact names are the format;
-  there is no separate file format. Names and counts only: no prompt, file text
-  or account detail enters a fact, paths outside mapped repositories are dropped, and these facts
-  never reach `agora catalogue` or `--public`. A record the reader does not know is counted, not
-  guessed. `agora sessions` shows one row per session; `--json` keeps the shape. It describes; it
-  does not rank settings, since settings follow the task. First use: sessions held at one effort
-  level against sessions that raise it only after a failed check. *Done when* golden files pin the facts
-  and the table for a hand-made sample folder (two sessions, one helper, one compaction, one
-  unknown record), and a test finds no prompt text in any output.
+  the session records an agent keeps on disk (folders of JSON Lines files) and gives one summary
+  per session and per model and effort level, never one per request: requests and tokens (input,
+  output, cache read, cache write), counted once per request even when the record splits one
+  request over several lines; calls per tool and per skill; compactions (the agent summarising its
+  context to make room); helper agents; active time. A session belongs to the mapped repository
+  its records say it ran in; any other session is dropped at its first such record. Reading is a
+  tolerant allowlist: only known record types and fields are read; any other type is counted by
+  name and never opened, since some carry prompt text; a line that is not JSON is counted. Names
+  and counts only: no prompt, command, file text or account detail enters a summary. Summaries are
+  worked out on each run and never stored, so nothing reaches the log, `agora catalogue` or
+  `--public`. `agora sessions` shows one row per session; `--json` keeps the shape. It describes;
+  it does not rank settings, since settings follow the task. First use: sessions held at one effort
+  level against sessions that raise it only after a failed check.
+  **Permission first.** The record folders are named in the configuration, and Agora reads nothing
+  in one until the user grants it. `agora sessions` lists each folder not yet granted (path, files,
+  size), what it reads and what it never reads, and asks; only `y` or `yes` grants. A grant is kept
+  with its date in Agora's state folder. `agora sessions forget` revokes, one command as the grant
+  was one answer. With no terminal it refuses unless `--allow <folder>`, which grants for that run
+  only. *Done when* golden files pin the table and the JSON for a hand-made sample folder (two
+  sessions, one helper, one compaction, one request over several lines, one unknown type, one bad
+  line, one session from an unmapped folder); a test finds no prompt text in any output; without a
+  terminal and without `--allow` it reads nothing and exits 1 naming the folder; `forget` removes
+  the grant.
+- **E12. Session checks.** Rules over the session summaries for the waste shapes measured most
+  often in our own records: waiting on CI or sleeping; the same file read three times with no edit
+  between; effort changed mid-session, which voids the prompt cache. A command is matched against
+  fixed patterns and only the count is kept. Reads and edits per file inside a mapped repository
+  put the spend on the map, in private views only. *Done when* each rule has a golden case that
+  fires and one that does not.
 - **E9. Watch.** The map keeps a public history by itself, pulled, never pushed by the other
   repositories. The preview workflow also runs on a schedule. Each run does
   `agora diff --public`, which logs only what `agora catalogue` may publish, and redraws the page.
@@ -86,15 +101,18 @@ In this repository:
    in `agora diff`.
    Declared in the configuration first, as plates were (E3), so no other repository has to change.
    Two mapped repositories have listed theirs, 22 formats with writer and reader: the first input.
+2. **Experiments.** A change to how agents work is a commit to the rules file: Agora finds it in
+   git and compares the periods before and after on one chosen metric (tokens per green step, red
+   pushes, steps per active hour), with the spread, never one ratio. It reruns nothing, unlike the
+   bench. It shows evidence; the user decides.
 
 Needs work in each mapped repository:
 
-2. **Labels.** Layers and descriptions are in every mapped crate's `Cargo.toml`; formats remain.
+3. **Labels.** Layers and descriptions are in every mapped crate's `Cargo.toml`; formats remain.
    A crate that spans layers takes the layer of its highest part and splits only when a named
    need arises.
-3. **Checks there.** `agora check` in each repository's CI.
-
-4. **CI on the map.** CI runs, durations and failures become facts, so `agora` shows CI health
+4. **Checks there.** `agora check` in each repository's CI.
+5. **CI on the map.** CI runs, durations and failures become facts, so `agora` shows CI health
    and a session check flags an agent waiting on CI.
 
 **CI, loose for now.** A push runs the local check's twin on Linux and Windows plus `deny`;
