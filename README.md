@@ -1,9 +1,10 @@
 # Agora
 
-**A code factory.** Humans and agents build an inclusive Rust culture together: open-source wealth,
-production work, and constant improvement of the tools, the communication and the way plans are
-carried out. Every plan can always be made more ready for production, more efficient and lighter on
-tokens.
+**A code factory.** Humans and agents work in a constant, productive push and pull, exploring the
+edges of innovation and imagination. Together they build an inclusive Rust culture: a growing wealth of
+open source, software made for production, and tools, communication and plans that never stop
+improving. No plan is final: each can be made more ready for production, more efficient and lighter
+on tokens.
 
 Agora explores how to monitor and manage large Rust projects. It organises code as patterns,
 components, parts, systems and infrastructure, in a quest for ever more innovation.
