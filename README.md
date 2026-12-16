@@ -65,7 +65,4 @@ read, headings use a monospace face.
   "font": "~/fonts/YourFont.woff2" }
 ```
 
-`feed/revocations.json` stays here because published versions of the earlier TypeScript tool
-(`agora-hub` on npm, tag `v0.7.0`) download it from this branch.
-
 Licence: `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`).
