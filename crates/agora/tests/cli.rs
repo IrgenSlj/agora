@@ -964,3 +964,30 @@ fn every_json_shape_has_a_golden_file() {
         assert_eq!(run(&config, Some(&state), args).status.code(), Some(2));
     }
 }
+
+#[test]
+fn draft_view_lists_the_crates_and_names_the_drawing() {
+    let out = agora(&["draft", "view", "floors=0-1"]);
+    assert_eq!(out.status.code(), Some(0), "{:?}", out);
+    let text = String::from_utf8(out.stdout).expect("utf-8");
+    assert!(text.starts_with("view: floors=0-1"), "{text}");
+    assert!(text.contains("L0 alpha"), "{text}");
+    assert!(!text.contains("beta"), "beta has no floor: {text}");
+    assert!(text.contains("\ncut: nothing\n"), "{text}");
+    assert!(
+        text.contains("draw: agora draw --cube --view \"floors=0-1\""),
+        "{text}"
+    );
+}
+
+#[test]
+fn draft_view_refuses_an_unknown_key_and_a_budget_too_small() {
+    let out = agora(&["draft", "view", "colr=repo"]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(err.contains("unknown key colr"), "{err}");
+    let out = agora(&["draft", "view", "--tokens", "3"]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(err.contains("needs at least"), "{err}");
+}

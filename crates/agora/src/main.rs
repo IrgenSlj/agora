@@ -4,6 +4,7 @@
 mod catalogue_cmd;
 mod check_cmd;
 mod config;
+mod draft_view;
 mod dupes_cmd;
 mod find_cmd;
 mod log_cmd;
@@ -62,8 +63,9 @@ Colour is on at a terminal; CLICOLOR_FORCE=1 keeps it through a pipe;
 NO_COLOR or --plain turns it off. --width, then COLUMNS, sets the width.
 An unknown command runs `agora-<command>` from PATH, if there is one.";
 
-/// The commands built in; any other name runs `agora-<name>` from PATH.
-const BUILTIN: [&str; 11] = [
+/// The commands built in; any other name runs `agora-<name>` from PATH. `draft`
+/// is hidden: it holds work in the develop gear and is left out of the help.
+const BUILTIN: [&str; 12] = [
     "status",
     "map",
     "show",
@@ -75,6 +77,7 @@ const BUILTIN: [&str; 11] = [
     "dupes",
     "find",
     "sessions",
+    "draft",
 ];
 
 struct Args {
@@ -91,6 +94,7 @@ struct Args {
     min: Option<usize>,
     allow: Vec<PathBuf>,
     spend: bool,
+    tokens: Option<usize>,
     version: bool,
 }
 
@@ -117,6 +121,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         min: None,
         allow: Vec::new(),
         spend: false,
+        tokens: None,
         version: false,
     };
     let mut p = lexopt::Parser::from_args(args);
@@ -145,6 +150,14 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
                         .map_err(|_| Failure::Usage("--min needs a number".into()))?,
                 );
             }
+            Long("tokens") if a.command.as_deref() == Some("draft") => {
+                a.tokens = Some(
+                    p.value()
+                        .map_err(usage)?
+                        .parse()
+                        .map_err(|_| Failure::Usage("--tokens needs a number".into()))?,
+                );
+            }
             Long("allow") if a.command.as_deref() == Some("sessions") => {
                 a.allow.push(PathBuf::from(p.value().map_err(usage)?));
             }
@@ -159,7 +172,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
             Value(v)
                 if matches!(
                     a.command.as_deref(),
-                    Some("show" | "check" | "dupes" | "find" | "sessions")
+                    Some("show" | "check" | "dupes" | "find" | "sessions" | "draft")
                 ) =>
             {
                 a.names.push(v.string().map_err(usage)?);
@@ -387,6 +400,11 @@ fn run() -> Result<ExitCode, Failure> {
     if command == Some("find") && args.names.is_empty() {
         return Err(Failure::Usage("find needs at least one word".into()));
     }
+    let view = if command == Some("draft") {
+        Some(draft_spec(&args)?)
+    } else {
+        None
+    };
     if args.verify && command != Some("log") {
         return Err(Failure::Usage("--verify belongs to the log command".into()));
     }
@@ -501,6 +519,13 @@ fn run() -> Result<ExitCode, Failure> {
         write_out(&text).map_err(Failure::Error)?;
         return Ok(ExitCode::from(u8::from(hits.is_empty())));
     }
+    if let Some(spec) = view {
+        let text = draft_view::select(&graph, &spec)
+            .and_then(|rows| draft_view::render(&spec, &rows))
+            .map_err(|e| Failure::Usage(e.to_string()))?;
+        write_out(&text).map_err(Failure::Error)?;
+        return Ok(ExitCode::SUCCESS);
+    }
     if command == Some("check") {
         let (out, failed) = check_cmd::check(&graph, &args.names, args.json, &style);
         write_out(&out).map_err(Failure::Error)?;
@@ -547,6 +572,18 @@ fn run() -> Result<ExitCode, Failure> {
     };
     write_out(&out).map_err(Failure::Error)?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// The spec of `agora draft view`, with `--tokens` folded in.
+fn draft_spec(args: &Args) -> Result<draft_view::Spec, Failure> {
+    let Some(("view", words)) = args.names.split_first().map(|(n, w)| (n.as_str(), w)) else {
+        return Err(Failure::Usage("draft holds one draft: view SPEC".into()));
+    };
+    let mut words = words.to_vec();
+    if let Some(n) = args.tokens {
+        words.push(format!("tokens={n}"));
+    }
+    draft_view::parse(&words).map_err(|e| Failure::Usage(e.to_string()))
 }
 
 /// Writes text to standard output. A reader that has closed the pipe ends the

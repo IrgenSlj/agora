@@ -49,6 +49,12 @@ One line per step; git holds the detail.
 - **S9. Narrow terminals.** Every screen fits 80 columns, tested in one place: long names are cut
   with `…`; the status table drops HEAD, then DESCRIBED, then LABELLED when it must.
   `CLICOLOR_FORCE` keeps colour through a pipe; `NO_COLOR` still wins.
+- **S13. View spec** (gear 2). Hidden `agora draft view SPEC [--tokens N]`. `floors`, `repos`,
+  `focus` and `around` pick crates; `colour`, `group`, `size`, `names` and `view` pass to the page;
+  unknown keys are refused. One line per crate with its floor, reach and uses; a budget keeps the
+  most reach, and the `cut:` line names the rest and the spec that asks for all; a `draw:` line
+  names the drawing. A 61-crate map fits in about 1,100 tokens, against about 177,000 for
+  `map --json`.
 
 ## Next
 
@@ -119,14 +125,6 @@ it. Every other `draw` page keeps no script.
   (computed in Rust), so zooming into a cut names more; callouts with leaders that do not cross
   for the still picture; hover for the rest; iso, front, side and top views. *Done when* the owner
   gives the verdict. Up means S15.
-- **S13. View spec** (gear 2). Hidden `agora draft view SPEC [--tokens N]`. The spec, first form:
-  `floors=2-5 repos=agora,Ludwig focus=agora-graph around=1 colour=reach group=role size=lines
-  names=lid tokens=2000`; unknown keys are refused. It selects crates and writes the text answer:
-  a header with the spec, one line per crate with its layer and what it uses, ranked by reach
-  when the budget cuts, a `cut:` line naming what was left out and the spec that asks for it,
-  and a `draw:` line with the command that draws the same view. *Done when* specs on the fixture
-  give the expected crate sets, a budgeted answer stays under its estimate and names its cut, and
-  a bad key is refused.
 - **S14. Brief trial** (gear 1). Question: does the view text save an agent tokens? On three past
   tasks from this repository's history, an agent given the task with and without the text; count
   tokens read before the first right edit. *Done when* the verdict is written; up turns S13 into
