@@ -55,12 +55,19 @@ One line per step; git holds the detail.
 One step per lane at a time, in this order. A step is done when its test passes, not when the
 code compiles. Planned with the owner on 2026-12-16; not started until the owner says go.
 
-Each step names its gear, a proposal (the owner's yes first): **1 sketch** (git-ignored, never
-pushed, its result is a verdict), **2 develop** (on `main` under a hidden `agora draft <name>`;
-one smoke test, then behaviour tests as the shape settles), **3 fit** (the check command, layers,
-JSON shape), **4 engineer** (goldens, three systems, docs), **5 run** (in use, watched); **N**
-parks an idea, **R** deletes the code and keeps the lesson. A step starts at the lowest gear that
-still has an open question.
+Each step names its gear, a proposal (the owner's yes first). Three gears do work; two gates
+between them hold the checks that would otherwise be gears of their own.
+- **1 Sketch.** Git-ignored, never pushed, one session. Before it starts it writes its question
+  and what a yes looks like; it ends with a verdict: up, park or drop.
+- **Gate A.** The verdict is up. The shift is a rewrite: sketch code never ships.
+- **2 Develop.** On `main` under a hidden `agora draft <name>`, so the check command still builds
+  and lints it. One end-to-end test first, behaviour tests as the shape settles; no goldens. At
+  most three steps.
+- **Gate B (fit).** The shape held for a whole step; the layer, the JSON shape and the effect on
+  the other repositories are written down.
+- **3 Engineer.** Rewritten clean where the draft shows; goldens, three systems, docs.
+- **N** parks an idea in the ledger; **R** deletes the code and keeps the lesson. A step starts
+  at the lowest gear that still has an open question: a clear fix starts at gear 3.
 
 Engine lane:
 - **E14. Formats on the map** (gear 3). The configuration declares formats as it declares plates:
@@ -68,31 +75,33 @@ Engine lane:
   They become parts of kind `format` with `writes` and `reads` edges; `show`, `map --json` and
   `draw` include them; `check` warns on a format with no writer or no reader, or one that names
   no crate; the catalogue publishes a format only when all its crates are public.
-  *Done when* a configuration with the 22 formats the two repositories listed maps them all, a
-  changed reader shows in `agora diff`, and goldens pin `show` and `map --json`.
-- **E15. Gears on the map** (gear 2, then 4). A crate may declare `gear` in
-  `[package.metadata.agora]` or a plate, as it declares `layer`. `status`, `show` and `draw` show
-  it; `check` warns when a crate depends on a crate in a lower gear; the catalogue holds gear 4
-  and up, or undeclared. *Done when* a fixture with a gear-2 crate used by a gear-4 crate gives
-  one finding, and the gear-2 crate is absent from `catalogue`.
-- **E16. Experiments** (gear 1, then 2): Later item 2. *Done when* the sketch's verdict is
-  written; the steps after it are planned from the verdict.
+  The first fixture is Agora's own formats (configuration, the two logs, the catalogue, the JSON
+  shapes, the vocabulary), so the step does not wait on other repositories; their 22 follow.
+  *Done when* Agora's own formats map with writer and reader, a changed reader shows in
+  `agora diff`, and goldens pin `show` and `map --json`.
+- **E16. Experiments** (gear 1): Later item 2. *Done when* the sketch's verdict is written; the
+  steps after it are planned from the verdict.
+- **E15. Gears on the map** (gear 2, then 3), only after two steps have used the gears by hand.
+  A crate may declare `gear` in `[package.metadata.agora]` or a plate, as it declares `layer`.
+  `status`, `show` and `draw` show it as line weight (pencil, then solid); `check` warns when a
+  crate depends on a crate in a lower gear; the catalogue holds engineered or undeclared crates
+  only. *Done when* a fixture with a gear-2 crate used by a gear-3 crate gives one finding, and
+  the gear-2 crate is absent from `catalogue`.
 
 Screen lane:
-- **S10. Matrix** (gear 3). `agora map --matrix`: crates in layer order on both axes, one mark per
-  dependency; a mark above the diagonal breaks the layer rule and shows in the warning colour.
-  Also a sheet in `agora draw`. *Done when* a golden pins the matrix for the fixture
-  workspaces, an upward dependency lands above the diagonal, and it fits 80 columns or says
-  why not.
-- **S11. Axonometric sketch** (gear 1, the first trial of the gears). Layers as stacked plates,
-  crates as blocks, repositories side by side, dependencies falling downward and an upward one
-  pointing up in red; projected in Rust into plain SVG, no script. *Done when* the sketch has
-  drawn the owner's real repositories once and the verdict (up, park or drop) is written. Up
-  means a gear-2 step, `agora draw --axo`.
+- **S11. Axonometric sketch** (gear 1, the first trial of the gears). Question: can a reader see
+  an upward dependency, and which repository leans on which, faster than in the stack view?
+  An exploded axonometric: layers as plates pulled apart, so no plate hides another; crates as
+  blocks; repositories side by side; dependencies drop through the gaps; an upward one points up
+  in red. Plain SVG projected in Rust, no script. *Done when* it has drawn the owner's real
+  repositories once and the verdict is written. Up means a gear-2 step, `agora draw --axo`.
+- **S10. Matrix** (gear 3). `agora map --matrix`: crates in layer order on both axes, one
+  character per dependency; a mark above the diagonal breaks the layer rule and shows in the
+  warning colour. Columns are numbered, so about 55 crates fit 80 columns; past that, one matrix
+  per repository and one of repositories. Also a sheet in `agora draw`. *Done when* a golden pins
+  the matrix for the fixture workspaces and an upward dependency lands above the diagonal.
 - **S12. Formats on screen** (gear 3, after E14). Formats drawn as services that run through
   the floors, from the writer to its readers, in `draw` and `show`.
-
-## Later`, chosen with the owner.
 
 ## Later
 
