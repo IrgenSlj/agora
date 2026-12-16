@@ -1,0 +1,79 @@
+{
+  "v": 1,
+  "sessions": [
+    {
+      "id": "s1-main-session",
+      "repo": "fx",
+      "first": "2026-12-16T09:00:00Z",
+      "last": "2026-12-16T09:31:20Z",
+      "active_minutes": 1,
+      "prompts": 1,
+      "compactions": 1,
+      "helpers": 1,
+      "tools": {
+        "Agent": 1,
+        "Bash": 1,
+        "Read": 1
+      },
+      "skills": {},
+      "groups": [
+        {
+          "model": "model-large",
+          "effort": "high",
+          "helper": false,
+          "requests": 2,
+          "input": 15,
+          "output": 320,
+          "cache_read": 38000,
+          "cache_write": 42000
+        },
+        {
+          "model": "model-small",
+          "effort": "default",
+          "helper": true,
+          "requests": 1,
+          "input": 3000,
+          "output": 50,
+          "cache_read": 0,
+          "cache_write": 0
+        }
+      ]
+    },
+    {
+      "id": "s2-second-session",
+      "repo": "fx",
+      "first": "2026-12-16T14:00:00Z",
+      "last": "2026-12-16T14:00:30Z",
+      "active_minutes": 0,
+      "prompts": 1,
+      "compactions": 0,
+      "helpers": 0,
+      "tools": {
+        "Skill": 1,
+        "mcp:notes": 1
+      },
+      "skills": {
+        "push": 1
+      },
+      "groups": [
+        {
+          "model": "model-large",
+          "effort": "xhigh",
+          "helper": false,
+          "requests": 1,
+          "input": 20,
+          "output": 80,
+          "cache_read": 12000,
+          "cache_write": 300
+        }
+      ]
+    }
+  ],
+  "files": 4,
+  "unmapped_files": 1,
+  "bad_lines": 1,
+  "other_types": {
+    "ai-title": 1,
+    "permission-mode": 1
+  }
+}

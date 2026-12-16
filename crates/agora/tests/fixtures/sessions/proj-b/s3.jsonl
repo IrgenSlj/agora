@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"s3-elsewhere","cwd":"/elsewhere/project","timestamp":"2026-12-16T08:00:00.000Z","message":{"role":"user","content":"PROMPT-MARKER private"}}
+{"type":"assistant","sessionId":"s3-elsewhere","cwd":"/elsewhere/project","requestId":"req-9","timestamp":"2026-12-16T08:00:10.000Z","message":{"id":"msg-9","model":"model-large","content":[],"usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}

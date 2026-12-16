@@ -7,6 +7,7 @@ mod config;
 mod dupes_cmd;
 mod find_cmd;
 mod log_cmd;
+mod sessions_cmd;
 
 use agora_graph::Graph;
 use agora_layout::StackLayout;
@@ -42,13 +43,18 @@ commands:
                    code in more than one crate; --min is the fewest tokens
   find [--json] <word>...
                    public items whose name holds every word; exit 1 when none
+  sessions [--json] [--allow FOLDER]
+                   what coding agents spent, one row per session; asks before
+                   it reads a session folder named in the configuration
+  sessions forget [FOLDER...]
+                   take back the grant for a folder, or for all
   help             this text
   --version        the version
 
 An unknown command runs `agora-<command>` from PATH, if there is one.";
 
 /// The commands built in; any other name runs `agora-<name>` from PATH.
-const BUILTIN: [&str; 10] = [
+const BUILTIN: [&str; 11] = [
     "status",
     "map",
     "show",
@@ -59,6 +65,7 @@ const BUILTIN: [&str; 10] = [
     "catalogue",
     "dupes",
     "find",
+    "sessions",
 ];
 
 struct Args {
@@ -73,6 +80,7 @@ struct Args {
     width: Option<usize>,
     output: Option<PathBuf>,
     min: Option<usize>,
+    allow: Vec<PathBuf>,
     version: bool,
 }
 
@@ -97,6 +105,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         width: None,
         output: None,
         min: None,
+        allow: Vec::new(),
         version: false,
     };
     let mut p = lexopt::Parser::from_args(args);
@@ -125,6 +134,9 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
                         .map_err(|_| Failure::Usage("--min needs a number".into()))?,
                 );
             }
+            Long("allow") if a.command.as_deref() == Some("sessions") => {
+                a.allow.push(PathBuf::from(p.value().map_err(usage)?));
+            }
             Short('o') | Long("output")
                 if matches!(a.command.as_deref(), Some("draw" | "catalogue")) =>
             {
@@ -133,7 +145,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
             Value(v)
                 if matches!(
                     a.command.as_deref(),
-                    Some("show" | "check" | "dupes" | "find")
+                    Some("show" | "check" | "dupes" | "find" | "sessions")
                 ) =>
             {
                 a.names.push(v.string().map_err(usage)?);
@@ -381,6 +393,15 @@ fn run() -> Result<ExitCode, Failure> {
     let config =
         config::load(config_path.as_deref(), home.as_deref(), &cwd).map_err(Failure::Error)?;
     let repos = config.repos;
+    if command == Some("sessions") {
+        let home = home.as_deref();
+        let allow: Vec<PathBuf> = args
+            .allow
+            .iter()
+            .map(|a| config::expand(&a.to_string_lossy(), home))
+            .collect();
+        return sessions_cmd::run(&config.sessions, &repos, &args.names, &allow, args.json);
+    }
     let wants_public = command == Some("catalogue") || (command == Some("draw") && args.public);
     if wants_public && config.public.is_empty() {
         return Err(Failure::Error(catalogue_cmd::NO_PUBLIC.into()));

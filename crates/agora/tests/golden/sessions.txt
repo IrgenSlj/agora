@@ -1,0 +1,5 @@
+repo  started      active  requests  tokens in    out  compact  helpers
+fx    12-16 09:00    0h01         3        83k    370        1        1
+fx    12-16 14:00    0h00         1        12k     80        0        0
+2 sessions from 4 files; 1 from elsewhere, dropped
+1 unreadable line; 2 records of other types, not read

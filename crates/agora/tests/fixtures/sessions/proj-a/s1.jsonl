@@ -1,0 +1,9 @@
+{"type":"permission-mode","sessionId":"s1-main-session","permissionMode":"default"}
+{"type":"user","sessionId":"s1-main-session","cwd":"@REPO@","timestamp":"2026-12-16T09:00:00.000Z","message":{"role":"user","content":"PROMPT-MARKER please map the crates"}}
+{"type":"assistant","sessionId":"s1-main-session","cwd":"@REPO@","requestId":"req-1","effort":"high","timestamp":"2026-12-16T09:00:05.000Z","message":{"id":"msg-1","model":"model-large","content":[{"type":"text","text":"REPLY-MARKER looking"}],"usage":{"input_tokens":10,"output_tokens":200,"cache_read_input_tokens":0,"cache_creation_input_tokens":40000}}}
+{"type":"assistant","sessionId":"s1-main-session","cwd":"@REPO@","requestId":"req-1","effort":"high","timestamp":"2026-12-16T09:00:06.000Z","message":{"id":"msg-1","model":"model-large","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"echo COMMAND-MARKER"}}],"usage":{"input_tokens":10,"output_tokens":200,"cache_read_input_tokens":0,"cache_creation_input_tokens":40000}}}
+{"type":"user","sessionId":"s1-main-session","cwd":"@REPO@","timestamp":"2026-12-16T09:00:09.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"FILE-MARKER output"}]}}
+{"type":"ai-title","sessionId":"s1-main-session","aiTitle":"TITLE-MARKER mapping"}
+this line is not JSON
+{"type":"system","sessionId":"s1-main-session","cwd":"@REPO@","subtype":"compact_boundary","timestamp":"2026-12-16T09:30:00.000Z","content":"Conversation compacted"}
+{"type":"assistant","sessionId":"s1-main-session","cwd":"@REPO@","requestId":"req-2","effort":"high","timestamp":"2026-12-16T09:31:00.000Z","message":{"id":"msg-2","model":"model-large","content":[{"type":"tool_use","id":"t2","name":"Agent","input":{"prompt":"PROMPT-MARKER helper task"}}],"usage":{"input_tokens":5,"output_tokens":120,"cache_read_input_tokens":38000,"cache_creation_input_tokens":2000}}}

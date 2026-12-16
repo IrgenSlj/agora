@@ -33,6 +33,8 @@ One line per step; git holds the detail.
 - **E8. Code library.** Every `pub` item as facts; `agora find`; one lexer, `agora-lex`.
 - **Preview.** The public page deploys from `main` on every push, marked as a draft; the
   repositories it draws are the variable `PREVIEW_REPOS`.
+- **E11. Session gauge.** `agora sessions`: names and counts per session, read only from folders
+  the user granted; `forget` takes a grant back; nothing stored.
 
 ## Next
 
@@ -49,30 +51,6 @@ Screen lane:
 
 Engine lane:
 
-- **E11. Session gauge.** Agora measures the work of coding agents, not only the code. It reads
-  the session records an agent keeps on disk (folders of JSON Lines files) and gives one summary
-  per session and per model and effort level, never one per request: requests and tokens (input,
-  output, cache read, cache write), counted once per request even when the record splits one
-  request over several lines; calls per tool and per skill; compactions (the agent summarising its
-  context to make room); helper agents; active time. A session belongs to the mapped repository
-  its records say it ran in; any other session is dropped at its first such record. Reading is a
-  tolerant allowlist: only known record types and fields are read; any other type is counted by
-  name and never opened, since some carry prompt text; a line that is not JSON is counted. Names
-  and counts only: no prompt, command, file text or account detail enters a summary. Summaries are
-  worked out on each run and never stored, so nothing reaches the log, `agora catalogue` or
-  `--public`. `agora sessions` shows one row per session; `--json` keeps the shape. It describes;
-  it does not rank settings, since settings follow the task. First use: sessions held at one effort
-  level against sessions that raise it only after a failed check.
-  **Permission first.** The record folders are named in the configuration, and Agora reads nothing
-  in one until the user grants it. `agora sessions` lists each folder not yet granted (path, files,
-  size), what it reads and what it never reads, and asks; only `y` or `yes` grants. A grant is kept
-  with its date in Agora's state folder. `agora sessions forget` revokes, one command as the grant
-  was one answer. With no terminal it refuses unless `--allow <folder>`, which grants for that run
-  only. *Done when* golden files pin the table and the JSON for a hand-made sample folder (two
-  sessions, one helper, one compaction, one request over several lines, one unknown type, one bad
-  line, one session from an unmapped folder); a test finds no prompt text in any output; without a
-  terminal and without `--allow` it reads nothing and exits 1 naming the folder; `forget` removes
-  the grant.
 - **E12. Session checks.** Rules over the session summaries for the waste shapes measured most
   often in our own records: waiting on CI or sleeping; the same file read three times with no edit
   between; effort changed mid-session, which voids the prompt cache. A command is matched against

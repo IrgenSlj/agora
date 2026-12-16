@@ -24,11 +24,12 @@ agora check      run the checks over the map; exit 1 when one fails; `agora chec
 agora catalogue  write the public crates as JSON (`-o FILE`); needs `"public": true` on a repository
 agora dupes      code that appears in more than one crate (`--min N` tokens); `agora dupes <repo>` for one
 agora find       public items whose name holds every word (`--json`); exit 1 when none
+agora sessions   what coding agents spent, one row per session; asks before it reads
 ```
 
 Status: early. See `PLAN.md` for the steps and `docs/architecture.md` for the design.
 
-`agora diff` is the only command that writes. It appends to `log.jsonl` in Agora's own state
+`agora diff` is the only command that writes facts. It appends to `log.jsonl` in Agora's own state
 folder (`$AGORA_STATE`, else `$XDG_STATE_HOME/agora`, else `~/.local/state/agora`). Each entry
 holds the facts added and removed, and the hash of the entry before it. See the log format in
 `docs/architecture.md`.
@@ -65,6 +66,20 @@ read, headings use a monospace face.
 { "v": 1,
   "repos": [ { "name": "alpha", "path": "~/alpha" } ],
   "font": "~/fonts/YourFont.woff2" }
+```
+
+`agora sessions` reads the session records coding agents keep on disk, from folders you name
+under `sessions`. It reads nothing in a folder until you grant it: it first shows what it would
+read and what it never reads (prompts, replies, commands, file contents, account details), then
+asks. Only `y` or `yes` grants; the grant and its date go to `sessions-grants.json` in the state
+folder, and `agora sessions forget` takes it back. Without a terminal it refuses, unless
+`--allow FOLDER` grants that folder for one run. Sessions from outside your mapped repositories
+are dropped, and the summaries are never stored or sent.
+
+```json
+{ "v": 1,
+  "repos": [ { "name": "alpha", "path": "~/alpha" } ],
+  "sessions": [ "~/agent-records" ] }
 ```
 
 Licence: `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`).

@@ -13,6 +13,8 @@ pub struct Config {
     pub font: Option<PathBuf>,
     /// The names of the repositories marked public.
     pub public: Vec<String>,
+    /// Folders of agent session records; read only once the user grants each.
+    pub sessions: Vec<PathBuf>,
 }
 
 /// A crate's place on the layers, given by the user.
@@ -58,6 +60,7 @@ struct File {
     repos: Vec<Entry>,
     plates: Vec<Plate>,
     font: Option<String>,
+    sessions: Vec<String>,
 }
 
 struct Entry {
@@ -75,10 +78,12 @@ impl FromJson for File {
             None => Vec::new(),
         };
         let font = o.opt::<String>("font")?;
+        let sessions = o.opt::<Vec<String>>("sessions")?.unwrap_or_default();
         Ok(File {
             repos,
             plates,
             font,
+            sessions,
         })
     }
 }
@@ -153,6 +158,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
             plates: Vec::new(),
             font: None,
             public: Vec::new(),
+            sessions: Vec::new(),
         });
     };
     let text = std::fs::read_to_string(path)
@@ -176,11 +182,12 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
         plates: file.plates,
         font: file.font.map(|f| expand(&f, home)),
         public,
+        sessions: file.sessions.iter().map(|f| expand(f, home)).collect(),
     })
 }
 
 /// Expands a leading `~/` from the home directory.
-fn expand(path: &str, home: Option<&Path>) -> PathBuf {
+pub fn expand(path: &str, home: Option<&Path>) -> PathBuf {
     match (path.strip_prefix("~/"), home) {
         (Some(rest), Some(h)) => h.join(rest),
         _ => PathBuf::from(path),
@@ -299,6 +306,16 @@ mod tests {
         let text = r#"{"v":1,"repos":[{"name":"a","path":"x","public":"yes"}]}"#;
         let err = load_text(text).expect_err("is bad");
         assert!(err.contains("repos[0].public: expected a boolean"), "{err}");
+    }
+
+    #[test]
+    fn session_folders_expand_home() {
+        let text = r#"{"v":1,"repos":[],"sessions":["~/records","/abs"]}"#;
+        let c = load_home(text, Some(Path::new("/h"))).expect("loads");
+        assert_eq!(
+            c.sessions,
+            vec![PathBuf::from("/h/records"), PathBuf::from("/abs")]
+        );
     }
 
     #[test]

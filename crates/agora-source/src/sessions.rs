@@ -1,0 +1,527 @@
+//! Agent session records: folders of JSON Lines files that coding agents keep on disk.
+//!
+//! The reader is a tolerant allowlist. It takes only names and counts from three record types
+//! (`assistant`, `user`, `system`); any other type is counted by name and nothing else is taken
+//! from it, since some carry prompt text. A line that is not JSON is counted. One request may be
+//! written over several lines, each with a copy of the same usage, so usage counts once per
+//! request. A file stops at its first record from outside every mapped repository.
+
+use crate::RepoConfig;
+use agora_model::agora_json::{self, Value};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::fmt;
+use std::io::BufRead;
+use std::path::{Path, PathBuf};
+
+/// A gap longer than this between records is idle time, not work.
+const IDLE_SECS: u64 = 20 * 60;
+
+/// Tokens and requests for one model, effort level and kind of agent within a session.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Group {
+    /// The model name as the records give it.
+    pub model: String,
+    /// The effort level, or `default` when the records give none.
+    pub effort: String,
+    /// True for helper agents the session started.
+    pub helper: bool,
+    /// Requests, each counted once.
+    pub requests: u64,
+    /// Input tokens read fresh.
+    pub input: u64,
+    /// Output tokens.
+    pub output: u64,
+    /// Input tokens read from the prompt cache.
+    pub cache_read: u64,
+    /// Input tokens written to the prompt cache.
+    pub cache_write: u64,
+}
+
+/// One session: names and counts only.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Session {
+    /// The session id from the records.
+    pub id: String,
+    /// The mapped repository it ran in.
+    pub repo: String,
+    /// The first record's time, RFC 3339 in UTC.
+    pub first: String,
+    /// The last record's time.
+    pub last: String,
+    /// Minutes with no gap over twenty minutes between records.
+    pub active_minutes: u64,
+    /// Messages the person typed (helpers excluded).
+    pub prompts: u64,
+    /// Times the agent summarised its context to make room.
+    pub compactions: u64,
+    /// Helper agents started.
+    pub helpers: u64,
+    /// Calls per tool.
+    pub tools: BTreeMap<String, u64>,
+    /// Calls per skill.
+    pub skills: BTreeMap<String, u64>,
+    /// One group per model, effort level and kind of agent.
+    pub groups: Vec<Group>,
+}
+
+/// What a scan found.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Scan {
+    /// Sessions in mapped repositories, oldest first.
+    pub sessions: Vec<Session>,
+    /// Files opened.
+    pub files: u64,
+    /// Files dropped at their first record because it came from outside the mapped repositories.
+    pub unmapped_files: u64,
+    /// Lines that were not JSON objects.
+    pub bad_lines: u64,
+    /// Records of a type the reader does not read, by type name.
+    pub other_types: BTreeMap<String, u64>,
+}
+
+/// Why a session folder could not be read.
+#[derive(Debug)]
+pub enum SessionError {
+    /// A file or folder could not be read.
+    Read {
+        /// Where.
+        path: PathBuf,
+        /// What the system said.
+        message: String,
+    },
+}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SessionError::Read { path, message } => {
+                write!(f, "cannot read {}: {message}", path.display())
+            }
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}
+
+#[derive(Default)]
+struct Acc {
+    repo: String,
+    stamps: Vec<u64>,
+    seen: HashSet<String>,
+    prompts: u64,
+    compactions: u64,
+    helper_ids: BTreeSet<String>,
+    tools: BTreeMap<String, u64>,
+    skills: BTreeMap<String, u64>,
+    groups: BTreeMap<(String, String, bool), Group>,
+}
+
+/// Builds a [`Scan`] one file at a time. Pure: the caller does the reading.
+pub struct Reader<'a> {
+    repos: &'a [RepoConfig],
+    sessions: BTreeMap<String, Acc>,
+    scan: Scan,
+}
+
+/// What to do with the rest of a file.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Next {
+    /// Keep reading.
+    More,
+    /// Stop: the file is from outside every mapped repository.
+    Stop,
+}
+
+impl<'a> Reader<'a> {
+    /// A reader for sessions run inside `repos`.
+    pub fn new(repos: &'a [RepoConfig]) -> Self {
+        Reader {
+            repos,
+            sessions: BTreeMap::new(),
+            scan: Scan::default(),
+        }
+    }
+
+    /// Starts a new file.
+    pub fn start_file(&mut self) {
+        self.scan.files += 1;
+    }
+
+    /// Reads one line of the current file; `fallback_id` names its session when records do not.
+    pub fn line(&mut self, line: &str, fallback_id: &str) -> Next {
+        let line = line.trim();
+        if line.is_empty() {
+            return Next::More;
+        }
+        let Ok(record) = agora_json::parse(line) else {
+            self.scan.bad_lines += 1;
+            return Next::More;
+        };
+        let Some(kind) = record.get("type").and_then(Value::as_str) else {
+            self.scan.bad_lines += 1;
+            return Next::More;
+        };
+        if !matches!(kind, "assistant" | "user" | "system") {
+            *self.scan.other_types.entry(kind.to_string()).or_default() += 1;
+            return Next::More;
+        }
+        let id = text(&record, "sessionId")
+            .unwrap_or(fallback_id)
+            .to_string();
+        let repo = match text(&record, "cwd") {
+            Some(cwd) => match self.repo_of(cwd) {
+                Some(r) => r.to_string(),
+                None => {
+                    self.scan.unmapped_files += 1;
+                    return Next::Stop;
+                }
+            },
+            None => match self.sessions.get(&id) {
+                Some(acc) => acc.repo.clone(),
+                None => return Next::More,
+            },
+        };
+        let acc = self.sessions.entry(id).or_default();
+        if acc.repo.is_empty() {
+            acc.repo = repo;
+        }
+        take(acc, kind, &record);
+        Next::More
+    }
+
+    /// The repository whose folder holds `cwd`; the deepest wins.
+    fn repo_of(&self, cwd: &str) -> Option<&str> {
+        let cwd = Path::new(cwd);
+        self.repos
+            .iter()
+            .filter(|r| cwd.starts_with(&r.path))
+            .max_by_key(|r| r.path.components().count())
+            .map(|r| r.name.as_str())
+    }
+
+    /// The finished scan.
+    pub fn finish(mut self) -> Scan {
+        let mut out: Vec<Session> = std::mem::take(&mut self.sessions)
+            .into_iter()
+            .map(|(id, acc)| session(id, acc))
+            .collect();
+        out.sort_by(|a, b| (&a.first, &a.id).cmp(&(&b.first, &b.id)));
+        self.scan.sessions = out;
+        self.scan
+    }
+}
+
+fn text<'v>(v: &'v Value, key: &str) -> Option<&'v str> {
+    v.get(key).and_then(Value::as_str)
+}
+
+fn count(v: Option<&Value>) -> u64 {
+    v.and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// Takes the names and counts from one record of a read type.
+fn take(acc: &mut Acc, kind: &str, record: &Value) {
+    if let Some(at) = text(record, "timestamp").and_then(seconds) {
+        acc.stamps.push(at);
+    }
+    let helper = record.get("isSidechain").and_then(Value::as_bool) == Some(true);
+    if helper && let Some(agent) = text(record, "agentId") {
+        acc.helper_ids.insert(agent.to_string());
+    }
+    let message = record.get("message");
+    match kind {
+        "system" => {
+            if text(record, "subtype") == Some("compact_boundary") {
+                acc.compactions += 1;
+            }
+        }
+        "user" => {
+            let typed = message
+                .and_then(|m| m.get("content"))
+                .and_then(Value::as_str);
+            if !helper && typed.is_some() {
+                acc.prompts += 1;
+            }
+        }
+        _ => take_reply(acc, record, message, helper),
+    }
+}
+
+fn take_reply(acc: &mut Acc, record: &Value, message: Option<&Value>, helper: bool) {
+    let Some(message) = message else { return };
+    if let Some(blocks) = message.get("content").and_then(Value::as_array) {
+        for b in blocks {
+            if text(b, "type") != Some("tool_use") {
+                continue;
+            }
+            let name = tool_name(text(b, "name").unwrap_or("?"));
+            if name == "Skill" {
+                let skill = b.get("input").and_then(|i| text(i, "skill")).unwrap_or("?");
+                *acc.skills.entry(skill.to_string()).or_default() += 1;
+            }
+            *acc.tools.entry(name).or_default() += 1;
+        }
+    }
+    let request = text(record, "requestId").or_else(|| text(message, "id"));
+    if let Some(r) = request
+        && !acc.seen.insert(r.to_string())
+    {
+        return;
+    }
+    let model = text(message, "model").unwrap_or("?").to_string();
+    let effort = text(record, "effort").unwrap_or("default").to_string();
+    let g = acc
+        .groups
+        .entry((model.clone(), effort.clone(), helper))
+        .or_insert_with(|| Group {
+            model,
+            effort,
+            helper,
+            ..Group::default()
+        });
+    let usage = message.get("usage");
+    let field = |k: &str| count(usage.and_then(|u| u.get(k)));
+    g.requests += 1;
+    g.input += field("input_tokens");
+    g.output += field("output_tokens");
+    g.cache_read += field("cache_read_input_tokens");
+    g.cache_write += field("cache_creation_input_tokens");
+}
+
+/// Tools served by an outside server are counted per server: `mcp__srv__tool` becomes `mcp:srv`.
+fn tool_name(name: &str) -> String {
+    match name.strip_prefix("mcp__") {
+        Some(rest) => format!("mcp:{}", rest.split("__").next().unwrap_or(rest)),
+        None => name.to_string(),
+    }
+}
+
+fn session(id: String, mut acc: Acc) -> Session {
+    acc.stamps.sort_unstable();
+    let first = acc
+        .stamps
+        .first()
+        .map_or(String::new(), |s| agora_model::rfc3339(*s));
+    let last = acc
+        .stamps
+        .last()
+        .map_or(String::new(), |s| agora_model::rfc3339(*s));
+    let active: u64 = acc
+        .stamps
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .filter(|gap| *gap < IDLE_SECS)
+        .sum();
+    Session {
+        id,
+        repo: acc.repo,
+        first,
+        last,
+        active_minutes: active / 60,
+        prompts: acc.prompts,
+        compactions: acc.compactions,
+        helpers: acc.helper_ids.len() as u64,
+        tools: acc.tools,
+        skills: acc.skills,
+        groups: acc.groups.into_values().collect(),
+    }
+}
+
+/// Unix seconds from an RFC 3339 time in UTC (`2026-12-16T03:02:11.123Z`); fractions dropped.
+pub fn seconds(at: &str) -> Option<u64> {
+    let b = at.as_bytes();
+    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || !at.ends_with('Z') {
+        return None;
+    }
+    let num = |r: std::ops::Range<usize>| at.get(r)?.parse::<i64>().ok();
+    let (y, m, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
+    let (h, min, s) = (num(11..13)?, num(14..16)?, num(17..19)?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || h > 23 || min > 59 || s > 60 {
+        return None;
+    }
+    // Days-from-civil: turns a calendar date into a day count since 1970-01-01.
+    let y = y - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    u64::try_from(days * 86_400 + h * 3600 + min * 60 + s).ok()
+}
+
+/// Every `.jsonl` file under `folder`, sorted; symbolic links are not followed.
+pub fn files(folder: &Path) -> Result<Vec<(PathBuf, u64)>, SessionError> {
+    let mut out = Vec::new();
+    let mut todo = vec![folder.to_path_buf()];
+    while let Some(dir) = todo.pop() {
+        let read = std::fs::read_dir(&dir).map_err(|e| SessionError::Read {
+            path: dir.clone(),
+            message: e.to_string(),
+        })?;
+        for entry in read.flatten() {
+            let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
+            let path = entry.path();
+            if meta.is_dir() {
+                todo.push(path);
+            } else if meta.is_file() && path.extension().is_some_and(|e| e == "jsonl") {
+                out.push((path, meta.len()));
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// Reads every session file under each folder.
+pub fn scan(folders: &[PathBuf], repos: &[RepoConfig]) -> Result<Scan, SessionError> {
+    let mut reader = Reader::new(repos);
+    for folder in folders {
+        for (path, _) in files(folder)? {
+            read_file(&mut reader, &path)?;
+        }
+    }
+    Ok(reader.finish())
+}
+
+fn read_file(reader: &mut Reader<'_>, path: &Path) -> Result<(), SessionError> {
+    let err = |e: std::io::Error| SessionError::Read {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    };
+    let file = std::fs::File::open(path).map_err(err)?;
+    let fallback = path
+        .file_stem()
+        .map_or(String::new(), |s| s.to_string_lossy().into_owned());
+    reader.start_file();
+    let mut lines = std::io::BufReader::new(file);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        if lines.read_until(b'\n', &mut buf).map_err(err)? == 0 {
+            return Ok(());
+        }
+        if reader.line(&String::from_utf8_lossy(&buf), &fallback) == Next::Stop {
+            return Ok(());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repos() -> Vec<RepoConfig> {
+        vec![RepoConfig {
+            name: "app".into(),
+            path: PathBuf::from("/w/app"),
+        }]
+    }
+
+    fn read(lines: &[&str]) -> Scan {
+        let repos = repos();
+        let mut r = Reader::new(&repos);
+        r.start_file();
+        for l in lines {
+            if r.line(l, "f") == Next::Stop {
+                break;
+            }
+        }
+        r.finish()
+    }
+
+    const REPLY: &str = r#"{"type":"assistant","sessionId":"s1","cwd":"/w/app/src","requestId":"r1","effort":"high","timestamp":"2026-12-16T10:00:00.500Z","message":{"model":"m1","content":[{"type":"tool_use","name":"Read","input":{"file_path":"/w/app/a.rs"}}],"usage":{"input_tokens":3,"output_tokens":5,"cache_read_input_tokens":100,"cache_creation_input_tokens":7}}}"#;
+
+    #[test]
+    fn usage_counts_once_per_request_tools_every_line() {
+        let s = read(&[REPLY, REPLY]);
+        let g = &s.sessions[0].groups[0];
+        assert_eq!(
+            (g.requests, g.input, g.output, g.cache_read, g.cache_write),
+            (1, 3, 5, 100, 7)
+        );
+        assert_eq!(s.sessions[0].tools["Read"], 2);
+        assert_eq!(
+            (g.model.as_str(), g.effort.as_str(), g.helper),
+            ("m1", "high", false)
+        );
+    }
+
+    #[test]
+    fn other_types_and_bad_lines_are_counted_not_read() {
+        let s = read(&[
+            r#"{"type":"ai-title","sessionId":"s1","title":"SECRET"}"#,
+            "not json",
+            r#"[1,2]"#,
+            REPLY,
+        ]);
+        assert_eq!(s.other_types["ai-title"], 1);
+        assert_eq!(s.bad_lines, 2);
+        assert_eq!(s.sessions.len(), 1);
+    }
+
+    #[test]
+    fn a_file_from_elsewhere_stops_at_its_first_record() {
+        let away = REPLY.replace("/w/app/src", "/w/other");
+        let s = read(&[&away, REPLY]);
+        assert_eq!(s.unmapped_files, 1);
+        assert!(s.sessions.is_empty());
+    }
+
+    #[test]
+    fn prompts_compactions_helpers_and_skills() {
+        let s = read(&[
+            r#"{"type":"user","sessionId":"s1","cwd":"/w/app","message":{"content":"hello"}}"#,
+            r#"{"type":"user","sessionId":"s1","cwd":"/w/app","isSidechain":true,"agentId":"h1","message":{"content":"task"}}"#,
+            r#"{"type":"user","sessionId":"s1","cwd":"/w/app","message":{"content":[{"type":"tool_result"}]}}"#,
+            r#"{"type":"system","sessionId":"s1","cwd":"/w/app","subtype":"compact_boundary"}"#,
+            r#"{"type":"assistant","sessionId":"s1","cwd":"/w/app","isSidechain":true,"agentId":"h1","requestId":"r2","message":{"model":"m2","content":[{"type":"tool_use","name":"Skill","input":{"skill":"push"}},{"type":"tool_use","name":"mcp__srv__do"}]}}"#,
+        ]);
+        let x = &s.sessions[0];
+        assert_eq!((x.prompts, x.compactions, x.helpers), (1, 1, 1));
+        assert_eq!(x.skills["push"], 1);
+        assert_eq!(x.tools["mcp:srv"], 1);
+        assert!(x.groups[0].helper);
+        assert_eq!(x.groups[0].effort, "default");
+    }
+
+    #[test]
+    fn active_time_skips_idle_gaps() {
+        let at = |t: &str| {
+            REPLY
+                .replace("2026-12-16T10:00:00.500Z", t)
+                .replace("r1", t)
+        };
+        let s = read(&[
+            &at("2026-12-16T10:00:00Z"),
+            &at("2026-12-16T10:10:00Z"),
+            &at("2026-12-16T11:10:00Z"),
+            &at("2026-12-16T11:15:00Z"),
+        ]);
+        let x = &s.sessions[0];
+        assert_eq!(x.active_minutes, 15);
+        assert_eq!(
+            (x.first.as_str(), x.last.as_str()),
+            ("2026-12-16T10:00:00Z", "2026-12-16T11:15:00Z")
+        );
+    }
+
+    #[test]
+    fn seconds_round_trips_with_rfc3339() {
+        for t in [
+            "1970-01-01T00:00:00Z",
+            "2000-02-29T12:34:56Z",
+            "2026-12-16T03:02:11Z",
+        ] {
+            assert_eq!(agora_model::rfc3339(seconds(t).expect("parses")), t);
+        }
+        assert_eq!(
+            seconds("2026-12-16T03:02:11.999Z"),
+            seconds("2026-12-16T03:02:11Z")
+        );
+        assert_eq!(seconds("2026-13-01T00:00:00Z"), None);
+        assert_eq!(seconds("yesterday"), None);
+    }
+}

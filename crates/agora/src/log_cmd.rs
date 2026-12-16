@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 /// The folder for Agora's own state: `$AGORA_STATE`, else `$XDG_STATE_HOME/agora`,
 /// else `~/.local/state/agora`.
-fn state_dir() -> Result<PathBuf, String> {
+pub(crate) fn state_dir() -> Result<PathBuf, String> {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
     if let Some(dir) = var("AGORA_STATE") {
         return Ok(PathBuf::from(dir));

@@ -612,3 +612,143 @@ fn catalogue_carries_the_items() {
         "{text}"
     );
 }
+
+/// Copies the sample session folder into `dir`, placing its sessions in the fixture repository.
+fn session_fixture(dir: &Path) -> PathBuf {
+    let repo = std::fs::canonicalize(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../agora-source/tests/fixtures/ws"),
+    )
+    .expect("fixture exists");
+    let quoted = |p: &Path| format!("{:?}", p.to_string_lossy());
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sessions");
+    let out = dir.join("records");
+    for rel in [
+        "proj-a/s1.jsonl",
+        "proj-a/s1/subagents/agent-h1.jsonl",
+        "proj-a/s2.jsonl",
+        "proj-b/s3.jsonl",
+    ] {
+        let text = std::fs::read_to_string(src.join(rel)).expect("fixture file");
+        let text = text
+            .replace("\"@REPO@\"", &quoted(&repo))
+            .replace("\"@SUB@\"", &quoted(&repo.join("src")));
+        let to = out.join(rel);
+        std::fs::create_dir_all(to.parent().expect("parent")).expect("dir");
+        std::fs::write(to, text).expect("write");
+    }
+    out
+}
+
+/// A scratch folder with session records, a configuration naming them and an empty state.
+fn sessions_setup(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+    let dir = scratch(name);
+    let records = session_fixture(&dir);
+    let config = config_with(
+        &dir,
+        &format!(r#","sessions":[{:?}]"#, records.to_string_lossy()),
+    );
+    let state = dir.join("state");
+    let _ = std::fs::remove_dir_all(&state);
+    (records, config, state)
+}
+
+fn golden(name: &str, actual: &str) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(name);
+    if std::env::var("AGORA_BLESS").is_ok_and(|v| v == "1") {
+        std::fs::write(&path, actual).expect("write golden");
+        return;
+    }
+    let want = std::fs::read_to_string(&path).expect("golden file exists; run with AGORA_BLESS=1");
+    assert_eq!(
+        actual, want,
+        "{name} differs; run with AGORA_BLESS=1 to update"
+    );
+}
+
+const MARKERS: [&str; 5] = [
+    "PROMPT-MARKER",
+    "REPLY-MARKER",
+    "COMMAND-MARKER",
+    "FILE-MARKER",
+    "TITLE-MARKER",
+];
+
+#[test]
+fn sessions_without_a_terminal_or_allow_read_nothing() {
+    let (records, config, state) = sessions_setup("sessions-refuse");
+    let out = run(&config, Some(&state), &["sessions"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains(&*records.to_string_lossy()), "{err}");
+    assert!(err.contains("nothing read"), "{err}");
+    assert!(err.contains("4 record files"), "{err}");
+    assert!(!state.join("sessions-grants.json").exists());
+}
+
+#[test]
+fn sessions_table_and_json_hold_names_and_counts_only() {
+    let (records, config, state) = sessions_setup("sessions-golden");
+    let allow = records.to_string_lossy().into_owned();
+    let table = run(&config, Some(&state), &["sessions", "--allow", &allow]);
+    let json = run(
+        &config,
+        Some(&state),
+        &["sessions", "--json", "--allow", &allow],
+    );
+    assert!(table.status.success() && json.status.success());
+    let table_text = String::from_utf8_lossy(&table.stdout).into_owned();
+    let json_text = String::from_utf8_lossy(&json.stdout).into_owned();
+    golden("sessions.txt", &table_text);
+    golden("sessions.json", &json_text);
+    for out in [&table, &json] {
+        for text in [&out.stdout, &out.stderr] {
+            let text = String::from_utf8_lossy(text);
+            for m in MARKERS {
+                assert!(!text.contains(m), "{m} leaked: {text}");
+            }
+        }
+    }
+    assert!(
+        !state.join("sessions-grants.json").exists(),
+        "--allow stores nothing"
+    );
+}
+
+#[test]
+fn a_stored_grant_reads_and_forget_takes_it_back() {
+    let (records, config, state) = sessions_setup("sessions-forget");
+    std::fs::create_dir_all(&state).expect("state");
+    let grants = state.join("sessions-grants.json");
+    std::fs::write(
+        &grants,
+        format!(
+            r#"{{"v":1,"grants":[{{"folder":{:?},"granted":"2026-12-16T00:00:00Z"}}]}}"#,
+            records.to_string_lossy()
+        ),
+    )
+    .expect("grants");
+    assert!(run(&config, Some(&state), &["sessions"]).status.success());
+    let out = run(&config, Some(&state), &["sessions", "forget"]);
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("agora: forgot "));
+    let left = std::fs::read_to_string(&grants).expect("grants");
+    assert!(!left.contains("records"), "{left}");
+    assert_eq!(
+        run(&config, Some(&state), &["sessions"]).status.code(),
+        Some(1)
+    );
+}
+
+#[test]
+fn sessions_allow_must_name_a_configured_folder() {
+    let (_, config, state) = sessions_setup("sessions-allow");
+    let out = run(
+        &config,
+        Some(&state),
+        &["sessions", "--allow", "/not/configured"],
+    );
+    assert_eq!(out.status.code(), Some(2));
+}
