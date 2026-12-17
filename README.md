@@ -35,6 +35,10 @@ folder (`$AGORA_STATE`, else `$XDG_STATE_HOME/agora`, else `~/.local/state/agora
 holds the facts added and removed, and the hash of the entry before it. See the log format in
 `docs/architecture.md`.
 
+`agora diff`, `agora check`, `agora catalogue` and `agora draw --public` need a complete scan. If a
+repository or a file they need cannot be read, they say which, exit 1 and write nothing. The
+other commands show what they could read and print a warning.
+
 `agora diff --public` keeps a second log, `public-log.jsonl`, of only what the catalogue may
 publish: names, kinds, layers, stated text and public items, never a path, branch or head.
 `agora log --public` reads it. This repository's preview workflow runs it every day and adds each

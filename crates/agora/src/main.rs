@@ -190,39 +190,90 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
     Ok(a)
 }
 
+/// Something a scan could not read. The facts it would have given are missing.
+struct Problem {
+    /// The source that failed, or `None` when the repository's folder cannot be read.
+    source: Option<&'static str>,
+    /// What to tell the person.
+    line: String,
+}
+
+/// What a scan found, and what it could not read.
+#[derive(Default)]
+struct Scan {
+    facts: Vec<Fact>,
+    problems: Vec<Problem>,
+}
+
+/// The sources public output is made from.
+const PUBLIC_SOURCES: [&str; 1] = ["cargo"];
+/// The sources the checks read.
+const CHECK_SOURCES: [&str; 2] = ["cargo", "files"];
+
 /// Scans every repository in parallel, all sources per repository.
-fn scan(repos: &[RepoConfig]) -> Vec<Fact> {
-    let sources = agora_source::builtin();
-    std::thread::scope(|s| {
+fn scan(repos: &[RepoConfig], sources: &[Box<dyn Source + Send + Sync>]) -> Scan {
+    let each: Vec<Scan> = std::thread::scope(|s| {
         let handles: Vec<_> = repos
             .iter()
-            .map(|repo| {
-                let sources = &sources;
-                s.spawn(move || scan_repo(sources, repo))
-            })
+            .map(|repo| s.spawn(move || scan_repo(sources, repo)))
             .collect();
         handles
             .into_iter()
-            .flat_map(|h| h.join().expect("a scan thread does not panic"))
+            .map(|h| h.join().expect("a scan thread does not panic"))
             .collect()
-    })
+    });
+    let mut all = Scan::default();
+    for one in each {
+        all.facts.extend(one.facts);
+        all.problems.extend(one.problems);
+    }
+    all
 }
 
-fn scan_repo(sources: &[Box<dyn Source + Send + Sync>], repo: &RepoConfig) -> Vec<Fact> {
-    let mut facts = Vec::new();
+fn scan_repo(sources: &[Box<dyn Source + Send + Sync>], repo: &RepoConfig) -> Scan {
+    let mut out = Scan::default();
+    if let Err(e) = std::fs::read_dir(&repo.path) {
+        out.problems.push(Problem {
+            source: None,
+            line: format!("cannot read {}: {}: {e}", repo.name, repo.path.display()),
+        });
+    }
     for source in sources {
         match source.scan(repo) {
-            Ok(f) => facts.extend(f),
-            Err(e) => facts.push(Fact::new(
-                &format!("repo:{}", repo.name),
-                &format!("{}.error", source.name()),
-                json!(e.to_string()),
-                source.name(),
-                &now_rfc3339(),
-            )),
+            Ok(f) => out.facts.extend(f),
+            Err(e) => {
+                out.facts.push(Fact::new(
+                    &format!("repo:{}", repo.name),
+                    &format!("{}.error", source.name()),
+                    json!(e.to_string()),
+                    source.name(),
+                    &now_rfc3339(),
+                ));
+                out.problems.push(Problem {
+                    source: Some(source.name()),
+                    line: format!("{} could not read {}: {e}", source.name(), repo.name),
+                });
+            }
         }
     }
-    facts
+    out
+}
+
+/// Refuses a scan with a problem in a source the command needs. A published page, a log entry
+/// or a verdict made from part of the facts would be wrong without saying so.
+fn require_complete(problems: &[Problem], needs: &[&str]) -> Result<(), Failure> {
+    let lines: Vec<&str> = problems
+        .iter()
+        .filter(|p| p.source.is_none_or(|s| needs.contains(&s)))
+        .map(|p| p.line.as_str())
+        .collect();
+    if lines.is_empty() {
+        return Ok(());
+    }
+    Err(Failure::Error(format!(
+        "the scan is not complete, so there is no result\n  {}",
+        lines.join("\n  ")
+    )))
 }
 
 fn status_json(graph: &Graph) -> Value {
@@ -443,7 +494,7 @@ fn run() -> Result<ExitCode, Failure> {
     let cwd = std::env::current_dir().map_err(|e| Failure::Error(e.to_string()))?;
     let config =
         config::load(config_path.as_deref(), home.as_deref(), &cwd).map_err(Failure::Error)?;
-    let repos = config.repos;
+    let mut repos = config.repos;
     if command == Some("sessions") {
         let home = home.as_deref();
         let allow: Vec<PathBuf> = args
@@ -466,8 +517,33 @@ fn run() -> Result<ExitCode, Failure> {
     }
 
     let started = Instant::now();
-    let mut facts = scan(&repos);
-    facts.extend(config::plate_facts(&config.plates));
+    let mut sources = agora_source::builtin();
+    let mut plates = config::plate_facts(&config.plates);
+    if wants_public {
+        repos.retain(|r| config.public.contains(&r.name));
+        sources.retain(|s| PUBLIC_SOURCES.contains(&s.name()));
+        let of_public = |f: &Fact| {
+            let id = f.subject.strip_prefix("crate:").unwrap_or_default();
+            id.rsplit_once('/')
+                .is_some_and(|(repo, _)| repos.iter().any(|r| r.name == repo))
+        };
+        plates.retain(of_public);
+    }
+    let names: Vec<&str> = sources.iter().map(|s| s.name()).collect();
+    let Scan {
+        mut facts,
+        problems,
+    } = scan(&repos, &sources);
+    facts.extend(plates);
+    match command {
+        Some("diff" | "catalogue") => require_complete(&problems, &names)?,
+        Some("draw") if args.public => require_complete(&problems, &names)?,
+        Some("check") => require_complete(&problems, &CHECK_SOURCES)?,
+        _ => {}
+    }
+    for p in &problems {
+        eprintln!("agora: warning: {}", p.line);
+    }
     if command == Some("diff") && !args.public {
         return log_cmd::diff(&facts, repos.len(), args.json, false, &style)
             .map_err(Failure::Error);
@@ -482,11 +558,6 @@ fn run() -> Result<ExitCode, Failure> {
         let touches = sessions_cmd::granted_touches(&config.sessions, &repos)?;
         facts.extend(spend::facts(&graph, &touches, &now_rfc3339()));
         graph = Graph::from_facts(&facts, &roots);
-    }
-    if matches!(command, Some("draw" | "catalogue" | "diff")) {
-        for line in read_errors(&facts) {
-            eprintln!("agora: warning: {line}");
-        }
     }
     if command == Some("diff") {
         let public = catalogue_cmd::facts(&graph, &config.public);
@@ -597,20 +668,6 @@ pub(crate) fn write_out(text: &str) -> Result<(), String> {
         }
         _ => Ok(()),
     }
-}
-
-/// The repositories a source could not read, one line each. A page or a catalogue
-/// leaves them out, so the commands that write one say so.
-fn read_errors(facts: &[Fact]) -> Vec<String> {
-    facts
-        .iter()
-        .filter(|f| f.key.ends_with(".error"))
-        .map(|f| {
-            let repo = f.subject.strip_prefix("repo:").unwrap_or(&f.subject);
-            let why = f.value.as_str().unwrap_or("unknown error");
-            format!("{} could not read {repo}: {why}", f.source)
-        })
-        .collect()
 }
 
 /// Reads the heading font, or says why it cannot be used and goes on without it.

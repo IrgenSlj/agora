@@ -1,5 +1,6 @@
 //! Reads Rust source: which files a crate has, and its public items.
 
+use crate::SourceError;
 use agora_lex::{Kind, Token, tokens};
 use std::path::{Path, PathBuf};
 
@@ -15,32 +16,37 @@ pub struct Item {
 }
 
 /// Every `.rs` file under `dir`, as paths relative to it, in name order.
-/// Skips `target` folders, hidden folders and folders of other crates.
-pub fn files(dir: &Path) -> Vec<PathBuf> {
-    fn walk(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(root.join(rel)) else {
-            return;
+/// Skips `target` folders, hidden folders and folders of other crates. A folder that
+/// cannot be read is an error, so a list is never silently short.
+pub fn files(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
+    fn walk(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(), SourceError> {
+        let here = root.join(rel);
+        let fail = |e: std::io::Error| SourceError::Read {
+            path: here.clone(),
+            message: e.to_string(),
         };
-        for entry in entries.flatten() {
+        for entry in std::fs::read_dir(&here).map_err(fail)? {
+            let entry = entry.map_err(fail)?;
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = rel.join(&name);
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
+            let kind = entry.file_type().map_err(fail)?;
             if kind.is_dir() {
-                let own = root.join(&path).join("Cargo.toml").exists();
-                if name != "target" && !name.starts_with('.') && !own {
-                    walk(root, &path, out);
+                if name == "target" || name.starts_with('.') {
+                    continue;
+                }
+                if !root.join(&path).join("Cargo.toml").exists() {
+                    walk(root, &path, out)?;
                 }
             } else if kind.is_file() && name.ends_with(".rs") {
                 out.push(path);
             }
         }
+        Ok(())
     }
     let mut out = Vec::new();
-    walk(dir, Path::new(""), &mut out);
+    walk(dir, Path::new(""), &mut out)?;
     out.sort();
-    out
+    Ok(out)
 }
 
 fn is(t: Option<&Token<'_>>, kind: Kind, text: &str) -> bool {
@@ -158,6 +164,29 @@ mod tests {
 
     fn one(kind: &'static str, name: &str) -> Vec<(&'static str, String)> {
         vec![(kind, name.to_string())]
+    }
+
+    #[test]
+    fn what_cannot_be_read_is_an_error_and_not_a_shorter_list() {
+        let dir = std::env::temp_dir().join(format!("agora-rust-read-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("folder.rs")).expect("temp dir");
+        std::fs::write(dir.join("a.rs"), "pub fn a() {}").expect("write");
+        std::fs::write(dir.join("b.rs"), [0xff, 0xfe]).expect("write");
+        let listed = files(&dir);
+        let folder = files(&dir.join("a.rs"));
+        let gone = crate::source_text(&dir.join("folder.rs"));
+        let foreign = crate::source_text(&dir.join("b.rs"));
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+        assert_eq!(
+            listed.expect("reads"),
+            [Path::new("a.rs"), Path::new("b.rs")]
+        );
+        assert!(
+            matches!(folder, Err(SourceError::Read { .. })),
+            "{folder:?}"
+        );
+        assert!(matches!(gone, Err(SourceError::Read { .. })), "{gone:?}");
+        assert_eq!(foreign.expect("reads"), None);
     }
 
     #[test]

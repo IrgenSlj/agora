@@ -33,6 +33,15 @@ pub enum SourceError {
     },
     /// Output was not what was expected.
     Parse(String),
+    /// A program ran and failed; the first line of what it said.
+    Failed(String),
+    /// A file or folder that is there could not be read.
+    Read {
+        /// The path involved.
+        path: PathBuf,
+        /// What the system said.
+        message: String,
+    },
 }
 
 impl fmt::Display for SourceError {
@@ -42,6 +51,10 @@ impl fmt::Display for SourceError {
                 write!(f, "could not run {program}: {message}")
             }
             SourceError::Parse(m) => write!(f, "unexpected output: {m}"),
+            SourceError::Failed(m) => f.write_str(m),
+            SourceError::Read { path, message } => {
+                write!(f, "cannot read {}: {message}", path.display())
+            }
         }
     }
 }
@@ -52,7 +65,8 @@ impl std::error::Error for SourceError {}
 pub trait Source {
     /// Short name, recorded on every fact.
     fn name(&self) -> &'static str;
-    /// Reads one repository. It never changes it.
+    /// Reads one repository. It never changes it. What is legitimately absent gives fewer
+    /// facts; what is there and cannot be read is an error, never a shorter list.
     fn scan(&self, repo: &RepoConfig) -> Result<Vec<Fact>, SourceError>;
 }
 
@@ -63,6 +77,37 @@ pub fn builtin() -> Vec<Box<dyn Source + Send + Sync>> {
         Box::new(cargo::Cargo),
         Box::new(files::Files),
     ]
+}
+
+/// The result of a read, with `None` for a path that is not there.
+pub(crate) fn present<T>(
+    path: &std::path::Path,
+    read: std::io::Result<T>,
+) -> Result<Option<T>, SourceError> {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    match read {
+        Ok(t) => Ok(Some(t)),
+        Err(e) if matches!(e.kind(), NotFound | NotADirectory) => Ok(None),
+        Err(e) => Err(SourceError::Read {
+            path: path.to_path_buf(),
+            message: e.to_string(),
+        }),
+    }
+}
+
+/// The text of a source file. `None` when it is not UTF-8: it is then not Rust.
+pub(crate) fn source_text(path: &std::path::Path) -> Result<Option<String>, SourceError> {
+    let bytes = std::fs::read(path).map_err(|e| SourceError::Read {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    })?;
+    Ok(String::from_utf8(bytes).ok())
+}
+
+/// The first line a failed program wrote to its error output.
+pub(crate) fn failed(program: &str, ran: &Ran) -> SourceError {
+    let line = ran.stderr.lines().find(|l| !l.trim().is_empty());
+    SourceError::Failed(line.map_or_else(|| format!("{program} failed"), str::to_string))
 }
 
 /// What a finished program left behind.

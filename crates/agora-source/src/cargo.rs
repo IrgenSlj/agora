@@ -1,6 +1,6 @@
 //! Reads the crates of a Cargo workspace with `cargo metadata`, offline and locked.
 
-use crate::{RepoConfig, Source, SourceError, run, rust};
+use crate::{RepoConfig, Source, SourceError, failed, present, run, rust, source_text};
 use agora_model::agora_json::{self, Object};
 use agora_model::{Fact, Value, json, now_rfc3339};
 use std::collections::BTreeMap;
@@ -44,27 +44,23 @@ impl Source for Cargo {
             &repo.path,
         )?;
         if !ran.ok {
-            let line = ran.stderr.lines().next().unwrap_or("cargo metadata failed");
-            return Ok(vec![Fact::new(
-                &repo_subject,
-                "cargo.error",
-                json!(line),
-                "cargo",
-                &at,
-            )]);
+            return Err(failed("cargo metadata", &ran));
         }
         let meta = agora_json::parse(&ran.stdout).map_err(|e| SourceError::Parse(e.to_string()))?;
+        let missing = |what: &str| SourceError::Parse(format!("cargo metadata has no {what}"));
         let packages = field(&meta, "packages")
             .as_array()
-            .map_or(&[][..], Vec::as_slice);
+            .ok_or_else(|| missing("packages"))?;
         let root = std::fs::canonicalize(&repo.path).unwrap_or_else(|_| repo.path.clone());
 
         // Directory of every workspace package, to tell in-workspace deps from others.
         let mut dirs: BTreeMap<PathBuf, String> = BTreeMap::new();
         for p in packages {
-            if let (Some(name), Some(dir)) = (field(p, "name").as_str(), manifest_dir(p)) {
-                dirs.insert(dir, name.to_string());
-            }
+            let name = field(p, "name")
+                .as_str()
+                .ok_or_else(|| missing("package name"))?;
+            let dir = manifest_dir(p).ok_or_else(|| missing("manifest path"))?;
+            dirs.insert(dir, name.to_string());
         }
 
         let mut facts = vec![Fact::new(
@@ -105,7 +101,7 @@ impl Source for Cargo {
             targets.sort_unstable();
             targets.dedup();
             put("cargo.targets", json!(targets));
-            if let Some(modules) = modules(p) {
+            if let Some(modules) = modules(p)? {
                 put("cargo.modules", json!(modules));
             }
             let plate = field(field(p, "metadata"), "agora");
@@ -142,7 +138,7 @@ impl Source for Cargo {
                 "cargo.manifest_dir",
                 json!(rel.to_string_lossy().into_owned()),
             );
-            if let Some((items, lines)) = read_items(&dir) {
+            if let Some((items, lines)) = read_items(&dir)? {
                 put("rust.items", items);
                 put("rust.lines", json!(lines));
             }
@@ -166,15 +162,15 @@ impl Source for Cargo {
 
 /// The public items of every file under a crate's `src/` folder, and the lines in those files.
 /// `None` when the crate has no `src/` folder.
-fn read_items(dir: &Path) -> Option<(Value, usize)> {
+fn read_items(dir: &Path) -> Result<Option<(Value, usize)>, SourceError> {
     let src = dir.join("src");
     if !src.is_dir() {
-        return None;
+        return Ok(None);
     }
     let mut found: Vec<(String, u32, String, &'static str)> = Vec::new();
     let mut lines = 0;
-    for rel in rust::files(&src) {
-        let Ok(text) = std::fs::read_to_string(src.join(&rel)) else {
+    for rel in rust::files(&src)? {
+        let Some(text) = source_text(&src.join(&rel))? else {
             continue;
         };
         lines += text.lines().count();
@@ -195,7 +191,7 @@ fn read_items(dir: &Path) -> Option<(Value, usize)> {
             Value::Object(o)
         })
         .collect::<Vec<_>>();
-    Some((Value::Array(list), lines))
+    Ok(Some((Value::Array(list), lines)))
 }
 
 /// The canonical directory holding a package's manifest.
@@ -210,8 +206,10 @@ const LIB_KINDS: [&str; 6] = ["lib", "rlib", "dylib", "cdylib", "staticlib", "pr
 
 /// The module names beside the root of a package's library, or of its first
 /// binary when it has no library. `None` when it has neither.
-fn modules(package: &Value) -> Option<Vec<String>> {
-    let targets = field(package, "targets").as_array()?;
+fn modules(package: &Value) -> Result<Option<Vec<String>>, SourceError> {
+    let Some(targets) = field(package, "targets").as_array() else {
+        return Ok(None);
+    };
     let has = |wanted: &dyn Fn(&str) -> bool| {
         targets.iter().find(|t| {
             field(t, "kind")
@@ -222,9 +220,14 @@ fn modules(package: &Value) -> Option<Vec<String>> {
                 .any(wanted)
         })
     };
-    let target = has(&|k| LIB_KINDS.contains(&k)).or_else(|| has(&|k| k == "bin"))?;
-    let root = Path::new(field(target, "src_path").as_str()?);
-    Some(list_modules(root.parent()?, root.file_name()?))
+    let root = has(&|k| LIB_KINDS.contains(&k))
+        .or_else(|| has(&|k| k == "bin"))
+        .and_then(|t| field(t, "src_path").as_str())
+        .map(Path::new);
+    match root.and_then(|r| Some((r.parent()?, r.file_name()?))) {
+        Some((dir, file)) => list_modules(dir, file).map(Some),
+        None => Ok(None),
+    }
 }
 
 /// File names that start a crate, never a module.
@@ -233,13 +236,9 @@ const ROOTS: [&str; 2] = ["lib.rs", "main.rs"];
 /// The top-level modules in a source directory: `x.rs` files and folders holding
 /// at least one `.rs` file. Crate roots (`lib.rs`, `main.rs`, the target's own
 /// file) and the `bin` folder hold programs, not modules. Reads names only.
-fn list_modules(dir: &Path, root: &std::ffi::OsStr) -> Vec<String> {
+fn list_modules(dir: &Path, root: &std::ffi::OsStr) -> Result<Vec<String>, SourceError> {
     let mut names = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return names;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
+    for path in paths_in(dir)? {
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             continue;
         };
@@ -247,12 +246,8 @@ fn list_modules(dir: &Path, root: &std::ffi::OsStr) -> Vec<String> {
             continue;
         }
         if path.is_dir() {
-            let has_rs = std::fs::read_dir(&path)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .any(|e| e.path().extension().is_some_and(|x| x == "rs"));
-            if has_rs {
+            let is_rs = |p: &PathBuf| p.extension().is_some_and(|x| x == "rs");
+            if paths_in(&path)?.iter().any(is_rs) {
                 names.push(name);
             }
         } else if path.file_name() != Some(root)
@@ -263,7 +258,16 @@ fn list_modules(dir: &Path, root: &std::ffi::OsStr) -> Vec<String> {
     }
     names.sort();
     names.dedup();
-    names
+    Ok(names)
+}
+
+/// Everything in a folder; nothing when it is not there.
+fn paths_in(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
+    let Some(entries) = present(dir, std::fs::read_dir(dir))? else {
+        return Ok(Vec::new());
+    };
+    let paths: std::io::Result<Vec<PathBuf>> = entries.map(|e| Ok(e?.path())).collect();
+    Ok(present(dir, paths)?.unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -360,9 +364,22 @@ mod tests {
         std::fs::write(dir.join("lib.rs"), "").expect("write");
         std::fs::write(dir.join("a.rs"), "").expect("write");
         std::fs::write(dir.join("notes.txt"), "").expect("write");
-        let got = list_modules(&dir, std::ffi::OsStr::new("lib.rs"));
+        let got = list_modules(&dir, std::ffi::OsStr::new("lib.rs")).expect("reads");
         std::fs::remove_dir_all(&dir).expect("cleanup");
         assert_eq!(got, ["a", "full"]);
+    }
+
+    #[test]
+    fn a_broken_manifest_is_an_error() {
+        let dir = std::env::temp_dir().join(format!("agora-cargo-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(dir.join("Cargo.toml"), "[package\n").expect("write");
+        let got = Cargo.scan(&RepoConfig {
+            name: "x".into(),
+            path: dir.clone(),
+        });
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+        assert!(matches!(got, Err(SourceError::Failed(_))), "{got:?}");
     }
 
     #[test]

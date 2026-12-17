@@ -15,7 +15,11 @@ fn read_sources(graph: &Graph, roots: &[(String, PathBuf)]) -> Vec<SourceFile> {
                 continue;
             };
             let base = root.join(dir);
-            for rel in agora_source::rust::files(&base) {
+            let found = agora_source::rust::files(&base).unwrap_or_else(|e| {
+                eprintln!("agora: warning: {e}");
+                Vec::new()
+            });
+            for rel in found {
                 let Ok(text) = std::fs::read_to_string(base.join(&rel)) else {
                     continue;
                 };

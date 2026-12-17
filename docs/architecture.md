@@ -34,6 +34,21 @@ sources → facts → log → graph → checks → views → commands
 | 5 | `agora-draw` | the page renderer: the stack and part cards as one HTML file |
 | 6 | `agora` | the binary: commands, arguments, configuration |
 
+## Complete scans
+
+A source gives fewer facts when something is rightly absent: no `Cargo.toml`, no commit yet, no
+upstream. When something is there and cannot be read, it gives an error. A command that keeps or
+publishes its result refuses a scan with such an error:
+
+| Command | Needs |
+|---|---|
+| `agora diff` | every source, every repository |
+| `agora check` | `cargo` and `files`, every repository |
+| `agora catalogue`, `draw --public`, `diff --public` | `cargo`, the public repositories; it reads no others |
+
+A repository whose folder cannot be read stops all of them. Every other command warns and shows
+the rest. A `.rs` file that is not UTF-8 is not Rust, so it is skipped.
+
 ## Log format
 
 The log is one JSON Lines file, `log.jsonl`, in Agora's state folder: `$AGORA_STATE`, else

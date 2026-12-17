@@ -2,7 +2,7 @@
 //!
 //! It lists names and reads at most `rust-toolchain.toml` and the root `Cargo.toml`.
 
-use crate::{RepoConfig, Source, SourceError};
+use crate::{RepoConfig, Source, SourceError, present};
 use agora_model::{Fact, Value, json, now_rfc3339};
 use std::path::Path;
 
@@ -42,15 +42,16 @@ impl Source for Files {
             .collect();
         present.sort_unstable();
         put("files.present", json!(present));
-        put("files.workflows", json!(workflows(&repo.path)));
+        put("files.workflows", json!(workflows(&repo.path)?));
         if let Some(channel) = read_value(
             &repo.path.join("rust-toolchain.toml"),
             "toolchain",
             "channel",
-        ) {
+        )? {
             put("files.toolchain", json!(channel));
         }
-        if let Some(resolver) = read_value(&repo.path.join("Cargo.toml"), "workspace", "resolver") {
+        if let Some(resolver) = read_value(&repo.path.join("Cargo.toml"), "workspace", "resolver")?
+        {
             put("files.resolver", json!(resolver));
         }
         Ok(facts)
@@ -58,23 +59,27 @@ impl Source for Files {
 }
 
 /// The sorted names of the workflow files in `.github/workflows`.
-fn workflows(root: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(root.join(".github/workflows"))
+fn workflows(root: &Path) -> Result<Vec<String>, SourceError> {
+    let dir = root.join(".github/workflows");
+    let Some(entries) = present(&dir, std::fs::read_dir(&dir))? else {
+        return Ok(Vec::new());
+    };
+    let entries: std::io::Result<Vec<_>> = entries.collect();
+    let mut names: Vec<String> = present(&dir, entries)?
+        .unwrap_or_default()
         .into_iter()
-        .flatten()
-        .flatten()
         .filter(|e| e.path().is_file())
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
         .collect();
     names.sort();
-    names
+    Ok(names)
 }
 
 /// A string value from a TOML file, or `None` when the file or the key is missing.
-fn read_value(path: &Path, table: &str, key: &str) -> Option<String> {
-    let text = std::fs::read_to_string(path).ok()?;
-    table_value(&text, table, key)
+fn read_value(path: &Path, table: &str, key: &str) -> Result<Option<String>, SourceError> {
+    let text = present(path, std::fs::read_to_string(path))?;
+    Ok(text.and_then(|t| table_value(&t, table, key)))
 }
 
 /// Finds `key = "value"` under `[table]` in TOML text.

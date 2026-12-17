@@ -535,29 +535,6 @@ fn draw_public_writes_a_file_with_o() {
 }
 
 #[test]
-fn draw_and_catalogue_warn_about_a_repository_they_cannot_read() {
-    let dir = scratch("unreadable");
-    let broken = dir.join("broken");
-    std::fs::create_dir_all(&broken).expect("dir");
-    std::fs::write(broken.join("Cargo.toml"), "[package\n").expect("manifest");
-    let file = dir.join("config.json");
-    let text = format!(
-        r#"{{"v":1,"repos":[{{"name":"broken","path":{:?},"public":true}}]}}"#,
-        broken.to_string_lossy()
-    );
-    std::fs::write(&file, text).expect("config");
-    for args in [&["draw", "--public"][..], &["catalogue"]] {
-        let out = run(&file, None, args);
-        let err = String::from_utf8(out.stderr).expect("utf-8");
-        assert!(out.status.success(), "{err}");
-        assert!(
-            err.contains("warning: cargo could not read broken"),
-            "{err}"
-        );
-    }
-}
-
-#[test]
 fn draw_public_with_no_public_repository_exits_one() {
     let out = agora(&["draw", "--public"]);
     assert_eq!(out.status.code(), Some(1));
@@ -1085,5 +1062,125 @@ fn a_private_repository_with_a_longer_name_stays_out_of_public_output() {
     for id in ["crate:ex/shared", "crate:ex/in/shared"] {
         assert!(map.contains(&format!("\"id\": \"{id}\"")), "{id}");
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Runs a command over a scan that is not complete and returns what it said.
+fn refused(config: &Path, state: &Path, args: &[&str]) -> String {
+    let out = run(config, Some(state), args);
+    let err = text(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{args:?}: {err}");
+    assert!(out.stdout.is_empty(), "{args:?}: {}", text(&out.stdout));
+    assert!(err.contains("the scan is not complete"), "{args:?}: {err}");
+    err
+}
+
+#[test]
+fn a_scan_that_is_not_complete_never_reaches_a_log() {
+    let modes: [(&str, &[&str]); 2] = [
+        ("log.jsonl", &["diff", "--json"]),
+        ("public-log.jsonl", &["diff", "--public", "--json"]),
+    ];
+    for (file, args) in modes {
+        let dir = scratch(&format!("incomplete-{file}"));
+        let (one, two) = (
+            workspace(&dir, "one", "first", "first_item"),
+            workspace(&dir, "two", "second", "second_item"),
+        );
+        let state = dir.join("state");
+        let log = || std::fs::read(state.join(file)).expect("log");
+        let config = config_of(&dir, &[("r1", &one, true), ("r2", &two, true)]);
+        assert!(run(&config, Some(&state), args).status.success());
+        let seeded = log();
+
+        let manifest = one.join("Cargo.toml");
+        let good = std::fs::read_to_string(&manifest).expect("manifest");
+        std::fs::write(&manifest, "[package\n").expect("break it");
+        let err = refused(&config, &state, args);
+        assert!(err.contains("cargo could not read r1"), "{err}");
+        assert_eq!(log(), seeded);
+        std::fs::write(&manifest, &good).expect("restore");
+
+        std::fs::rename(&one, dir.join("away")).expect("move away");
+        let err = refused(&config, &state, args);
+        assert!(err.contains("cannot read r1"), "{err}");
+        assert_eq!(log(), seeded);
+        std::fs::rename(dir.join("away"), &one).expect("move back");
+
+        let same = run(&config, Some(&state), args);
+        assert!(text(&same.stdout).contains("\"seq\": null"));
+        assert_eq!(log(), seeded);
+
+        std::fs::write(one.join("src/lib.rs"), "pub fn renamed_item() {}\n").expect("edit");
+        assert!(run(&config, Some(&state), args).status.success());
+        let edited = text(&log());
+        assert_eq!(edited.lines().count(), 2);
+        assert!(edited.contains("renamed_item"));
+
+        let fewer = config_of(&dir, &[("r1", &one, true)]);
+        assert!(run(&fewer, Some(&state), args).status.success());
+        let last = text(&log()).lines().last().expect("a line").to_string();
+        assert!(last.contains("second_item") && last.contains("\"added\":[]"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn public_output_needs_the_public_repositories_and_no_others() {
+    let dir = scratch("incomplete-public");
+    let open = workspace(&dir, "open", "shown", "shown_item");
+    let closed = workspace(&dir, "closed", "hidden", "hidden_item");
+    let state = dir.join("state");
+    let page = dir.join("page");
+    std::fs::write(&page, "before").expect("write");
+    let page_arg = page.to_str().expect("utf-8");
+    std::fs::write(closed.join("Cargo.toml"), "[package\n").expect("break it");
+    let gone = dir.join("gone");
+    let config = config_of(
+        &dir,
+        &[
+            ("o", &open, true),
+            ("c", &closed, false),
+            ("g", &gone, false),
+        ],
+    );
+    for args in PUBLIC {
+        let out = run(&config, Some(&state), args);
+        assert!(out.status.success(), "{args:?}: {}", text(&out.stderr));
+        assert!(out.stderr.is_empty(), "{args:?}: {}", text(&out.stderr));
+    }
+
+    std::fs::write(open.join("Cargo.toml"), "[package\n").expect("break it");
+    for args in PUBLIC {
+        let err = refused(&config, &state, args);
+        assert!(err.contains("cargo could not read o"), "{err}");
+        assert!(!err.contains("could not read c"), "{err}");
+    }
+    for args in [
+        &["catalogue", "-o", page_arg][..],
+        &["draw", "--public", "-o", page_arg],
+    ] {
+        refused(&config, &state, args);
+        assert_eq!(std::fs::read(&page).expect("page"), b"before");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn check_gives_no_verdict_on_part_of_the_facts_and_a_view_warns() {
+    let dir = scratch("incomplete-check");
+    let gone = dir.join("gone");
+    let config = config_of(&dir, &[("g", &gone, false)]);
+    let err = refused(&config, &dir, &["check"]);
+    assert!(err.contains("cannot read g"), "{err}");
+
+    let broken = workspace(&dir, "broken", "bad", "item");
+    std::fs::write(broken.join("Cargo.toml"), "[package\n").expect("break it");
+    let config = config_of(&dir, &[("b", &broken, false)]);
+    refused(&config, &dir, &["check", "--json"]);
+    let out = run(&config, None, &["status"]);
+    assert!(out.status.success());
+    let err = text(&out.stderr);
+    assert!(err.contains("warning: cargo could not read b"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }

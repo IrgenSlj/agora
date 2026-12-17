@@ -1,6 +1,6 @@
 //! Reads branch, head, changes and unpushed commits with read-only git calls.
 
-use crate::{RepoConfig, Source, SourceError, run};
+use crate::{Ran, RepoConfig, Source, SourceError, failed, run};
 use agora_model::{Fact, now_rfc3339};
 use agora_model::{Value, json};
 use std::path::Path;
@@ -8,11 +8,16 @@ use std::path::Path;
 /// The git source.
 pub struct Git;
 
-/// Runs read-only git. `None` means git ran and failed.
-fn git(dir: &Path, args: &[&str]) -> Result<Option<String>, SourceError> {
+/// Runs read-only git.
+fn ask(dir: &Path, args: &[&str]) -> Result<Ran, SourceError> {
     let mut full = vec!["--no-optional-locks"];
     full.extend_from_slice(args);
-    let ran = run("git", &full, dir)?;
+    run("git", &full, dir)
+}
+
+/// The answer to a question git may have no answer to: no commit yet, no upstream.
+fn git(dir: &Path, args: &[&str]) -> Result<Option<String>, SourceError> {
+    let ran = ask(dir, args)?;
     Ok(ran.ok.then(|| ran.stdout.trim().to_string()))
 }
 
@@ -33,7 +38,11 @@ impl Source for Git {
             return Ok(facts);
         }
         let dir = &repo.path;
-        if git(dir, &["rev-parse", "--is-inside-work-tree"])?.as_deref() != Some("true") {
+        let inside = ask(dir, &["rev-parse", "--is-inside-work-tree"])?;
+        if !inside.ok && dir.join(".git").exists() {
+            return Err(failed("git", &inside));
+        }
+        if inside.stdout.trim() != "true" {
             return Ok(facts);
         }
         if let Some(b) = git(dir, &["rev-parse", "--abbrev-ref", "HEAD"])? {
@@ -42,9 +51,11 @@ impl Source for Git {
         if let Some(h) = git(dir, &["rev-parse", "--short", "HEAD"])? {
             put("git.head", json!(h));
         }
-        if let Some(s) = git(dir, &["status", "--porcelain"])? {
-            put("git.changes", json!(s.lines().count()));
+        let status = ask(dir, &["status", "--porcelain"])?;
+        if !status.ok {
+            return Err(failed("git status", &status));
         }
+        put("git.changes", json!(status.stdout.lines().count()));
         let unpushed =
             git(dir, &["rev-list", "--count", "@{u}..HEAD"])?.and_then(|n| n.parse::<u64>().ok());
         put("git.unpushed", unpushed.map_or(Value::Null, |n| json!(n)));
@@ -132,7 +143,14 @@ mod tests {
                 path: plain.clone(),
             })
             .expect("scans");
-        fs::remove_dir_all(&plain).expect("cleanup");
         assert!(facts.is_empty());
+
+        fs::write(plain.join(".git"), "gitdir: nowhere\n").expect("write");
+        let broken = Git.scan(&RepoConfig {
+            name: "p".into(),
+            path: plain.clone(),
+        });
+        fs::remove_dir_all(&plain).expect("cleanup");
+        assert!(matches!(broken, Err(SourceError::Failed(_))), "{broken:?}");
     }
 }
