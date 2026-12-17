@@ -33,7 +33,8 @@ Status: early. See `PLAN.md` for the steps, `docs/architecture.md` for the desig
 `agora diff` is the only command that writes facts. It appends to `log.jsonl` in Agora's own state
 folder (`$AGORA_STATE`, else `$XDG_STATE_HOME/agora`, else `~/.local/state/agora`). Each entry
 holds the facts added and removed, and the hash of the entry before it. See the log format in
-`docs/architecture.md`.
+`docs/architecture.md`. On screen, a list that changed shows only the members that went or came;
+`--json` holds the whole facts.
 
 `agora diff`, `agora check`, `agora catalogue` and `agora draw --public` need a complete scan. If a
 repository or a file they need cannot be read, they say which, exit 1 and write nothing. The

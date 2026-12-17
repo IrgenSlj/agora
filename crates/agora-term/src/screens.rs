@@ -1,7 +1,7 @@
 //! The diff, log and check screens, drawn from plain data.
 
 use super::{Style, Tone, cut_left, cut_right, footer, heading, len, pad, plural, wrap_words};
-use agora_model::agora_json;
+use agora_model::agora_json::{self, Value};
 use agora_model::{Fact, Finding, Level};
 
 /// One entry of the log, as the log screen lists it.
@@ -58,20 +58,79 @@ fn diff_footer(style: &Style, added: usize, removed: usize, seq: Option<u64>) ->
     )
 }
 
-/// The diff screen: what changed since the last entry, by subject. An added fact
-/// is in the normal colour and a removed fact is dim. `seq` is the entry that
-/// was written, or `None` when nothing changed.
-pub fn render_change(added: &[Fact], removed: &[Fact], seq: Option<u64>, style: &Style) -> String {
-    let note = seq.map_or(String::new(), |s| format!("entry {s}"));
-    let mut out = heading(style, "DIFF", Tone::Bright, &note);
-    let mut lines: Vec<(&str, &str, u8, String)> = Vec::new();
-    for f in removed {
-        lines.push((&f.subject, &f.key, 0, agora_json::to_string(&f.value)));
+/// One line of the diff screen: subject, key, then `0` removed, `1` added or `2`
+/// moved, and the text after the key.
+type ChangeLine<'a> = (&'a str, &'a str, u8, String);
+
+/// A list member as text, without the line number it was found at: code that only
+/// moved down its file has not changed.
+fn member(value: &Value) -> String {
+    match value.as_object() {
+        Some(object) if object.get("line").is_some() => {
+            let mut object = object.clone();
+            object.remove("line");
+            agora_json::to_string(&Value::Object(object))
+        }
+        _ => agora_json::to_string(value),
     }
-    for f in added {
+}
+
+/// What changed between two lists under one key: only the members that went or
+/// came, or one line when they all just moved.
+fn list_lines<'a>(old: &'a Fact, before: &[Value], after: &[Value]) -> Vec<ChangeLine<'a>> {
+    let mut gone: Vec<String> = before.iter().map(member).collect();
+    let mut came = Vec::new();
+    for text in after.iter().map(member) {
+        match gone.iter().position(|g| *g == text) {
+            Some(at) => {
+                gone.remove(at);
+            }
+            None => came.push(text),
+        }
+    }
+    let line = |sign| move |text| (old.subject.as_str(), old.key.as_str(), sign, text);
+    if gone.is_empty() && came.is_empty() {
+        return vec![line(2)("the same members, moved".to_string())];
+    }
+    let gone = gone.into_iter().map(line(0));
+    gone.chain(came.into_iter().map(line(1))).collect()
+}
+
+/// The lines of the diff screen, in order. A list that replaced a list shows its
+/// changed members; every other fact shows whole.
+fn change_lines<'a>(added: &'a [Fact], removed: &'a [Fact]) -> Vec<ChangeLine<'a>> {
+    fn only<'a>(facts: &'a [Fact], like: &Fact) -> Option<&'a Fact> {
+        let mut same = facts
+            .iter()
+            .filter(|f| f.subject == like.subject && f.key == like.key);
+        same.next().filter(|_| same.next().is_none())
+    }
+    let lists = |fact: &Fact| {
+        let (old, new) = (only(removed, fact)?, only(added, fact)?);
+        Some((old, old.value.as_array()?, new.value.as_array()?))
+    };
+    let mut lines: Vec<ChangeLine> = Vec::new();
+    for f in removed {
+        match lists(f) {
+            Some((old, before, after)) => lines.extend(list_lines(old, before, after)),
+            None => lines.push((&f.subject, &f.key, 0, agora_json::to_string(&f.value))),
+        }
+    }
+    for f in added.iter().filter(|f| lists(f).is_none()) {
         lines.push((&f.subject, &f.key, 1, agora_json::to_string(&f.value)));
     }
     lines.sort_by(|a, b| (a.0, a.1, a.2, &a.3).cmp(&(b.0, b.1, b.2, &b.3)));
+    lines
+}
+
+/// The diff screen: what changed since the last entry, by subject. An added fact
+/// is in the normal colour and a removed fact is dim. A changed list shows only
+/// the members that went or came. The footer counts facts, not lines. `seq` is
+/// the entry that was written, or `None` when nothing changed.
+pub fn render_change(added: &[Fact], removed: &[Fact], seq: Option<u64>, style: &Style) -> String {
+    let note = seq.map_or(String::new(), |s| format!("entry {s}"));
+    let mut out = heading(style, "DIFF", Tone::Bright, &note);
+    let lines = change_lines(added, removed);
     if seq.is_none() {
         out.push_str(&style.paint(Tone::Muted, "no change"));
         out.push('\n');
@@ -84,10 +143,10 @@ pub fn render_change(added: &[Fact], removed: &[Fact], seq: Option<u64>, style: 
             out.push('\n');
             subject = s;
         }
-        let (mark, tone) = if *sign == 0 {
-            ('-', Tone::Dim)
-        } else {
-            ('+', Tone::Normal)
+        let (mark, tone) = match sign {
+            0 => ('-', Tone::Dim),
+            1 => ('+', Tone::Normal),
+            _ => ('~', Tone::Dim),
         };
         let text = format!("{key} {value}");
         for (i, piece) in wrap_words(&text, room(style, 4)).iter().enumerate() {
@@ -369,6 +428,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::tests::{golden, style};
     use agora_model::{NodeId, Value, json};
+    use std::slice;
 
     fn fact(subject: &str, key: &str, value: Value) -> Fact {
         Fact::new(subject, key, value, "t", "t")
@@ -487,6 +547,33 @@ pub(crate) mod tests {
             "change_narrow.txt",
             &render_change(&a, &r, Some(3), &narrow()),
         );
+    }
+
+    #[test]
+    fn a_changed_list_shows_only_the_members_that_changed() {
+        let items = |text: &str| {
+            let list = agora_json::parse(text).expect("test JSON");
+            Fact::new("crate:alpha/core", "rust.items", list, "rust", "t")
+        };
+        let old = items(r#"[{"name":"a","line":1},{"name":"b","line":5},{"name":"a","line":9}]"#);
+        let new = items(r#"[{"name":"a","line":3},{"name":"b","line":8},{"name":"c","line":9}]"#);
+        let wide = style();
+        let out = render_change(slice::from_ref(&new), slice::from_ref(&old), Some(2), &wide);
+        assert!(out.contains("- rust.items {\"name\":\"a\"}\n"), "{out}");
+        assert!(out.contains("+ rust.items {\"name\":\"c\"}\n"), "{out}");
+        assert!(!out.contains("\"b\""), "{out}");
+
+        let moved =
+            items(r#"[{"name":"a","line":2},{"name":"b","line":6},{"name":"a","line":10}]"#);
+        let out = render_change(&[moved], slice::from_ref(&old), Some(2), &wide);
+        assert!(
+            out.contains("~ rust.items the same members, moved\n"),
+            "{out}"
+        );
+
+        // A fact with several values under one key is not one list that changed.
+        let out = render_change(&[new.clone(), old.clone()], &[old], Some(2), &wide);
+        assert!(out.contains("\"line\":8"), "{out}");
     }
 
     #[test]
