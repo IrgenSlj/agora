@@ -9,10 +9,10 @@
 use agora_hash::{hex, sha256};
 use agora_model::Fact;
 use agora_model::agora_json::{self, Object, ToJson, Value, obj};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 /// Why the log could not be read or written.
@@ -255,6 +255,15 @@ pub struct Log {
     entries: Vec<Entry>,
     state: BTreeMap<Identity, Fact>,
     bytes: u64,
+    /// The last line as it stands on disk, without its newline.
+    head: Vec<u8>,
+}
+
+/// What a checked entry does to the facts held.
+#[derive(Default)]
+struct Step {
+    removed: BTreeSet<Identity>,
+    added: BTreeMap<Identity, Fact>,
 }
 
 impl Log {
@@ -265,6 +274,7 @@ impl Log {
             entries: Vec::new(),
             state: BTreeMap::new(),
             bytes: 0,
+            head: Vec::new(),
         };
         let data = match fs::read(path) {
             Ok(d) => d,
@@ -287,12 +297,16 @@ impl Log {
                 reason: "not UTF-8".into(),
             })?;
             let entry = Entry::from_line(line, text)?;
-            log.replay(line, entry)?;
+            let step = log.check(line, &entry)?;
+            log.apply(entry, step);
+            log.head = raw.to_vec();
         }
         Ok(log)
     }
 
-    fn replay(&mut self, line: usize, entry: Entry) -> Result<(), LogError> {
+    /// Whether an entry may follow the ones held. Changes nothing, so a refused entry leaves
+    /// the log usable. Returns the identities to take out and to put in.
+    fn check(&self, line: usize, entry: &Entry) -> Result<Step, LogError> {
         let expected = self.entries.len() as u64 + 1;
         if entry.seq != expected {
             return Err(LogError::BadSeq {
@@ -304,27 +318,34 @@ impl Log {
         if entry.prev != self.last_hash() {
             return Err(LogError::BadPrev { line });
         }
+        let wrong = |what: &str, f: &Fact| LogError::Inconsistent {
+            line,
+            reason: format!("{what}: {} {}", f.subject, f.key),
+        };
+        let mut step = Step::default();
         for f in &entry.removed {
-            if self.state.remove(&identity(f)).is_none() {
-                return Err(LogError::Inconsistent {
-                    line,
-                    reason: format!(
-                        "it removes a fact that is not there: {} {}",
-                        f.subject, f.key
-                    ),
-                });
+            let id = identity(f);
+            if !self.state.contains_key(&id) || !step.removed.insert(id) {
+                return Err(wrong("it removes a fact that is not there", f));
             }
         }
         for f in &entry.added {
-            if self.state.insert(identity(f), f.clone()).is_some() {
-                return Err(LogError::Inconsistent {
-                    line,
-                    reason: format!("it adds a fact twice: {} {}", f.subject, f.key),
-                });
+            let id = identity(f);
+            let held = self.state.contains_key(&id) && !step.removed.contains(&id);
+            if held || step.added.insert(id, f.clone()).is_some() {
+                return Err(wrong("it adds a fact twice", f));
             }
         }
+        Ok(step)
+    }
+
+    /// Takes in an entry that `check` let through.
+    fn apply(&mut self, entry: Entry, step: Step) {
+        for id in &step.removed {
+            self.state.remove(id);
+        }
+        self.state.extend(step.added);
         self.entries.push(entry);
-        Ok(())
     }
 
     fn last_hash(&self) -> &str {
@@ -365,35 +386,57 @@ impl Log {
     }
 
     /// Appends one entry for a change, unless it is empty. Returns the entry written.
+    ///
+    /// The entry is checked before anything is written. After a failed write or sync the file
+    /// may hold part of a line: open the log again before another append.
     pub fn append(&mut self, change: Change, at: &str) -> Result<Option<Entry>, LogError> {
         if change.is_empty() {
             return Ok(None);
         }
+        let seq = self.entries.len() as u64 + 1;
+        let entry = Entry::new(seq, at, self.last_hash(), change);
+        let step = self.check(self.entries.len() + 1, &entry)?;
         if let Some(dir) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) {
             fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
         }
         let _lock = Lock::take(&self.lock_path())?;
-        let on_disk = fs::metadata(&self.path).map_or(0, |m| m.len());
-        if on_disk != self.bytes {
+        if !self.is_current().map_err(|e| io_error(&self.path, &e))? {
             return Err(LogError::Changed {
                 path: self.path.clone(),
             });
         }
-        let entry = Entry::new(self.entries.len() as u64 + 1, at, self.last_hash(), change);
-        let mut line = entry.to_line();
-        line.push('\n');
+        let head = entry.to_line();
         let mut file = OpenOptions::new()
             .append(true)
             .create(true)
             .open(&self.path)
             .map_err(|e| io_error(&self.path, &e))?;
-        file.write_all(line.as_bytes())
+        file.write_all(format!("{head}\n").as_bytes())
             .map_err(|e| io_error(&self.path, &e))?;
         file.sync_data().map_err(|e| io_error(&self.path, &e))?;
-        self.bytes += line.len() as u64;
-        let line_no = self.entries.len() + 1;
-        self.replay(line_no, entry.clone())?;
+        self.bytes += head.len() as u64 + 1;
+        self.head = head.into_bytes();
+        self.apply(entry.clone(), step);
         Ok(Some(entry))
+    }
+
+    /// Whether the file still has the length and the last line this log was opened with.
+    fn is_current(&self) -> std::io::Result<bool> {
+        let mut file = match File::open(&self.path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(self.bytes == 0),
+            Err(e) => return Err(e),
+        };
+        if file.metadata()?.len() != self.bytes {
+            return Ok(false);
+        }
+        if self.head.is_empty() {
+            return Ok(true);
+        }
+        file.seek(SeekFrom::Start(self.bytes - self.head.len() as u64 - 1))?;
+        let mut tail = Vec::new();
+        file.read_to_end(&mut tail)?;
+        Ok(tail.strip_suffix(b"\n") == Some(&self.head[..]))
     }
 
     fn lock_path(&self) -> PathBuf {
@@ -675,6 +718,61 @@ mod tests {
         let err = stale.append(change, "x").expect_err("changed");
         assert!(matches!(err, LogError::Changed { .. }));
         assert!(!t.0.join("log.jsonl.lock").exists());
+    }
+
+    #[test]
+    fn a_change_that_does_not_fit_writes_nothing_and_leaves_the_log_usable() {
+        let t = Temp::new();
+        let ghost = fact("crate:r/ghost", "cargo.version", json!("9"), "t");
+        let new = fact("crate:r/a", "cargo.edition", json!("2024"), "t");
+        let mut empty = Log::open(&t.log()).expect("open");
+        let missing = Change {
+            added: vec![],
+            removed: vec![ghost.clone()],
+        };
+        empty.append(missing, "x").expect_err("nothing to remove");
+        assert!(!t.log().exists());
+
+        let mut log = write_first(&t);
+        let bytes = fs::read(t.log()).expect("read");
+        let held = scan();
+        let bad = [
+            (vec![], vec![held[0].clone(), ghost]),
+            (vec![], vec![held[0].clone(), held[0].clone()]),
+            (vec![new.clone(), new.clone()], vec![held[0].clone()]),
+            (vec![held[1].clone()], vec![held[0].clone()]),
+        ];
+        for (added, removed) in bad {
+            let err = log.append(Change { added, removed }, "x");
+            assert!(matches!(err, Err(LogError::Inconsistent { line: 2, .. })));
+            assert_eq!(fs::read(t.log()).expect("read"), bytes);
+            assert_eq!(log.facts().len(), 3);
+        }
+        let swap = Change {
+            added: vec![new, held[0].clone()],
+            removed: vec![held[0].clone()],
+        };
+        log.append(swap, "x").expect("append").expect("an entry");
+        let again = Log::open(&t.log()).expect("reopen");
+        assert_eq!((again.entries().len(), again.facts()), (2, log.facts()));
+    }
+
+    #[test]
+    fn a_log_replaced_by_one_of_the_same_length_is_refused() {
+        let t = Temp::new();
+        let mut stale = write_first(&t);
+        let text = fs::read_to_string(t.log()).expect("read");
+        fs::remove_file(t.log()).expect("remove");
+        let mut other = Log::open(&t.log()).expect("open");
+        let change = other.changes(&scan());
+        other
+            .append(change, "2026-01-09T00:00:00Z")
+            .expect("append");
+        let swapped = fs::read_to_string(t.log()).expect("read");
+        assert_eq!(text.len(), swapped.len());
+        let err = stale.append(stale.changes(&[]), "x").expect_err("changed");
+        assert!(matches!(err, LogError::Changed { .. }));
+        assert_eq!(fs::read_to_string(t.log()).expect("read"), swapped);
     }
 
     fn write_first_again(t: &Temp) {

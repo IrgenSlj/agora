@@ -56,6 +56,10 @@ checks the order and the chain. A bad line is an error that names the line. A la
 newline is reported as a torn write. Nothing repairs the file. A lock file next to it keeps two
 writers apart.
 
+An entry is checked before it is written, and the file must still end with the entry the writer
+last read, so a refused entry leaves the file as it was. A write the system cuts short can leave
+part of a line: the next open reports it as torn.
+
 ## Checks
 
 `agora check` runs five checks over the graph. Each finding is `fail` or `warn`. Any `fail`
