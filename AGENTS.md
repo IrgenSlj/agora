@@ -11,10 +11,13 @@ across repositories. It only reads the repositories it maps.
   `[package.metadata.agora]`).
 - A new crate only when its dependencies differ or another repository could reuse it; otherwise a
   module inside the stage's crate.
-- Extension points are traits (`Source`, `Check`, `View`, `Command`) registered in one plain list.
+- Sources and checks are traits (`Source`, `Check`), each registered in one plain list. Views and
+  commands are plain functions called from `crates/agora/src/main.rs`.
 - The vocabulary (kinds, layers, glyphs) is data in `vocab.json`, not code.
 
 ## House rules
+- Start a session with `agora diff`: what changed in every mapped repository since the last scan.
+  Reinstall after a step that changes the tool: `cargo install --path crates/agora --locked`.
 - Allowed dependency today: lexopt.
 - Libraries return their own hand-written error enum; panics only on broken invariants.
 - Pure logic below, I/O at the edge. Tests beside the code; golden files for output.

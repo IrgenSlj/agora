@@ -3,7 +3,8 @@
 //! A spec is a list of `key=value` words. It picks crates (floors, repos, focus,
 //! around), sets how the cube page shows them (colour, group, size, names, view)
 //! and caps the text (tokens). The text has a header with the spec, one line per
-//! crate, a `cut:` line and a `draw:` line with the command that draws the view.
+//! crate, a `cut:` line and a `draw (planned):` line with the command
+//! that will draw the view once the cube is built.
 //! Token counts are estimates: four characters a token.
 
 use agora_graph::Graph;
@@ -388,9 +389,9 @@ fn write(spec: &Spec, rows: &[Row], kept: &[usize], cut: String) -> String {
     }
     let page = spec.text(false);
     let draw = if page.is_empty() {
-        "draw: agora draw --cube".to_string()
+        "draw (planned): agora draw --cube".to_string()
     } else {
-        format!("draw: agora draw --cube --view \"{page}\"")
+        format!("draw (planned): agora draw --cube --view \"{page}\"")
     };
     let shown = spec.text(true);
     let shown = if shown.is_empty() { "all" } else { &shown };
@@ -552,6 +553,8 @@ mod tests {
     fn the_draw_line_carries_the_page_keys_but_not_the_budget() {
         let spec = parse(&words("floors=0 colour=reach tokens=500")).expect("spec");
         let text = render(&spec, &select(&graph(), &spec).expect("select")).expect("render");
-        assert!(text.ends_with("draw: agora draw --cube --view \"floors=0 colour=reach\"\n"));
+        assert!(
+            text.ends_with("draw (planned): agora draw --cube --view \"floors=0 colour=reach\"\n")
+        );
     }
 }

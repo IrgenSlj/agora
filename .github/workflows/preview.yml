@@ -8,7 +8,8 @@ name: preview
 # Each run also keeps the public history: `agora diff --public` logs what the
 # catalogue may publish, and the record job appends the entry to the `watch`
 # branch. Only the record job may write, and it runs nothing from the other
-# repositories. GitHub stops the schedule after 60 days with no activity.
+# repositories. `agora check` runs over every repository drawn; a finding that
+# fails turns the run red and stops nothing. GitHub stops the schedule after 60 days with no activity.
 
 on:
   push:
@@ -28,6 +29,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      check: ${{ steps.check.outputs.code }}
     env:
       REPOS: ${{ vars.PREVIEW_REPOS }}
       OWNER: ${{ github.repository_owner }}
@@ -78,6 +81,15 @@ jobs:
           note="<p style=\"margin:0 0 16px;padding:4px 8px;border:1px solid #FFB000;color:#FFB000\">WORK IN PROGRESS · draft of main at ${SHA:0:7}, $(date -u +%F) · not ready</p>"
           sed -e 's|<head>|<head><meta name="robots" content="noindex">|' \
               -e "s|<body>|<body>$note|" page.html > _site/index.html
+      # A failed check does not stop the page or the log: the check job reports it.
+      - name: Check every repository
+        id: check
+        run: |
+          code=0
+          AGORA_CONFIG="$PWD/agora.json" "$AGORA" check --plain > check.txt 2>&1 || code=$?
+          cat check.txt
+          printf '```\n%s\n```\n' "$(cat check.txt)" >> "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -85,6 +97,16 @@ jobs:
           path: watch/public-log.jsonl
           if-no-files-found: error
           retention-days: 1
+
+  check:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      CODE: ${{ needs.build.outputs.check }}
+    steps:
+      - name: Fail when a check failed
+        run: test "$CODE" = 0 || { echo "agora check failed; the build job shows the findings"; exit 1; }
 
   record:
     needs: build

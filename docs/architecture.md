@@ -124,6 +124,7 @@ crate (`plates`): the facts `plate.layer` and `plate.kind` from the source `conf
 own `cargo.layer` and `cargo.kind` win; the graph records the origin as `layer.from`.
 
 ## Extending
-- A new source, check, view or command implements its trait and joins one list.
+- A new source or check implements its trait and joins one list.
+- A new view or command is a function, called from `crates/agora/src/main.rs`.
 - Outside tools: an `agora-<name>` program on `PATH` runs as `agora <name>`.
 - Every format carries a version field `v`.
