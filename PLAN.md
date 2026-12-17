@@ -77,6 +77,22 @@ between them hold the checks that would otherwise be gears of their own.
   at the lowest gear that still has an open question: a clear fix starts at gear 3.
 
 Engine lane:
+- **E17. Enforce repository identity** (gear 3). Reject duplicate names and match crate owners
+  by their full repository name. *Done when* duplicates are refused in either order and a
+  private repository with a longer, slash-separated name stays out of all public output.
+- **E18. Require complete scans for publication, logs and checks** (gear 3). Carry source
+  failures to the commands that depend on the missing data. *Done when* a failed scan leaves
+  both logs byte for byte as they were, and a repaired scan records only real changes.
+- **E19. Validate log entries before appending** (gear 3). Share transition validation with
+  replay and check the on-disk head under the writer lock. *Done when* an invalid change leaves
+  a live log usable and its file byte for byte as it was.
+- **E20. Preserve public dependency targets** (gear 3). Keep the graph's qualified target
+  through the public projection. *Done when* a page and a public diff point to the right
+  repository even when two public crates have the same name.
+
+Work through [the integrity plan](docs/integrity-plan.md) in the order above before E14. It
+records the reproductions, code entry points and tests for each step.
+
 - **E14. Formats on the map** (gear 3). The configuration declares formats as it declares plates:
   `formats`, each with an `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids).
   They become parts of kind `format` with `writes` and `reads` edges; `show`, `map --json` and
@@ -193,7 +209,9 @@ a step needs it.
 
 | Limit | Fix |
 |---|---|
-| Catalogue `uses` are bare crate names, so same-named crates in two repositories look alike | Engine: add the repository when a name is not unique |
+| Catalogue v1 `uses` are bare crate names, so same-named crates in two repositories look alike | E20 keeps exact targets for the page and log. A qualified catalogue field needs a separate format decision |
+| The dependency map uses declared normal and build path dependencies | Document this in E20. Resolved Git, registry, feature and target graphs need their own step |
+| The item map indexes written `pub` declarations under `src/` | Document that scope in E20. Public API reachability would need module, re-export, macro and configuration analysis |
 | `--spend` rereads every granted record on each run, so it is slow on large folders | Engine: read only records newer than the last run's, if it matters in use |
 | Spend counts reads and edits, not tokens: a tool call's tokens are not split by file | Engine, if a need is named |
 | The `watch` branch holds the log, not a view of it: no page shows the public history yet | Screen, if a need is named |
