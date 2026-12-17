@@ -100,6 +100,16 @@ timestamps, so two runs give the same bytes. It holds no local path, no branch, 
 count, no head id and no file content. A crate in a repository that is not public never
 appears, not even as the name of a crate that is used.
 
+The page and the public log keep the repository of every crate that is used. The JSON holds bare
+names, so there two crates with one name look alike.
+
+## What the map covers
+
+- **Uses.** The normal and build dependencies each `Cargo.toml` declares, between mapped crates.
+  Development dependencies, features and the resolved versions are not on the map.
+- **Items.** Every `pub` declaration written under `src/`. Whether another crate can reach it is
+  not worked out.
+
 ## Kinds and layers
 
 The kinds of part and the layers, with their meanings and glyphs, are data in

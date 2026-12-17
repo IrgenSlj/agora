@@ -81,4 +81,4 @@ bytes.
 
 - `repos`: the public repositories: `name`, `crates`. Each crate: `name`, `kind`, `layer`,
   `description`, `licence`, `version`, `edition`, `targets`, `modules`, `uses` (public crate
-  names), `items` (without `line`, so the catalogue changes less often).
+  names, without their repository), `items` (without `line`, so the catalogue changes less often).

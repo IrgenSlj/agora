@@ -7,7 +7,7 @@
 
 use crate::Graph;
 use agora_model::agora_json::{Object, ToJson};
-use agora_model::{Fact, Node, Value};
+use agora_model::{Fact, Node, NodeId, Value};
 use std::collections::BTreeSet;
 
 /// The public crates of the public repositories.
@@ -49,8 +49,8 @@ pub struct CatalogueCrate {
     pub targets: Vec<String>,
     /// Its modules, sorted.
     pub modules: Vec<String>,
-    /// Public crates it uses, sorted.
-    pub uses: Vec<String>,
+    /// Public crates it uses, sorted by id. Written as bare names: format v1 has no repository.
+    pub uses: Vec<NodeId>,
     /// Its public items, by file and name.
     pub items: Vec<CatalogueItem>,
 }
@@ -107,12 +107,12 @@ fn krate(graph: &Graph, node: &Node, public: &BTreeSet<&String>) -> CatalogueCra
             .collect();
         set.into_iter().collect()
     };
-    let uses: BTreeSet<String> = graph
+    let uses: BTreeSet<NodeId> = graph
         .uses(&node.id)
         .into_iter()
         .filter_map(|id| graph.node(id))
         .filter(|n| public.contains(&n.repo))
-        .map(|n| n.name.clone())
+        .map(|n| n.id.clone())
         .collect();
     CatalogueCrate {
         name: node.name.clone(),
@@ -162,6 +162,8 @@ impl ToJson for CatalogueItem {
 
 impl ToJson for CatalogueCrate {
     fn to_json(&self) -> Value {
+        let names: BTreeSet<&str> = self.uses.iter().map(bare_name).collect();
+        let names: Vec<&str> = names.into_iter().collect();
         Value::Object(
             Object::new()
                 .with("name", &self.name)
@@ -173,7 +175,7 @@ impl ToJson for CatalogueCrate {
                 .with("edition", &self.edition)
                 .with("targets", &self.targets)
                 .with("modules", &self.modules)
-                .with("uses", &self.uses)
+                .with("uses", names)
                 .with("items", &self.items),
         )
     }
@@ -228,9 +230,7 @@ pub fn facts(cat: &Catalogue) -> Vec<Fact> {
                 }
             }
             for used in &k.uses {
-                if let Some(home) = home_of(cat, &repo.name, used) {
-                    put("cargo.uses", Value::from(format!("crate:{home}/{used}")));
-                }
+                put("cargo.uses", Value::from(used.0.as_str()));
             }
         }
     }
@@ -259,14 +259,9 @@ pub fn item_facts(cat: &Catalogue) -> Vec<Fact> {
 
 const SOURCE: &str = "catalogue";
 
-/// The repository a used crate lives in: its user's own first, else the first that has it.
-fn home_of<'a>(cat: &'a Catalogue, user: &str, used: &str) -> Option<&'a str> {
-    let has = |r: &&CatalogueRepo| r.crates.iter().any(|c| c.name == used);
-    cat.repos
-        .iter()
-        .find(|r| r.name == user && has(r))
-        .or_else(|| cat.repos.iter().find(has))
-        .map(|r| r.name.as_str())
+/// The crate's own name, without its repository.
+fn bare_name(id: &NodeId) -> &str {
+    id.0.rsplit_once('/').map_or(id.0.as_str(), |(_, n)| n)
 }
 
 #[cfg(test)]
@@ -377,8 +372,39 @@ mod tests {
     #[test]
     fn private_uses_are_dropped() {
         let c = catalogue(&graph(), &public());
-        assert_eq!(c.repos[0].crates[1].uses, ["abe"]);
+        assert_eq!(
+            c.repos[0].crates[1].uses,
+            [NodeId("crate:pub/abe".to_string())]
+        );
         assert!(c.repos[0].crates[0].uses.is_empty());
+    }
+
+    /// `user` uses the crate `same` of one repository; two public and one private have one.
+    fn same_names(target: &str) -> Catalogue {
+        let mut facts = vec![f("crate:a/user", "cargo.uses", json!(target))];
+        for repo in ["a", "b", "c", "hid"] {
+            let s = format!("crate:{repo}/same");
+            facts.push(f(&s, "cargo.targets", json!(["lib"])));
+        }
+        let repos = ["a", "b", "c", "hid"].map(|r| (r.to_string(), PathBuf::from(r)));
+        let public = ["a", "b", "c"].map(str::to_string);
+        catalogue(&Graph::from_facts(&facts, &repos), &public)
+    }
+
+    #[test]
+    fn a_use_keeps_its_repository_when_crates_share_a_name() {
+        let targets = |cat: &Catalogue| -> Vec<Value> {
+            let of_uses = |f: &Fact| f.key == "cargo.uses";
+            let found = facts(cat).into_iter().filter(of_uses);
+            found.map(|f| f.value).collect()
+        };
+        for to in ["crate:c/same", "crate:b/same", "crate:a/same"] {
+            let cat = same_names(to);
+            assert_eq!(targets(&cat), [json!(to)]);
+            let json = to_canonical(&cat.to_json());
+            assert!(json.contains(r#""uses":["same"]"#), "{json}");
+        }
+        assert!(targets(&same_names("crate:hid/same")).is_empty());
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use super::*;
-use agora_model::{Fact, Value, json};
+use agora_model::{Fact, NodeId, Value, json};
 use std::path::{Path, PathBuf};
 
 fn fixture(description: &str) -> Graph {
@@ -201,7 +201,7 @@ fn krate(name: &str, layer: Option<u8>, uses: &[&str]) -> agora_graph::catalogue
         edition: None,
         targets: vec!["lib".to_string()],
         modules: Vec::new(),
-        uses: uses.iter().map(|u| u.to_string()).collect(),
+        uses: uses.iter().map(|u| NodeId(u.to_string())).collect(),
         items: Vec::new(),
     }
 }
@@ -217,11 +217,11 @@ fn public_catalogue() -> agora_graph::catalogue::Catalogue {
         repos: vec![
             agora_graph::catalogue::CatalogueRepo {
                 name: "alpha".to_string(),
-                crates: vec![krate("app", Some(6), &["core"]), core],
+                crates: vec![krate("app", Some(6), &["crate:alpha/core"]), core],
             },
             agora_graph::catalogue::CatalogueRepo {
                 name: "beta".to_string(),
-                crates: vec![krate("beta-one", None, &["core"])],
+                crates: vec![krate("beta-one", None, &["crate:alpha/core"])],
             },
         ],
     }
