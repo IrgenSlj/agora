@@ -206,9 +206,9 @@ struct Scan {
 }
 
 /// The sources public output is made from.
-const PUBLIC_SOURCES: [&str; 1] = ["cargo"];
+const PUBLIC_SOURCES: [&str; 2] = ["cargo", "remote"];
 /// The sources the checks read.
-const CHECK_SOURCES: [&str; 2] = ["cargo", "files"];
+const CHECK_SOURCES: [&str; 3] = ["cargo", "files", "remote"];
 
 /// Scans every repository in parallel, all sources per repository.
 fn scan(repos: &[RepoConfig], sources: &[Box<dyn Source + Send + Sync>]) -> Scan {

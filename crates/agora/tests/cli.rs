@@ -1184,3 +1184,43 @@ fn check_gives_no_verdict_on_part_of_the_facts_and_a_view_warns() {
     assert!(err.contains("warning: cargo could not read b"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_git_dependency_between_mapped_repositories_is_on_the_map() {
+    let dir = scratch("git-dependency");
+    let parts = workspace(&dir, "parts", "gear", "gear_item");
+    let app = workspace(&dir, "app", "engine", "engine_item");
+    let manifest = app.join("Cargo.toml");
+    let mut toml = std::fs::read_to_string(&manifest).expect("manifest");
+    toml.push_str(
+        "\n[dependencies]\nwheel = { package = \"gear\", git = \"https://example.invalid/o/parts\", tag = \"v1\" }\n",
+    );
+    std::fs::write(&manifest, toml).expect("write");
+    for args in [
+        &["init", "-q"][..],
+        &["remote", "add", "origin", "git@example.invalid:o/parts.git"],
+    ] {
+        let git = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&parts)
+            .status();
+        assert!(git.expect("git runs").success());
+    }
+    let state = dir.join("state");
+    let config = config_of(&dir, &[("app", &app, true), ("parts", &parts, true)]);
+    let map = text(&run(&config, None, &["show", "engine", "--json"]).stdout);
+    assert!(map.contains("\"outside\": 0"), "{map}");
+    assert!(map.contains("\"parts/gear\""), "{map}");
+    let logged = run(&config, Some(&state), &["diff", "--public", "--json"]);
+    let logged = text(&logged.stdout);
+    assert!(logged.contains("crate:parts/gear"), "{logged}");
+    assert!(!logged.contains("example.invalid"), "{logged}");
+
+    let config = config_of(&dir, &[("app", &app, true), ("parts", &parts, false)]);
+    for args in PUBLIC {
+        let out = text(&run(&config, Some(&dir.join("other")), args).stdout);
+        assert!(out.contains("engine"), "{args:?}");
+        assert!(!out.contains("gear"), "{args:?}: {out}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

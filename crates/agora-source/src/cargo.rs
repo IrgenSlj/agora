@@ -1,6 +1,6 @@
 //! Reads the crates of a Cargo workspace with `cargo metadata`, offline and locked.
 
-use crate::{RepoConfig, Source, SourceError, failed, present, run, rust, source_text};
+use crate::{RepoConfig, Source, SourceError, failed, present, remote, run, rust, source_text};
 use agora_model::agora_json::{self, Object};
 use agora_model::{Fact, Value, json, now_rfc3339};
 use std::collections::BTreeMap;
@@ -143,6 +143,14 @@ impl Source for Cargo {
                 put("rust.lines", json!(lines));
             }
             for d in deps {
+                let from = field(d, "source").as_str().unwrap_or_default();
+                if let (true, Some(address), Some(dep)) = (
+                    from.starts_with("git+"),
+                    remote::address(from),
+                    field(d, "name").as_str(),
+                ) {
+                    put("cargo.uses_git", json!(format!("{address}#{dep}")));
+                }
                 let Some(path) = field(d, "path").as_str() else {
                     continue;
                 };

@@ -24,7 +24,7 @@ sources → facts → log → graph → checks → views → commands
 | 0 | `agora-hash` | SHA-256, written here from FIPS 180-4 |
 | 0 | `agora-lex` | the Rust lexer: tokens with exact text and line, shared by sources and the duplicate finder |
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
-| 2 | `agora-source` | the `Source` trait; `git`, `cargo` and `files` modules; `sessions`, the agent session reader |
+| 2 | `agora-source` | the `Source` trait; `git`, `cargo`, `files` and `remote` modules; `sessions`, the agent session reader |
 | 3 | `agora-graph` | the graph and its queries |
 | 3 | `agora-check` | the `Check` trait and the five checks |
 | 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |
@@ -43,8 +43,8 @@ publishes its result refuses a scan with such an error:
 | Command | Needs |
 |---|---|
 | `agora diff` | every source, every repository |
-| `agora check` | `cargo` and `files`, every repository |
-| `agora catalogue`, `draw --public`, `diff --public` | `cargo`, the public repositories; it reads no others |
+| `agora check` | `cargo`, `files` and `remote`, every repository |
+| `agora catalogue`, `draw --public`, `diff --public` | `cargo` and `remote`, the public repositories; it reads no others |
 
 A repository whose folder cannot be read stops all of them. Every other command warns and shows
 the rest. A `.rs` file that is not UTF-8 is not Rust, so it is skipped.
@@ -106,6 +106,9 @@ names, so there two crates with one name look alike.
 ## What the map covers
 
 - **Uses.** The normal and build dependencies each `Cargo.toml` declares, between mapped crates.
+  A path dependency is matched by its folder. A Git dependency is matched by its address to the
+  `origin` remote of a mapped repository; when two mapped repositories share an address, neither
+  is chosen. The map shows the code on disk, not the tag or revision the dependency asks for.
   Development dependencies, features and the resolved versions are not on the map.
 - **Items.** Every `pub` declaration written under `src/`. Whether another crate can reach it is
   not worked out.

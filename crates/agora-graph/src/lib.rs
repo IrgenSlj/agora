@@ -44,6 +44,7 @@ impl Graph {
         let none: Vec<&Fact> = Vec::new();
         let mut crate_dirs: HashMap<PathBuf, NodeId> = HashMap::new();
         let mut pending_paths: Vec<(NodeId, PathBuf)> = Vec::new();
+        let mut pending_git: Vec<(NodeId, &str)> = Vec::new();
 
         for (name, root) in repos {
             let id = NodeId(format!("repo:{name}"));
@@ -71,6 +72,9 @@ impl Graph {
                         }
                         ("cargo.uses_path", Value::String(p)) => {
                             pending_paths.push((cid.clone(), PathBuf::from(p)));
+                        }
+                        ("cargo.uses_git", Value::String(dep)) => {
+                            pending_git.push((cid.clone(), dep));
                         }
                         _ => {
                             node.attrs.insert(f.key.clone(), f.value.clone());
@@ -141,6 +145,16 @@ impl Graph {
                 });
             }
         }
+        for (from, dep) in pending_git {
+            if let Some(to) = g.published(dep) {
+                g.one_less_outside(&from);
+                g.edges.push(Edge {
+                    from,
+                    to,
+                    kind: EdgeKind::Uses,
+                });
+            }
+        }
         // Drop edges to crates that are not in the graph.
         let known: HashSet<&NodeId> = g.index.keys().collect();
         let keep: Vec<Edge> = g
@@ -151,6 +165,34 @@ impl Graph {
             .collect();
         g.edges = keep;
         g
+    }
+
+    /// The mapped crate a Git dependency, `address#crate`, points at. `None` when no mapped
+    /// repository has that address, or more than one has: then it is not known which is meant.
+    fn published(&self, dep: &str) -> Option<NodeId> {
+        let (address, name) = dep.rsplit_once('#')?;
+        let here = |n: &&Node| {
+            let at = n.attrs.get("remote.address").and_then(Value::as_str);
+            n.kind == "repo" && at == Some(address)
+        };
+        let mut homes = self.nodes.iter().filter(here);
+        let (home, None) = (homes.next()?, homes.next()) else {
+            return None;
+        };
+        let id = NodeId(format!("crate:{}/{name}", home.repo));
+        self.index.contains_key(&id).then_some(id)
+    }
+
+    /// Cargo counts a Git dependency as outside; one that is on the map is not.
+    fn one_less_outside(&mut self, id: &NodeId) {
+        let Some(&i) = self.index.get(id) else { return };
+        if let Some(n) = self.nodes[i].attrs.get_mut("cargo.third_party")
+            && let Some(less) = n
+                .as_u64()
+                .and_then(|c| u32::try_from(c).ok()?.checked_sub(1))
+        {
+            *n = Value::from(less);
+        }
     }
 
     fn add(&mut self, node: Node) {
@@ -376,6 +418,31 @@ mod tests {
         assert_eq!(ids("ex/in"), ["crate:ex/in/core"]);
         let inner = g.node(&id("crate:ex/in/core")).expect("inner");
         assert_eq!((inner.name.as_str(), inner.layer), ("core", None));
+    }
+
+    #[test]
+    fn a_git_dependency_on_a_mapped_repository_is_an_edge() {
+        let mut facts = krate("app", "top", "top", Some(1), json!(["lib"]));
+        facts.push(f("crate:app/top", "cargo.third_party", json!(3)));
+        for dep in ["host/o/parts#low", "host/o/parts#gone", "host/o/else#low"] {
+            facts.push(f("crate:app/top", "cargo.uses_git", json!(dep)));
+        }
+        facts.extend(krate("parts", "low", "low", Some(2), json!(["lib"])));
+        facts.extend(krate("twin", "low", "low", None, json!(["lib"])));
+        facts.push(f("repo:parts", "remote.address", json!("host/o/parts")));
+        let repos = ["app", "parts", "twin"].map(|r| (r.to_string(), PathBuf::from(r)));
+        let (top, low) = (id("crate:app/top"), id("crate:parts/low"));
+
+        let g = Graph::from_facts(&facts, &repos);
+        assert_eq!(g.uses(&top), [&low]);
+        assert_eq!(g.layer_violations(), [(top.clone(), low)]);
+        let outside = |g: &Graph| g.node(&top).expect("top").attrs["cargo.third_party"].clone();
+        assert_eq!(outside(&g), json!(2));
+
+        facts.push(f("repo:twin", "remote.address", json!("host/o/parts")));
+        let g = Graph::from_facts(&facts, &repos);
+        assert!(g.uses(&top).is_empty(), "two homes: no guess");
+        assert_eq!(outside(&g), json!(3));
     }
 
     #[test]

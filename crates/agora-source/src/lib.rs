@@ -4,6 +4,7 @@
 pub mod cargo;
 pub mod files;
 pub mod git;
+pub mod remote;
 pub mod rust;
 pub mod sessions;
 
@@ -76,6 +77,7 @@ pub fn builtin() -> Vec<Box<dyn Source + Send + Sync>> {
         Box::new(git::Git),
         Box::new(cargo::Cargo),
         Box::new(files::Files),
+        Box::new(remote::Remote),
     ]
 }
 
