@@ -30,6 +30,17 @@ impl Graph {
         for f in facts {
             by_subject.entry(&f.subject).or_default().push(f);
         }
+        // A repository name may hold slashes and a crate name never does, so the last slash
+        // ends the owner's name.
+        let mut owned: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+        for subject in by_subject.keys() {
+            if let Some((owner, name)) = subject
+                .strip_prefix("crate:")
+                .and_then(|s| s.rsplit_once('/'))
+            {
+                owned.entry(owner).or_default().push((name, subject));
+            }
+        }
         let none: Vec<&Fact> = Vec::new();
         let mut crate_dirs: HashMap<PathBuf, NodeId> = HashMap::new();
         let mut pending_paths: Vec<(NodeId, PathBuf)> = Vec::new();
@@ -41,11 +52,8 @@ impl Graph {
                 node.attrs.insert(f.key.clone(), f.value.clone());
             }
             g.add(node);
-            let prefix = format!("crate:{name}/");
-            for (subject, fs) in by_subject.range::<&str, _>(prefix.as_str()..) {
-                let Some(crate_name) = subject.strip_prefix(&prefix) else {
-                    break;
-                };
+            for (crate_name, subject) in owned.get(name.as_str()).into_iter().flatten() {
+                let fs = by_subject.get(subject).unwrap_or(&none);
                 let cid = NodeId((*subject).to_string());
                 if fs.iter().all(|f| f.key.starts_with("plate.")) {
                     g.stray.push(cid);
@@ -349,6 +357,25 @@ mod tests {
         assert_eq!(g.uses(&id("crate:two/far")), [&id("crate:one/low")]);
         assert_eq!(g.used_by(&id("crate:one/low")).len(), 3);
         assert_eq!(g.depth(&id("crate:two/far")), 0);
+    }
+
+    #[test]
+    fn a_longer_repository_name_keeps_its_own_crates() {
+        let mut facts = krate("ex", "core", "core", Some(1), json!(["lib"]));
+        facts.extend(krate("ex/in", "core", "core", None, json!(["lib"])));
+        facts.push(plate("ex", "core", "plate.layer", json!(1)));
+        let repos = [
+            ("ex".to_string(), PathBuf::from("/a")),
+            ("ex/in".to_string(), PathBuf::from("/b")),
+        ];
+        let g = Graph::from_facts(&facts, &repos);
+        let ids = |repo: &str| -> Vec<String> {
+            g.crates_in(repo).iter().map(|n| n.id.0.clone()).collect()
+        };
+        assert_eq!(ids("ex"), ["crate:ex/core"]);
+        assert_eq!(ids("ex/in"), ["crate:ex/in/core"]);
+        let inner = g.node(&id("crate:ex/in/core")).expect("inner");
+        assert_eq!((inner.name.as_str(), inner.layer), ("core", None));
     }
 
     #[test]

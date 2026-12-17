@@ -73,6 +73,7 @@ impl FromJson for File {
     fn from_json(v: &Value) -> Result<Self, FromJsonError> {
         let o = obj(v)?;
         let repos: Vec<Entry> = o.req("repos")?;
+        unique_names(&repos)?;
         let plates = match o.opt::<Value>("plates")? {
             Some(p) => read_plates(&p, &repos).map_err(|e| e.in_key("plates"))?,
             None => Vec::new(),
@@ -86,6 +87,20 @@ impl FromJson for File {
             sessions,
         })
     }
+}
+
+/// A name identifies a repository in every fact, so no two may share one.
+fn unique_names(repos: &[Entry]) -> Result<(), FromJsonError> {
+    for (i, r) in repos.iter().enumerate() {
+        if let Some(first) = repos[..i].iter().position(|e| e.name == r.name) {
+            let m = format!("repos[{first}] is already named {}", r.name);
+            return Err(FromJsonError::new(m)
+                .in_key("name")
+                .in_index(i)
+                .in_key("repos"));
+        }
+    }
+    Ok(())
 }
 
 fn read_plates(v: &Value, repos: &[Entry]) -> Result<Vec<Plate>, FromJsonError> {
@@ -102,6 +117,11 @@ fn read_plates(v: &Value, repos: &[Entry]) -> Result<Vec<Plate>, FromJsonError> 
             return Err(FromJsonError::expected("an object", crates).in_key(repo));
         };
         for (name, plate) in crates.iter() {
+            if name.contains('/') {
+                return Err(FromJsonError::new("a crate name has no slash")
+                    .in_key(name)
+                    .in_key(repo));
+            }
             let (layer, kind) =
                 read_plate(plate, &vocab).map_err(|e| e.in_key(name).in_key(repo))?;
             out.push(Plate {
@@ -243,6 +263,18 @@ mod tests {
     }
 
     #[test]
+    fn two_repositories_cannot_share_a_name() {
+        let text = r#"{"v":1,"repos":[{"name":"a","path":"x"},{"name":"b","path":"y"},{"name":"a","path":"z"}]}"#;
+        let err = load_text(text).expect_err("is bad");
+        assert!(
+            err.contains("repos[2].name: repos[0] is already named a"),
+            "{err}"
+        );
+        let near = r#"{"v":1,"repos":[{"name":"a","path":"x"},{"name":"A","path":"x"},{"name":"a/b","path":"x"}]}"#;
+        assert_eq!(load_text(near).expect("loads").repos.len(), 3);
+    }
+
+    #[test]
     fn reads_a_file() {
         let text = r#"{"v":1,"repos":[{"name":"a","path":"~/nope"}]}"#;
         let r = load_home(text, Some(Path::new("/h"))).expect("loads").repos;
@@ -339,6 +371,9 @@ mod tests {
         assert!(
             err(r#"{"a":{"core":{"layer":1,"kind":"nope"}}}"#)
                 .contains("plates.a.core.kind: unknown kind nope")
+        );
+        assert!(
+            err(r#"{"a":{"b/core":1}}"#).contains("plates.a.b/core: a crate name has no slash")
         );
         assert!(err(r#"{"zzz":{"core":1}}"#).contains("plates.zzz: not a repository in repos"));
         assert!(

@@ -46,7 +46,7 @@ Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 { "v": 1, "repos": [ { "name": "example", "path": "~/code/example" } ] }
 ```
 
-Without it, Agora maps the current directory.
+Each repository needs a name of its own. Without the file, Agora maps the current directory.
 
 To place crates of a repository Agora only reads, add a `plates` member. A plate is a layer
 number from 0 to 7, or an object with `layer` and an optional `kind`. A crate's own

@@ -991,3 +991,99 @@ fn draft_view_refuses_an_unknown_key_and_a_budget_too_small() {
     let err = String::from_utf8(out.stderr).expect("utf-8");
     assert!(err.contains("needs at least"), "{err}");
 }
+
+/// A one-crate workspace with one public function, at `dir/folder`.
+fn workspace(dir: &Path, folder: &str, krate: &str, item: &str) -> PathBuf {
+    let root = dir.join(folder);
+    std::fs::create_dir_all(root.join("src")).expect("workspace folder");
+    std::fs::write(
+        root.join("Cargo.toml"),
+        format!("[package]\nname = \"{krate}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"),
+    )
+    .expect("manifest");
+    std::fs::write(
+        root.join("Cargo.lock"),
+        format!("version = 4\n\n[[package]]\nname = \"{krate}\"\nversion = \"0.1.0\"\n"),
+    )
+    .expect("lock file");
+    std::fs::write(
+        root.join("src/lib.rs"),
+        format!("//! A crate.\npub fn {item}() {{}}\n"),
+    )
+    .expect("source");
+    root
+}
+
+/// Writes a configuration that maps each `(name, path, public)`.
+fn config_of(dir: &Path, repos: &[(&str, &Path, bool)]) -> PathBuf {
+    let entries: Vec<String> = repos
+        .iter()
+        .map(|(name, path, public)| {
+            let path = path.to_string_lossy();
+            format!(r#"{{"name":"{name}","path":{path:?},"public":{public}}}"#)
+        })
+        .collect();
+    let file = dir.join("config.json");
+    let text = format!(r#"{{"v":1,"repos":[{}]}}"#, entries.join(","));
+    std::fs::write(&file, text).expect("write config");
+    file
+}
+
+/// The commands whose output may be published.
+const PUBLIC: [&[&str]; 3] = [
+    &["catalogue"],
+    &["draw", "--public"],
+    &["diff", "--public", "--json"],
+];
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[test]
+fn a_repeated_repository_name_is_refused_before_anything_is_written() {
+    let dir = scratch("same-name");
+    let open = workspace(&dir, "open", "shown", "shown_item");
+    let closed = workspace(&dir, "closed", "hidden", "hidden_item");
+    let state = dir.join("state");
+    for repos in [
+        [("x", open.as_path(), true), ("x", closed.as_path(), false)],
+        [("x", closed.as_path(), false), ("x", open.as_path(), true)],
+    ] {
+        let config = config_of(&dir, &repos);
+        for args in PUBLIC {
+            let out = run(&config, Some(&state), args);
+            assert_eq!(out.status.code(), Some(1), "{args:?}");
+            assert!(out.stdout.is_empty(), "{args:?}");
+            let err = text(&out.stderr);
+            assert!(err.contains("repos[1].name: repos[0] is already named x"));
+        }
+    }
+    assert!(!state.exists());
+}
+
+#[test]
+fn a_private_repository_with_a_longer_name_stays_out_of_public_output() {
+    let dir = scratch("longer-name");
+    let open = workspace(&dir, "open", "shared", "shown_item");
+    let closed = workspace(&dir, "closed", "shared", "hidden_item");
+    let config = config_of(&dir, &[("ex/in", &closed, false), ("ex", &open, true)]);
+    for args in PUBLIC {
+        let out = run(&config, Some(&dir.join("state")), args);
+        assert!(out.status.success(), "{args:?}: {}", text(&out.stderr));
+        let shown = text(&out.stdout);
+        assert!(
+            shown.contains("shown_item") || args[0] == "draw",
+            "{args:?}"
+        );
+        assert!(shown.contains("shared"), "{args:?}");
+        for hidden in ["hidden_item", "ex/in", "in/shared"] {
+            assert!(!shown.contains(hidden), "{args:?} leaked {hidden}");
+        }
+    }
+    let map = text(&run(&config, None, &["map", "--json"]).stdout);
+    for id in ["crate:ex/shared", "crate:ex/in/shared"] {
+        assert!(map.contains(&format!("\"id\": \"{id}\"")), "{id}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
