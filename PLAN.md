@@ -7,6 +7,12 @@ as open source, so others can run their own practice the same way.
 This is a building phase: exploring and joining features comes first. A step is used as soon as
 it lands.
 
+Agora is the operations layer of a code factory: people lead, agents do the work. It runs in
+modes the user turns on: watch (map, check, draw, suggest; reads only), brief (sessions pull the
+rules, changes and notes left for them), and later steer (messages to running sessions). The
+user's style and changing expectations live in one place here, not repeated in every session.
+Any language can be mapped; Rust gets the most tools.
+
 ## How a step goes
 
 **The loop.** Sketch an idea, test it, then adopt it or drop it. Sketches are cheap and may run
@@ -92,6 +98,9 @@ Proposals, each one session at gear 1. The owner picks; nothing here is promised
 | `impact` | Before an edit, who leans on this item, in every repository? | Ten public items from past breaking changes: does the list name the crates that had to change? | A plain text search names them as well |
 | `reuse` | Can Agora say "you already wrote this" while an agent writes? `dupes` on one uncommitted file against every repository | The known copies, replayed as new files: found within a second, few false alarms | More than one alarm in three is boilerplate |
 | `rules` | Do the shared rules differ between repositories? Compare the section every `AGENTS.md` shares | Run on the mapped repositories: each real difference found, none invented | They never drift |
+| `brief` | Can one command start every session? `agora brief <repo>`: the shared rules if changed, what changed elsewhere since its last visit (`since`), notes left for it | A day of real sessions starts with it and none is told the style by hand | Sessions still need the owner to repeat it |
+| `json` | What must the shared JSON crate do for all three copies? List each one's needs (no `std`, exact numbers, canonical form, key order) and the gaps in `agora-json` | Every need found in the copies' tests, none invented | The copies' needs conflict and no one crate serves them |
+| `langs` | Can a repository in any language show on the cube? Files and lines per language, no parser | A non-Rust repository drawn with its real composition | Sizes say nothing a reader wants |
 | `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
 
 ## Views
@@ -134,7 +143,8 @@ In this repository (items 1 and 2 are queued in Next as E14 and E16):
 The drawing set's later sheets, each a gear-1 sketch first: a plan per layer (what sits on each
 floor across repositories); a metric city (footprint lines, height agent spend, colour findings;
 private only); a filmstrip of the log, one small section per entry; cross-repository edges
-bundled along repository and crate.
+bundled along repository and crate. Then 2D architecture diagrams and flow charts, for
+presentations, analysis and documentation.
 
 Other repositories: collected here and sent together later, one prompt per repository. Add to
 this list as more turn up; nothing goes out before the owner says so.
@@ -154,8 +164,10 @@ this list as more turn up; nothing goes out before the owner says so.
    underlays land; later, a hand sketch of the intended architecture read back and compared with
    the map as built.
 9. **One JSON crate.** Three repositories each wrote a JSON reader and writer, and the copies
-   overlap. One home, used by the others as a Git dependency, is the first line between
-   repositories on the map. The owner picks the home.
+   overlap. Its home is `agora-json` here (owner, 2026-12-18): it grows to serve every copy's
+   needs (the `json` sketch), then each repository's session is told to use it as a Git
+   dependency. That is the first line between repositories on the map, and a first test of
+   notes left by `brief`.
 
 **CI, loose for now.** A push runs the local check's twin on Linux and Windows plus `deny`;
 macOS runs on pull requests, weekly and by hand. Tighten when a trigger fires: the first outside
@@ -166,8 +178,8 @@ Reserved: bench (keep-or-revert experiments: the same past steps rerun under two
 graded by the check command and each step's test, measured by E11; small, five steps by two
 settings by two runs, so it points a direction and proves nothing; it shows pass rate against
 tokens, never one ratio), foundry (build, sign, release), contract (preview,
-grant, receipt, undo for agents), door (agents query the map; begun by E10). Each starts only when
-a step needs it.
+grant, receipt, undo for agents), door (agents query the map; begun by E10), teams (many people and their agents: see, filter,
+measure, copy, move and clean up repositories). Each starts only when a step needs it.
 
 ## Known limits
 
