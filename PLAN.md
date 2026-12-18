@@ -9,11 +9,9 @@ it lands.
 
 Agora is the operations layer of a code factory. People are the principals: they brief the
 agents and guide the work each repository needs; agents do it. Agora runs in modes the user
-turns on: watch (map, check, draw, suggest; reads only), brief (sessions pull the rules, changes
-and notes left for them), and later steer (messages to running sessions). The user's style and
-changing expectations live in one place here, not repeated in every session. Any language can
-be mapped; Rust gets the most tools. How Agora keeps track of many repositories at least cost is
-the open research question.
+turns on: watch (built), brief (next) and steer (later). The user's style and changing
+expectations live in one place here, not repeated in every session. Agora computes structure;
+agents keep meaning. `docs/architecture.md` sets out the modes, that split and the view rules.
 
 ## How a step goes
 
@@ -60,7 +58,8 @@ Screen lane:
   direction and prove nothing. *Done when* the verdict is written; up turns S13 into
   `agora map --view` (gear 3), no gain drops the text and keeps the drawing.
 - **S15. Cube in draw** (gear 2, then 3, after S11 is up). `agora draw --cube [--view SPEC]`,
-  rewritten from the sketch: layout and names in Rust from the spec, the viewer described under Views, a golden
+  rewritten from the sketch: layout and names in Rust from the spec, the viewer as
+  `docs/architecture.md` describes it under Views, a golden
   for the fixture cube, and a test that `--public --cube` holds catalogue crates only. Gate B
   writes the layer and the page shape down; gear 3 adds `docs/cube.md`, the viewer's contract.
 - **S10. Matrix** (gear 3). `agora map --matrix`: crates in layer order on both axes, one
@@ -72,6 +71,15 @@ Screen lane:
   the floors, from the writer to its readers, in `draw` and `show`.
 
 Engine lane:
+- **E22. Brief** (gear 1), the first step of brief mode. Question: can one command start every
+  session with only what changed for it? `agora brief <repo>`: what changed in the mapped
+  repositories since this session's last visit (its own position in the log, which also ends
+  `diff` seeing only the last scan by anyone), the shared rules if they changed, and the notes
+  left for it. At most about 1,500 characters; nothing when nothing changed. Run by the agent
+  tool's session-start hook in this repository for a few days. *Done when* the verdict is
+  written: up when the owner stops repeating the style and the brief stays under its cap; drop
+  when sessions ignore it or it grows into an overview. Open: a position per session or per
+  repository, since a session has no stable name across tools.
 - **E14. Formats on the map** (gear 3). The configuration declares formats as it declares plates:
   `formats`, each with an `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids).
   They become parts of kind `format` with `writes` and `reads` edges; `show`, `map --json` and
@@ -96,36 +104,11 @@ Proposals, each one session at gear 1. The owner picks; nothing here is promised
 
 | Sketch | Question | Test | Drop when |
 |---|---|---|---|
-| `since` | Can each session start from what changed since its own last visit? `agora diff --since ENTRY`, worked out from the log, writes nothing | Replay a real day with two sessions: each sees the other's changes, once | The answer is longer than the log of commits that says the same |
 | `impact` | Before an edit, who leans on this item, in every repository? | Ten public items from past breaking changes: does the list name the crates that had to change? | A plain text search names them as well |
 | `reuse` | Can Agora say "you already wrote this" while an agent writes? `dupes` on one uncommitted file against every repository | The known copies, replayed as new files: found within a second, few false alarms | More than one alarm in three is boilerplate |
 | `rules` | Do the shared rules differ between repositories? Compare the section on top of every `AGENTS.md` | Run on the mapped repositories: each real difference found, none invented | They never drift |
-| `brief` | Can one command start every session? `agora brief <repo>`: the shared rules if changed, what changed elsewhere since its last visit (`since`), notes left for it | A day of real sessions starts with it and none is told the style by hand | Sessions still need the owner to repeat it |
-| `index` | Can agents keep an index of their modules that Agora only collects, on refresh or live? Shape and method come from the tracking research | One repository's index kept by its agent for a week, against what Agora computes | The index drifts more than Agora can check cheaply |
+| `stale` | Is a crate's stated meaning out of date? A plate is stale when its crate's code has changed since the plate was last touched; Git answers it | Run on the mapped repositories: a person agrees with each plate it names | One plate in three that it names is still right |
 | `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
-
-## Views
-
-Set by the owner on 2026-12-17. One view spec, read by one module, written two ways: text for
-agents and the cube for people. Agents drive the drawing; people preview, play and share it.
-1. Agora only reads; it writes to the screen or to one named file.
-2. One spec has three spellings (flags, a line of text, the page address) and the same spec gives
-   the same crates in the same places.
-3. Agents get text: one line per crate with what it uses. People get the cube.
-4. A text cut to a token budget says what it cut and how to ask for the rest, never silently.
-5. Layout and names are computed in Rust and pinned by goldens; the page only shows, hides and
-   zooms what Rust placed.
-6. The public cube holds catalogue crates only, and a test says so.
-7. Own code, std and lexopt; no network.
-8. Token counts are estimates (4 characters a token) and say so.
-
-The cube page is what Agora is expected to give the owner whenever a view is asked for, and the
-text answer names the command that draws it. It is interactive for preview and sharing, never for
-editing: section planes on sliders (floors on the left, repositories on top) that cut, ghost and
-zoom; iso, front, side and top views; colour, size, grouping and names modes; hover for a name and
-its uses; the address carries the whole view, so a link shares it. This is the one `draw` page
-with a script: inline, small, no network request, and the page still shows the whole cube without
-it. Every other `draw` page keeps no script.
 
 ## Later
 
@@ -152,7 +135,8 @@ this list as more turn up; nothing goes out before the owner says so.
 
 3. **Labels.** Layers and descriptions are in every mapped crate's `Cargo.toml`; formats remain.
    A crate that spans layers takes the layer of its highest part and splits only when a named
-   need arises.
+   need arises. A repository with no crates needs a place for its meaning: a small file at its
+   root or a section of `AGENTS.md`, the owner's choice.
 4. **Checks there.** `agora check` in each repository's CI. Until then this repository's daily
    job checks every repository it draws and turns red when a check fails.
 5. **CI on the map.** CI runs, durations and failures become facts, so `agora` shows CI health
@@ -177,7 +161,8 @@ Reserved: bench (keep-or-revert experiments: the same past steps rerun under two
 graded by the check command and each step's test, measured by E11; small, five steps by two
 settings by two runs, so it points a direction and proves nothing; it shows pass rate against
 tokens, never one ratio), foundry (build, sign, release), contract (preview,
-grant, receipt, undo for agents), door (agents query the map; begun by E10), teams (many people and their agents: see, filter,
+grant, receipt, undo for agents), door (agents query the map; begun by E10), steer (messages to running sessions, through an
+agent tool's push channel or a protocol's resource subscription, once one is stable), teams (many people and their agents: see, filter,
 measure, copy, move and clean up repositories), blueprints (when a module such as a JSON
 reader or an engine matures across repositories, Agora keeps its best version; an agent that makes or
 updates the same kind reads it and extends it for its own need; a shared Git dependency only
@@ -192,7 +177,8 @@ when a step needs it.
 | Catalogue v1 `uses` are bare crate names, so same-named crates in two repositories look alike | The page and the public log keep exact targets. A qualified catalogue field needs a format decision |
 | The dependency map uses declared normal and build path dependencies | `docs/architecture.md` says so. Resolved registry, feature and target graphs need their own step |
 | The item map indexes written `pub` declarations under `src/` | `docs/architecture.md` says so. Public API reachability would need module, re-export, macro and configuration analysis |
-| `agora diff` compares with the last scan by anyone, so a second session that starts sees no change | The `since` sketch |
+| `agora diff` compares with the last scan by anyone, so a second session that starts sees no change | E22: a position per session |
+| Every command rescans every repository: about 0.4 s for five | Refresh by Git tree hashes (`docs/architecture.md`), when the count of repositories makes it matter |
 | `--spend` rereads every granted record on each run, so it is slow on large folders | Engine: read only records newer than the last run's, if it matters in use |
 | Spend counts reads and edits, not tokens: a tool call's tokens are not split by file | Engine, if a need is named |
 | The `watch` branch holds the log, not a view of it: no page shows the public history yet | Screen, if a need is named |

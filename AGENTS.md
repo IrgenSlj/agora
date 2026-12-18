@@ -47,6 +47,8 @@ across repositories. It only reads the repositories it maps.
 ## House rules
 - Start a session with `agora diff`: what changed in every mapped repository since the last scan.
   Reinstall after a step that changes the tool: `cargo install --path crates/agora --locked`.
+- Keep each crate's plate true (`[package.metadata.agora]`: description, layer, kind) when its
+  purpose changes. Agora computes the rest; never hand-keep a list it can compute.
 - Allowed dependency today: lexopt.
 - Libraries return their own hand-written error enum; panics only on broken invariants.
 - Pure logic below, I/O at the edge. Tests beside the code; golden files for output.

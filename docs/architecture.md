@@ -1,5 +1,21 @@
 # Architecture
 
+## Modes
+
+People are the principals: they brief the agents and guide the work each repository needs;
+agents do it. Agora runs in modes the user turns on, all on one spine:
+
+| Mode | What it does | State |
+|---|---|---|
+| watch | maps, checks and draws; reads repositories, never writes them | built |
+| brief | a session pulls what changed for it, the shared rules if they changed, and the notes left for it | next (E22) |
+| steer | messages to running sessions | later |
+
+In every mode Agora writes only its state folder and the files it is told to write. A change in
+a repository is made by that repository's agent. Rust is the first language: Cargo and the lexer
+are sources. Another language is another source that emits the same facts; Rust keeps the most
+tools.
+
 ## The spine
 
 ```
@@ -24,15 +40,57 @@ sources → facts → log → graph → checks → views → commands
 | 0 | `agora-hash` | SHA-256, written here from FIPS 180-4 |
 | 0 | `agora-lex` | the Rust lexer: tokens with exact text and line, shared by sources and the duplicate finder |
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
-| 2 | `agora-source` | the `Source` trait; `git`, `cargo`, `files` and `remote` modules; `sessions`, the agent session reader |
-| 3 | `agora-graph` | the graph and its queries |
+| 2 | `agora-source` | the `Source` trait; `git`, `cargo`, `files`, `remote` and `rust` (files and public items) modules; `sessions`, the agent session reader |
+| 3 | `agora-graph` | the graph and its queries; the catalogue and the library of public items |
 | 3 | `agora-check` | the `Check` trait and the five checks |
 | 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |
 | 4 | `agora-log` | the hash-chained log of scans |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |
 | 5 | `agora-draw` | the page renderer: the stack and part cards as one HTML file |
-| 6 | `agora` | the binary: commands, arguments, configuration |
+| 6 | `agora` | the binary: commands, arguments, configuration; `draft` commands at gear 2 |
+
+## Computed and kept
+
+Agora computes *structure*: which crates and modules exist, their uses, public items and size.
+It is exact, cannot drift, and is cheap: a full scan of five repositories takes about 0.4 s.
+Agents keep *meaning*, which code cannot give: each crate's description, layer and kind in its
+`[package.metadata.agora]`, the plate. No agent is asked to keep a list that code can compute.
+
+Planned on this split:
+- **Stale meaning.** A plate is stale when its crate's code has changed since the plate was last
+  touched. Git answers it without reading the code (the `stale` sketch).
+- **Refresh by Git.** One `git ls-tree` per repository gives every crate's tree hash; a crate
+  whose hash is unchanged keeps its facts. Not needed at today's scale.
+- **Deltas for agents.** An agent gets what changed for it, under a fixed cap, never an
+  overview: the whole map as JSON is about 184,000 tokens.
+- **Pull first, push later.** A session pulls its brief when it starts, through its tool's
+  start hook or one line in `AGENTS.md`. Pushing into a running session waits for steer mode
+  and a stable way to do it.
+
+## Views
+
+Set by the owner on 2026-12-17. One view spec, read by one module (`crates/agora/src/draft_view.rs`,
+hidden `agora draft view` today), written two ways: text for agents and the cube for people.
+Agents drive the drawing; people preview, play and share it.
+1. Agora only reads; it writes to the screen or to one named file.
+2. One spec has three spellings (flags, a line of text, the page address) and the same spec gives
+   the same crates in the same places.
+3. Agents get text: one line per crate with what it uses. People get the cube.
+4. A text cut to a token budget says what it cut and how to ask for the rest, never silently.
+5. Layout and names are computed in Rust and pinned by goldens; the page only shows, hides and
+   zooms what Rust placed.
+6. The public cube holds catalogue crates only, and a test says so.
+7. Own code, std and lexopt; no network.
+8. Token counts are estimates (4 characters a token) and say so.
+
+The cube is the signature view: Agora gives it whenever a view is asked for, and the text answer
+names the command that draws it. It is interactive for preview and sharing, never for editing:
+section planes on sliders (floors on the left, repositories on top) that cut, ghost and zoom;
+iso, front, side and top views; colour, size, grouping and names modes; hover for a name and its
+uses; the address carries the whole view, so a link shares it. It is the one `draw` page with a
+script: inline, small, no network request, and the page still shows the whole cube without it.
+Every other `draw` page keeps no script. 2D architecture diagrams and flow charts come later.
 
 ## Complete scans
 

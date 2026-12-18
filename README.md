@@ -9,12 +9,14 @@ on tokens.
 Agora explores how to monitor and manage large Rust projects. It organises code as patterns,
 components, parts, systems and infrastructure, in a quest for ever more innovation.
 
-Today Agora maps, checks and draws Rust workspaces across several repositories, from the terminal.
-It reads repositories and never changes them.
+People are the principals: they brief the agents and guide the work each repository needs; agents
+do it. Agora sits between them, in modes the user turns on:
 
-People are the principals: they brief the agents and guide the work each repository needs. Agora
-sits between them, in modes the user turns on. Today it watches: it maps, checks and draws. Next it
-briefs: a session starts by pulling the shared rules, what changed and the notes left for it.
+- **watch** (today): it maps, checks and draws Rust workspaces across several repositories, from
+  the terminal. It reads repositories and never changes them.
+- **brief** (next): a session starts by pulling what changed for it, the shared rules if they
+  changed, and the notes left for it.
+- **steer** (later): messages to running sessions.
 
 ```
 agora            the home screen: every repository at a glance
