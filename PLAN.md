@@ -7,11 +7,13 @@ as open source, so others can run their own practice the same way.
 This is a building phase: exploring and joining features comes first. A step is used as soon as
 it lands.
 
-Agora is the operations layer of a code factory: people lead, agents do the work. It runs in
-modes the user turns on: watch (map, check, draw, suggest; reads only), brief (sessions pull the
-rules, changes and notes left for them), and later steer (messages to running sessions). The
-user's style and changing expectations live in one place here, not repeated in every session.
-Any language can be mapped; Rust gets the most tools.
+Agora is the operations layer of a code factory. People are the principals: they brief the
+agents and guide the work each repository needs; agents do it. Agora runs in modes the user
+turns on: watch (map, check, draw, suggest; reads only), brief (sessions pull the rules, changes
+and notes left for them), and later steer (messages to running sessions). The user's style and
+changing expectations live in one place here, not repeated in every session. Any language can
+be mapped; Rust gets the most tools. How Agora keeps track of many repositories at least cost is
+the open research question.
 
 ## How a step goes
 
@@ -97,10 +99,9 @@ Proposals, each one session at gear 1. The owner picks; nothing here is promised
 | `since` | Can each session start from what changed since its own last visit? `agora diff --since ENTRY`, worked out from the log, writes nothing | Replay a real day with two sessions: each sees the other's changes, once | The answer is longer than the log of commits that says the same |
 | `impact` | Before an edit, who leans on this item, in every repository? | Ten public items from past breaking changes: does the list name the crates that had to change? | A plain text search names them as well |
 | `reuse` | Can Agora say "you already wrote this" while an agent writes? `dupes` on one uncommitted file against every repository | The known copies, replayed as new files: found within a second, few false alarms | More than one alarm in three is boilerplate |
-| `rules` | Do the shared rules differ between repositories? Compare the section every `AGENTS.md` shares | Run on the mapped repositories: each real difference found, none invented | They never drift |
+| `rules` | Do the shared rules differ between repositories? Compare the section on top of every `AGENTS.md` | Run on the mapped repositories: each real difference found, none invented | They never drift |
 | `brief` | Can one command start every session? `agora brief <repo>`: the shared rules if changed, what changed elsewhere since its last visit (`since`), notes left for it | A day of real sessions starts with it and none is told the style by hand | Sessions still need the owner to repeat it |
-| `json` | What must the shared JSON crate do for all three copies? List each one's needs (no `std`, exact numbers, canonical form, key order) and the gaps in `agora-json` | Every need found in the copies' tests, none invented | The copies' needs conflict and no one crate serves them |
-| `langs` | Can a repository in any language show on the cube? Files and lines per language, no parser | A non-Rust repository drawn with its real composition | Sizes say nothing a reader wants |
+| `index` | Can agents keep an index of their modules that Agora only collects, on refresh or live? Shape and method come from the tracking research | One repository's index kept by its agent for a week, against what Agora computes | The index drifts more than Agora can check cheaply |
 | `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
 
 ## Views
@@ -163,11 +164,9 @@ this list as more turn up; nothing goes out before the owner says so.
 8. **The sketching app's pad.** An Agora sheet as an underlay to draw over, once the pad's
    underlays land; later, a hand sketch of the intended architecture read back and compared with
    the map as built.
-9. **One JSON crate.** Three repositories each wrote a JSON reader and writer, and the copies
-   overlap. Its home is `agora-json` here (owner, 2026-12-18): it grows to serve every copy's
-   needs (the `json` sketch), then each repository's session is told to use it as a Git
-   dependency. That is the first line between repositories on the map, and a first test of
-   notes left by `brief`.
+9. **Shared rules on top.** Each `AGENTS.md` opens with the shared rules, which Agora and the
+   agents exchange; the repository's own guidance and goals follow, between the owner and its
+   agent. This repository's file is already so.
 
 **CI, loose for now.** A push runs the local check's twin on Linux and Windows plus `deny`;
 macOS runs on pull requests, weekly and by hand. Tighten when a trigger fires: the first outside
@@ -179,7 +178,12 @@ graded by the check command and each step's test, measured by E11; small, five s
 settings by two runs, so it points a direction and proves nothing; it shows pass rate against
 tokens, never one ratio), foundry (build, sign, release), contract (preview,
 grant, receipt, undo for agents), door (agents query the map; begun by E10), teams (many people and their agents: see, filter,
-measure, copy, move and clean up repositories). Each starts only when a step needs it.
+measure, copy, move and clean up repositories), blueprints (when a module such as a JSON
+reader or an engine matures across repositories, Agora keeps its best version; an agent that makes or
+updates the same kind reads it and extends it for its own need; a shared Git dependency only
+where the need is truly the same; later anyone could download the best versions, a small
+personal package manager or a better way for developers to exchange modules). Each starts only
+when a step needs it.
 
 ## Known limits
 

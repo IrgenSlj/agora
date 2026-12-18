@@ -1,28 +1,5 @@
 # Agora: agent instructions
 
-Agora is one Rust workspace: a command-line tool that maps, checks and draws Rust workspaces
-across repositories. It only reads the repositories it maps.
-
-**Check command:** `cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked`
-
-## Shape (see `docs/architecture.md`)
-- One spine: sources → facts → log → graph → checks → views → commands. A new feature is a
-  module at one stage. Dependencies point down the layers only (the `layer` in each crate's
-  `[package.metadata.agora]`).
-- A new crate only when its dependencies differ or another repository could reuse it; otherwise a
-  module inside the stage's crate.
-- Sources and checks are traits (`Source`, `Check`), each registered in one plain list. Views and
-  commands are plain functions called from `crates/agora/src/main.rs`.
-- The vocabulary (kinds, layers, glyphs) is data in `vocab.json`, not code.
-
-## House rules
-- Start a session with `agora diff`: what changed in every mapped repository since the last scan.
-  Reinstall after a step that changes the tool: `cargo install --path crates/agora --locked`.
-- Allowed dependency today: lexopt.
-- Libraries return their own hand-written error enum; panics only on broken invariants.
-- Pure logic below, I/O at the edge. Tests beside the code; golden files for output.
-- No other companies' brand names in code or docs.
-
 ## Shared rules
 
 The same in every one of the owner's repositories; change them everywhere at once. They are
@@ -49,3 +26,28 @@ leads; their word beats these rules and any tool default.
 - **Words.** Plain English, short sentences; define a term on first use.
 - **This file.** The one source for every agent tool; a tool's own file only imports it and adds
   tool-only lines. Keep it under 32 KiB, where some tools stop reading.
+
+## This repository
+
+Agora is one Rust workspace: a command-line tool that maps, checks and draws Rust workspaces
+across repositories. It only reads the repositories it maps.
+
+**Check command:** `cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked`
+
+## Shape (see `docs/architecture.md`)
+- One spine: sources → facts → log → graph → checks → views → commands. A new feature is a
+  module at one stage. Dependencies point down the layers only (the `layer` in each crate's
+  `[package.metadata.agora]`).
+- A new crate only when its dependencies differ or another repository could reuse it; otherwise a
+  module inside the stage's crate.
+- Sources and checks are traits (`Source`, `Check`), each registered in one plain list. Views and
+  commands are plain functions called from `crates/agora/src/main.rs`.
+- The vocabulary (kinds, layers, glyphs) is data in `vocab.json`, not code.
+
+## House rules
+- Start a session with `agora diff`: what changed in every mapped repository since the last scan.
+  Reinstall after a step that changes the tool: `cargo install --path crates/agora --locked`.
+- Allowed dependency today: lexopt.
+- Libraries return their own hand-written error enum; panics only on broken invariants.
+- Pure logic below, I/O at the edge. Tests beside the code; golden files for output.
+- No other companies' brand names in code or docs.

@@ -12,6 +12,10 @@ components, parts, systems and infrastructure, in a quest for ever more innovati
 Today Agora maps, checks and draws Rust workspaces across several repositories, from the terminal.
 It reads repositories and never changes them.
 
+People are the principals: they brief the agents and guide the work each repository needs. Agora
+sits between them, in modes the user turns on. Today it watches: it maps, checks and draws. Next it
+briefs: a session starts by pulling the shared rules, what changed and the notes left for it.
+
 ```
 agora            the home screen: every repository at a glance
 agora status     branch, changes and crates per repository
