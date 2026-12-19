@@ -78,6 +78,16 @@ Engine lane:
   *Running since 2026-12-19:* the sketch keeps one position per repository, shows each crate's
   items, modules, uses and lines that changed (most first, cut to fit), and runs from this
   repository's start hook. Notes are left with `--note REPO|all TEXT`.
+- **E23. Privacy check** (gear 3). The owner's standard (2026-12-19), the same for every user:
+  what is private stays on the machine. `agora check` gains `privacy`, over each mapped
+  repository's tracked files: the user's home path, the user's Git email, text shaped like a key
+  (the patterns are data in `vocab.json`), key files and `.env` files, and anything inside the
+  private folders the configuration names, which must also be ignored by Git. A finding gives the
+  file, the line and the kind, never the text it matched, so the output is safe in public CI. The
+  `git` source reads; the check judges. A sketch scan of the five mapped repositories found
+  nothing and caught all six kinds planted in a throwaway repository. *Done when* a fixture with
+  one planted leak of each kind gives one finding each, a clean fixture gives none, and no
+  finding's text holds a planted value.
 - **E14. Formats on the map** (gear 3). The configuration declares formats as it declares plates:
   `formats`, each with an `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids).
   They become parts of kind `format` with `writes` and `reads` edges; `show`, `map --json` and
@@ -107,6 +117,7 @@ Proposals, each one session at gear 1. The owner picks; nothing here is promised
 | `rules` | Do the shared rules differ between repositories? Compare the section on top of every `AGENTS.md` | Run on the mapped repositories: each real difference found, none invented | They never drift |
 | `stale` | Is a crate's stated meaning out of date? A plate is stale when its crate's code has changed since the plate was last touched; Git answers it | Run on the mapped repositories: a person agrees with each plate it names | One plate in three that it names is still right |
 | `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
+| `slides` (running) | Can the map become slides for a talk or an engineering review, with no drawing by hand? A title, the shape of every repository by layer, then one slide per repository: crates in layer bands, a line to each crate used directly, uses implied by a longer path counted, not drawn | A reader finds what a chosen crate uses, and what uses it, within ten seconds | People redraw it by hand before they show it |
 | `efficiency` (running) | Where do agents and people lose time in each repository (check, tests, builds, waiting on CI), and which small central change saves the most? Read from session records and CI, running nothing | It finds what was measured by hand: a check that grew from about 24 s to about 200 s, and the test programs that take most of it | The records are too thin to time a check, or the suggestions are obvious |
 
 ## Later
@@ -149,7 +160,9 @@ this list as more turn up; nothing goes out before the owner says so.
    the map as built.
 9. **Shared rules on top.** Each `AGENTS.md` opens with the shared rules, which Agora and the
    agents exchange; the repository's own guidance and goals follow, between the owner and its
-   agent. This repository's file is already so.
+   agent. This repository's file is already so. Once the steps in Next are done, the shared rules
+   are rewritten to say what Agora does for every repository and how repositories pass messages
+   through it (owner, 2026-12-19).
 
 **CI, loose for now.** A push runs the local check's twin on Linux and Windows plus `deny`;
 macOS runs on pull requests, weekly and by hand. Tighten when a trigger fires: the first outside
