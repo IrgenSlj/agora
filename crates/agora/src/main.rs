@@ -594,7 +594,7 @@ fn run() -> Result<ExitCode, Failure> {
     let mut plates = config::plate_facts(&config.plates);
     if wants_public {
         repos.retain(|r| config.public.contains(&r.name));
-        let findings = privacy::inspect(&repos, &[], &config.private);
+        let findings = privacy::inspect(&repos, &[], &config.private, home.as_deref());
         if !findings.is_empty() {
             let issues = findings
                 .iter()
@@ -702,7 +702,7 @@ fn run() -> Result<ExitCode, Failure> {
         return Ok(ExitCode::SUCCESS);
     }
     if command == Some("check") {
-        let findings = privacy::inspect(&repos, &args.names, &config.private);
+        let findings = privacy::inspect(&repos, &args.names, &config.private, home.as_deref());
         let (out, failed) = check_cmd::check(&graph, &args.names, args.json, &style, findings);
         write_out(&out).map_err(Failure::Error)?;
         return Ok(ExitCode::from(u8::from(failed)));

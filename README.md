@@ -57,8 +57,10 @@ Privacy checks inspect the Git index of each selected repository. They flag trac
 paths, environment files and credential-shaped filenames, plus missing ignore rules for local
 private paths. Use each repository entry's optional `"private_paths": ["notes", "src/local"]`
 to name paths relative to its root. Public exports stop on privacy failures and omit those paths
-from the Rust index even when ignored or untracked. This check covers path policy. A directory
-without its own Git index has no tracked-path scan.
+from the Rust index even when ignored or untracked. The check also inspects bounded tracked
+working-tree text for the local home path, Git contact email and private-key markers. Findings
+show categories and counts. Text over the inspection budget blocks publication. A directory
+without its own Git index has no tracked-file scan.
 
 For a short handoff, run `agora diff > /dev/null && agora brief example` with the configured
 repository name. The brief reads the latest private entry even when the new scan had no changes.

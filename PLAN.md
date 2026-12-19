@@ -41,7 +41,7 @@ then work side by side; each adds its own command to the shared `agora` binary.
 ## Next
 
 Start with the first open step in the chosen lane. Read its linked section, not the whole plan.
-The engine starts with E23. The screen starts with the S11 verdict and checks S19 font readiness.
+The engine starts with E26. The screen starts with the S11 verdict and checks S19 font readiness.
 Keep the existing three-sketch limit. A user decision on a sketch precedes promotion.
 
 The factory should explain which projects a change affects and what evidence is still needed.
@@ -91,10 +91,6 @@ first-class outputs. See [the presentation trial](docs/presentations.md#acceptan
 
 ### Engine lane
 
-- **E23. Privacy content** (gear 3). The path gate is built. Add bounded inspections of tracked
-  regular text for the configured home path, Git contact email and private-key markers. Report
-  categories and coverage without matched text. Keep evidence out of history. Test the six
-  privacy categories together. See [E23](docs/factory.md#e23--privacy-checks).
 - **E26. Identity and policy** (gear 3). Unify report scope and selection in the check layer.
   Keep named home and house policies explicit. Test duplicate checkouts, namespaced ids,
   policy identity and incomplete inputs. Split command parsing and output from scan planning.
@@ -237,7 +233,8 @@ dependency.
 One line per step. Git holds the detail.
 
 - **Safety.** Workspace boundaries, explicit configuration, label validation, check ownership.
-- **E23 paths.** Tracked private and credential paths, Git ignore coverage and a public export gate.
+- **E23. Privacy.** Tracked path and ignore checks, bounded text checks and a public export gate.
+  The privacy contract records what the scan covers.
 - **Graph.** Unique indexed edges, cycle grouping, bounded concurrency and JSON coverage.
 - **S17. Theme and audiences.** Neon, paper, terminal roles, structural public pages, gated previews.
 - **E22 foundation.** Stateless bounded log intervals, direct provider changes and lab index addresses.

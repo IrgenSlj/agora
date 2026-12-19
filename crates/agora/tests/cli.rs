@@ -1578,3 +1578,66 @@ fn privacy_scan_redacts_paths_and_blocks_exports_without_touching_history() {
     assert!(!text(&std::fs::read(state.join("log.jsonl")).unwrap()).contains("privacy."));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn privacy_text_reports_categories_without_values_and_bounds_reads() {
+    let dir = scratch("privacy-text");
+    let root = workspace(&dir, "repo", "sample", "visible");
+    let config = config_of(&dir, &[("sample", &root, true)]);
+    let state = dir.join("state");
+    let address = "privacy-test@example.invalid";
+    let key_open = ["-----", "BEGIN ", "TEST ", "PRIVATE KEY", "-----"].concat();
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(&root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+    };
+    git(&["init", "-q"]);
+    git(&["config", "user.email", address]);
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap();
+    let seeded = format!("{home}/private-fixture\n{address}\n{key_open}\n");
+    std::fs::write(root.join("tracked.txt"), seeded.as_bytes()).unwrap();
+    let mut binary = vec![0; 513 * 1024];
+    binary.extend_from_slice(seeded.as_bytes());
+    std::fs::write(root.join("binary.dat"), binary).unwrap();
+    #[cfg(unix)]
+    {
+        let outside = dir.join("outside.txt");
+        std::fs::write(&outside, &seeded).unwrap();
+        std::os::unix::fs::symlink(outside, root.join("link.txt")).unwrap();
+    }
+    git(&["add", "--all"]);
+    let run_args = |args: &[&str]| run(&config, Some(&state), args);
+    let output = run_args(&["check", "--json"]);
+    let report = text(&output.stdout);
+    for rule in ["home-path", "contact-email", "private-key-marker"] {
+        assert!(report.contains(&format!("privacy.{rule}")), "{report}");
+    }
+    assert_eq!(report.matches("1 tracked text files match").count(), 3);
+    for args in PUBLIC {
+        let output = run_args(args);
+        assert!(output.stdout.is_empty());
+        let err = text(&output.stderr);
+        assert!(err.contains("publication blocked"));
+        for value in [address, key_open.as_str(), "private-fixture"] {
+            assert!(!report.contains(value) && !err.contains(value));
+        }
+    }
+    std::fs::write(root.join("tracked.txt"), "z".repeat(513 * 1024)).unwrap();
+    let report = text(&run_args(&["check", "--json"]).stdout);
+    assert!(report.contains("1 files exceeded"));
+    assert!(
+        !report.contains("privacy.home-path")
+            && !report.contains("privacy.contact-email")
+            && !report.contains("privacy.private-key-marker")
+    );
+    assert!(text(&run_args(&["catalogue"]).stderr).contains("privacy.content-limit"));
+    std::fs::write(root.join("tracked.txt"), "safe").unwrap();
+    assert!(run_args(&["catalogue"]).status.success());
+    std::fs::remove_dir_all(dir).unwrap();
+}

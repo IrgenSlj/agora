@@ -12,17 +12,16 @@ rule checks ignore coverage for configured paths and a present root lab. Reports
 and counts. Public Cargo scans also exclude configured private paths and the lab from source
 indexing. A private target or workspace member invalidates public scope.
 
-**Next slice.** Inspect bounded text in tracked regular working-tree files for the user's home
-path, Git contact email and private-key markers. Read the local inputs once per check. Do not
-follow symlinks, open their targets or read prohibited paths. Distinguish binary, unavailable
-and inspected files. Add omission counts and a reproducible bound. Never emit matched content,
-absolute paths or raw tool errors. Store no privacy evidence in the scan log.
+Tracked regular working-tree text is also inspected for the user's home path, the configured
+Git contact email and private-key markers. Each finding counts affected files. The reader skips
+links, non-regular files, absent working-tree files and binary data. It stops at 512 KiB per
+text file and 32 MiB read per repository. Large files get a short binary probe. A read error
+fails the check. A limit gives a warning in `check` and blocks public exports.
 
-The privacy gate applies to all public outputs before writing. Synthetic fixtures should cover
-tracked private paths, clean inputs, unignored private paths, links, unreadable files and
-redaction. An explicitly public directory without a Git index still uses path filtering.
-Report the difference between that mode and an inspected Git root. Keep historical and staged
-content outside the worktree check's claim.
+Evidence stays out of normal scans, public output and history. Publication checks run before
+writing. A configured public directory without its own Git index uses path filtering. The text
+scan covers current working-tree files named in the Git index. Staged bytes, untracked text,
+Git history and other forms of secrets are outside its coverage.
 
 ## E26 · Identity, coverage and policy
 

@@ -20,6 +20,9 @@ Both `status` and `map` include `coverage` with `complete` and `failures`. Each 
 edges. Complete means every selected source ran successfully. It cannot certify that every
 external dependency is mapped.
 
+Privacy findings in `check --json` use `privacy.*` rule names. Their subject is the
+repository and their messages give counts and remedies. They omit matching text and filenames.
+
 ## `agora status --json` (v 1)
 
 - `repos`: one per repository: `name`, `branch`, `head`, `changes`, `unpushed`, `last_commit`
