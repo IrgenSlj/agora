@@ -16,8 +16,9 @@ agents keep meaning. `docs/architecture.md` sets out the modes, that split and t
 ## How a step goes
 
 **The loop.** Sketch an idea, test it, then adopt it or drop it. Sketches are cheap and may run
-at any time, beside the queue. Research and a short critique come before a choice that is costly
-to reverse, and again whenever a sketch surprises.
+at any time, beside the queue; at most three run at once, and a new one waits for a verdict.
+Research and a short critique come before a choice that is costly to reverse, and again
+whenever a sketch surprises.
 
 Three gears do the work. Each step names its gear, a proposal (the owner's yes first), and starts
 at the lowest gear that still has an open question: a clear fix starts at gear 3.
@@ -40,32 +41,70 @@ then work side by side; each adds its own command to the shared `agora` binary.
 ## Next
 
 One step per lane at a time, in this order. A step is done when its test passes, not when the
-code compiles. The order of the screen lane is the owner's (2026-12-17).
+code compiles. The owner's direction (2026-12-19): engineering here first, starting with the new
+look in the deployed views and the features below; what counts as private in the views is asked
+again once they mature (Later, Shared views).
+
+The factory loop the engine lane builds, one piece per step: an idea or an outside contribution,
+a report made with no model (E24), a brief (E22), an agent's work in a worktree, the inbox (a
+sketch), the owner's approval, then a commit that credits the author. Agora runs no model in it;
+agents spend tokens only after a report passes.
 
 Screen lane:
+- **S17. Theme** (gear 2, then 3). The owner approved the look on 2026-12-19: a dark mode on warm
+  ink with neon signals, and a bright mode on the cube's paper with the same hues deeper.
+  `theme.json` sits beside `vocab.json` as data: six hues, per mode a ground, signal colours and
+  data colours, the roles (accent, ok, warn, fail, agent, person), and the repository colours in
+  a fixed order that passes the colour-blindness check in both modes. `agora-term` maps the roles
+  to the 16 terminal colours, so screens follow the user's own terminal theme in either mode;
+  `NO_COLOR` and pipes stay plain. `draw` pages carry both modes as CSS variables and follow the
+  reader's system setting, still with no script. The green written in `Tone::rgb` and
+  `const CSS` goes. *Done when* no colour is written outside `theme.json`, a golden per mode pins
+  one `draw` page, the terminal tests pin roles rather than values, and the preview deploys both
+  modes.
+- **S19. Wordmark** (gear 2, then 3, after S17). AGORA in two layers: solid letters, and a curved
+  outline on top in neon, each outline in the next letter's colour; SOFTWARE FACTORY below. In
+  the terminal on the home screen, with truecolor only (a cell's background draws the solid, its
+  foreground the outline); in every `draw` page's header, embedded, with no network request. The
+  typeface is the owner's own, under the SIL Open Font License, which travels with it. *Done
+  when* the home screen's golden shows it, plain output gives the name as text, and a page with
+  it makes no request.
 - **S11. Axonometric sketch** (gear 1, the first trial of the gears). Question: can a reader see
   an upward dependency, and which repository leans on which, faster than in the stack view?
-  Drafts 1 to 5 drew the owner's real repositories as a cube (floors as dashed planes,
-  repositories as strips, blocks to scale, cuts on sliders); the owner called draft 5 much better,
-  names still weak. Draft 6: names on the lid when they fit, each with the zoom from which it fits
-  (computed in Rust), so zooming into a cut names more; callouts with leaders that do not cross
-  for the still picture; hover for the rest; iso, front, side and top views. *Done when* the owner
-  gives the verdict. Up means S15.
+  Draft 7 fills the screen with its controls around it; a click pins a crate's files and items;
+  it has both modes. *Done when* the owner gives the verdict. Up means S15.
+- **S15. Cube in draw** (gear 2, then 3, after S11 is up and S17).
+  `agora draw --cube [--view SPEC]`, rewritten from the sketch: layout and names in Rust from the
+  spec, the viewer as `docs/architecture.md` describes it under Views, with the theme's variables
+  and a mode toggle in its small script, a golden for the fixture cube, and a test that
+  `--public --cube` holds catalogue crates only. Gate B writes the layer and the page shape down;
+  gear 3 adds `docs/cube.md`, the viewer's contract.
+- **S18. Slides in draw** (gear 2, after the slides sketch is up and S17). `agora draw --slides`:
+  a title, the shape of every repository by layer, then one slide per repository, in both modes.
+  *Done when* a golden pins the fixture's slides and `--public --slides` holds catalogue crates
+  only.
+- **S12. Formats on screen** (gear 3, after E14). Formats drawn as services that run through
+  the floors, from the writer to its readers, in `draw` and `show`.
 - **S14. Brief trial** (gear 1). Question: does the view text help an agent make the right edit for
   fewer tokens? Three tasks that cross crates, where searching for a word does not find the
   place; each run twice with the text and twice without. Score whether the edit was right (the
   check command and the task's own test) and the tokens read before it. Twelve runs point a
   direction and prove nothing. *Done when* the verdict is written; up turns S13 into
   `agora map --view` (gear 3), no gain drops the text and keeps the drawing.
-- **S15. Cube in draw** (gear 2, then 3, after S11 is up). `agora draw --cube [--view SPEC]`,
-  rewritten from the sketch: layout and names in Rust from the spec, the viewer as
-  `docs/architecture.md` describes it under Views, a golden
-  for the fixture cube, and a test that `--public --cube` holds catalogue crates only. Gate B
-  writes the layer and the page shape down; gear 3 adds `docs/cube.md`, the viewer's contract.
-- **S12. Formats on screen** (gear 3, after E14). Formats drawn as services that run through
-  the floors, from the writer to its readers, in `draw` and `show`.
 
 Engine lane:
+- **E23. Privacy check** (gear 3). The owner's standard (2026-12-19), the same for every user:
+  what is private stays on the machine. `agora check` gains `privacy`, over each mapped
+  repository's tracked files: the user's home path, the user's Git email, text shaped like a key
+  (the patterns are data in `vocab.json`), key files and `.env` files, and anything inside the
+  private folders the configuration names, which must also be ignored by Git. A finding gives the
+  file, the line and the kind, never the text it matched, so the output is safe in public CI. The
+  `git` source reads; the check judges. A sketch scan of the five mapped repositories found
+  nothing and caught all six kinds planted in a throwaway repository. *Done when* a fixture with
+  one planted leak of each kind gives one finding each, a clean fixture gives none, and no
+  finding's text holds a planted value.
+  Its rules (path patterns and text shapes, as data) are written so the intake report (E24)
+  reuses them.
 - **E22. Brief** (gear 1), the first step of brief mode. Question: can one command start every
   session with only what changed for it? `agora brief <repo>`: what changed in the mapped
   repositories since this session's last visit (its own position in the log, which also ends
@@ -78,16 +117,26 @@ Engine lane:
   *Running since 2026-12-19:* the sketch keeps one position per repository, shows each crate's
   items, modules, uses and lines that changed (most first, cut to fit), and runs from this
   repository's start hook. Notes are left with `--note REPO|all TEXT`.
-- **E23. Privacy check** (gear 3). The owner's standard (2026-12-19), the same for every user:
-  what is private stays on the machine. `agora check` gains `privacy`, over each mapped
-  repository's tracked files: the user's home path, the user's Git email, text shaped like a key
-  (the patterns are data in `vocab.json`), key files and `.env` files, and anything inside the
-  private folders the configuration names, which must also be ignored by Git. A finding gives the
-  file, the line and the kind, never the text it matched, so the output is safe in public CI. The
-  `git` source reads; the check judges. A sketch scan of the five mapped repositories found
-  nothing and caught all six kinds planted in a throwaway repository. *Done when* a fixture with
-  one planted leak of each kind gives one finding each, a clean fixture gives none, and no
-  finding's text holds a planted value.
+  The brief is how the factory loop reaches a session: notes now, later a re-applied
+  contribution or a delegation prompt.
+- **E24. Intake** (gear 1, then 2). The owner's contribution practice (2026-12-19), built in with
+  modes for other practices: each repository names its mode in the configuration, one of
+  `closed`, `ideas`, `intake`, `vouched` or `open`. In `intake`, a contributor's branch is fetched
+  as data, never built or run, and a report judges it with no model, from E23's rules and the git
+  and Cargo sources: size, crates and layers touched, new dependencies, build scripts, `unsafe`,
+  CI and agent instruction files, sign-off. A pass becomes a brief: an agent re-applies it in a
+  sandbox with no secrets, the owner approves, and the commit credits the author (how is the
+  owner's choice). The repository host's side (pull requests from collaborators only, an issue
+  form, a short note on how to contribute) changes only with the owner's yes. *Done when* two
+  planted contributions give the expected result: the clean one passes, the risky one is held
+  with each risk named. Drop when a contribution is easier to review as a plain pull request.
+- **E25. Prompts** (gear 1). Question: does a shared, versioned set of delegation prompts make
+  sessions cheaper or better? For example: plan a feature into numbered tasks, simplify a diff,
+  split work into reviewable commits, hand off to another agent, review a branch as an
+  adversary. They are files, as data: Agora lists those in the repository and in folders the
+  user granted, keeps each version's hash, lets a brief name the one a task needs, and counts
+  from the session records which ran. It never runs a model. *Done when* the verdict is
+  written; up hands the before-and-after comparison to E16.
 - **E14. Formats on the map** (gear 3). The configuration declares formats as it declares plates:
   `formats`, each with an `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids).
   They become parts of kind `format` with `writes` and `reads` edges; `show`, `map --json` and
@@ -117,9 +166,8 @@ Proposals, each one session at gear 1. The owner picks; nothing here is promised
 | `rules` | Do the shared rules differ between repositories? Compare the section on top of every `AGENTS.md` | Run on the mapped repositories: each real difference found, none invented | They never drift |
 | `stale` | Is a crate's stated meaning out of date? A plate is stale when its crate's code has changed since the plate was last touched; Git answers it | Run on the mapped repositories: a person agrees with each plate it names | One plate in three that it names is still right |
 | `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
-| `slides` (running) | Can the map become slides for a talk or an engineering review, with no drawing by hand? A title, the shape of every repository by layer, then one slide per repository: crates in layer bands, a line to each crate used directly, uses implied by a longer path counted, not drawn | A reader finds what a chosen crate uses, and what uses it, within ten seconds | People redraw it by hand before they show it |
 | `efficiency` (running) | Where do agents and people lose time in each repository (check, tests, builds, waiting on CI), and which small central change saves the most? Read from session records and CI, running nothing | It finds what was measured by hand: a check that grew from about 24 s to about 200 s, and the test programs that take most of it | The records are too thin to time a check, or the suggestions are obvious |
-| `intake` | Can outside work reach a repository without a merge? A contribution mode per repository, as data: closed, ideas, intake, vouched or open. In intake a contributor's branch is fetched as data, never built or run, and a report judges it with no model: size, crates and layers touched, new dependencies, build scripts, `unsafe`, CI and agent instruction files, sign-off. A pass becomes a brief: an agent re-applies it in a sandbox with no secrets, the owner approves, the author is credited | Two planted contributions: the clean one passes, the risky one is held with each risk named | A contribution is easier to review as a plain pull request |
+| `inbox` | What is each session doing, in every repository: working, blocked on the person, or done? Read only, from the session records and the terminal's status where it offers one | A week of the owner's sessions: each blocked session shows within a minute, none missed | The owner notices blocked sessions as fast without it |
 
 ## Later
 
@@ -140,6 +188,11 @@ floor across repositories); a metric city (footprint lines, height agent spend, 
 private only); a filmstrip of the log, one small section per entry; cross-repository edges
 bundled along repository and crate; the dependency matrix as a sheet, from S10's layout. Then
 2D architecture diagrams and flow charts, for presentations, analysis and documentation.
+
+**Shared views.** Each view says where its data came from: public code, or local records such as
+session logs. Sharing or exporting a view with local data is refused unless asked, and names the
+local part. The owner uses the views privately for now; what counts as private is asked again
+once the views mature (owner, 2026-12-19).
 
 Other repositories: collected here and sent together later, one prompt per repository. Add to
 this list as more turn up; nothing goes out before the owner says so.
