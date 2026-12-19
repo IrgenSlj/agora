@@ -34,6 +34,8 @@ agora find       public items whose name holds every word (`--json`); exit 1 whe
 agora sessions   what coding agents spent, one row per session; asks before it reads
 ```
 
+[Propose an idea](CONTRIBUTING.md) · [Factory contracts](docs/factory.md) · [Presentation scopes](docs/presentations.md)
+
 Status: early. See `PLAN.md` for the steps, `docs/architecture.md` for the design and
 `docs/json.md` for the `--json` shapes scripts can rely on.
 
@@ -96,7 +98,8 @@ Drawings follow the system light or dark theme. The audience is a separate choic
   Changing the colour theme cannot reveal hidden fields.
 
 The separate `catalogue` and `diff --public` interfaces publish a richer inventory, including
-descriptions, versions, declaration names and relative source filenames. The hosted preview checks the selected projects before publishing. It shares only the structural
+descriptions, versions, declaration names and relative source filenames. The hosted
+preview checks the selected projects before publishing. It shares only the structural
 page by default. Setting the repository variable `PREVIEW_INVENTORY=true` additionally publishes
 the catalogue and resumes the append-only `watch` history. Prior history stays visible.
 Only enable this for workspaces whose full inventory may be shared.

@@ -57,6 +57,8 @@ It is exact, cannot drift, and is cheap: a full scan of five repositories takes 
 Agents keep *meaning*, which code cannot give: each crate's description, layer and kind in its
 `[package.metadata.agora]`, the plate. No agent is asked to keep a list that code can compute.
 
+[Factory contracts](factory.md) define the next steps and their acceptance tests.
+
 Planned on this split:
 - **Stale meaning.** A plate is stale when its crate's code has changed since the plate was last
   touched. Git answers it without reading the code (the `stale` sketch).
@@ -90,7 +92,7 @@ section planes on sliders (floors on the left, repositories on top) that cut, gh
 iso, front, side and top views; colour, size, grouping and names modes; hover for a name and its
 uses; the address carries the whole view, so a link shares it. It is the one `draw` page with a
 script: inline, small, no network request, and the page still shows the whole cube without it.
-Every other `draw` page keeps no script. 2D architecture diagrams and flow charts come later.
+Every other `draw` page keeps no script. See [the audience and interaction contract](presentations.md) for diagrams and slides.
 
 ### Presentation scope
 

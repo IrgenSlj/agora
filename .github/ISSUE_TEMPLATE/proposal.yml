@@ -1,0 +1,33 @@
+name: Idea or proposed solution
+description: Describe an outcome and a way to test it. Please submit text only.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For vulnerabilities, use private reporting under Security.
+        Leave out code, patches, links to branches, files, credentials and private data.
+  - type: textarea
+    id: need
+    attributes:
+      label: What problem are you solving, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should happen?
+      description: Give one small example and a way to verify the result.
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: How might it work?
+      description: Optional. Explain the approach and trade-offs in your own words.
+  - type: checkboxes
+    id: process
+    attributes:
+      label: Contribution process
+      options:
+        - label: I understand that the maintainers select proposals and implement them independently.
+          required: true

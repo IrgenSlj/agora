@@ -1,2 +1,5 @@
 target/
 .DS_Store
+
+# Local experiments, handoffs, measurements and private previews
+/lab/
