@@ -1416,11 +1416,14 @@ fn briefs_replay_removed_providers_without_scanning_or_consuming_changes() {
     assert!(result.status.success(), "{}", text(&result.stderr));
     let out = text(&result.stdout);
     assert!(
-        out.contains("Uses  crate:kit/kit") && out.contains("lab/research/INDEX.md"),
+        out.contains("Uses\n  kit/kit  +1 −1 items · lost fn first\n")
+            && out.contains("Others\n  extra  unrelated +1 −1 items\n")
+            && out.contains("lab/research/INDEX.md"),
         "{out}"
     );
-    assert!(!out.contains("private-marker") && !out.contains("unrelated"));
-    golden("brief.txt", &out);
+    assert!(!out.contains("private-marker"));
+    // The header carries the entry's time, so the golden starts after it.
+    golden("brief.txt", out.split_once('\n').unwrap().1);
     std::fs::write(kit.join("src/lib.rs"), "pub fn newest() {}").unwrap();
     diff();
     std::fs::write(&manifest, "broken").unwrap();
@@ -1434,6 +1437,57 @@ fn briefs_replay_removed_providers_without_scanning_or_consuming_changes() {
             .success()
     );
     assert_eq!(bytes(), before);
+}
+
+#[test]
+fn briefs_advance_a_saved_position_only_on_request() {
+    let dir = scratch("positions");
+    let app = workspace(&dir, "app", "app", "run");
+    let config = config_of(&dir, &[("app", &app, false)]);
+    let state = dir.join("state");
+    let brief = |args: &[&str]| {
+        let out = run(
+            &config,
+            Some(&state),
+            &[&["brief", "app"][..], args].concat(),
+        );
+        assert!(out.status.success(), "{}", text(&out.stderr));
+        text(&out.stdout)
+    };
+    let diff = || {
+        assert!(
+            run(&config, Some(&state), &["diff", "--json"])
+                .status
+                .success()
+        )
+    };
+    diff();
+    assert!(brief(&["--advance"]).contains("Here  new"));
+    assert_eq!(brief(&["--advance"]), "");
+    std::fs::write(app.join("src/lib.rs"), "pub fn run() {}\npub fn walk() {}").unwrap();
+    diff();
+    let first = brief(&[]);
+    assert!(
+        first.contains("entries 1→2") && first.contains("app  +1 item"),
+        "{first}"
+    );
+    assert_eq!(brief(&[]), first);
+    assert_eq!(brief(&["--advance"]), first);
+    assert_eq!(brief(&[]), "");
+    let both = run(
+        &config,
+        Some(&state),
+        &["brief", "app", "--advance", "--through", "2"],
+    );
+    assert_eq!(both.status.code(), Some(2));
+    let saved = state.join("positions.json");
+    let raw = std::fs::read_to_string(&saved).unwrap();
+    let foreign = raw.replace("\"hash\":\"", "\"hash\":\"0");
+    std::fs::write(&saved, foreign).unwrap();
+    let refused = run(&config, Some(&state), &["brief", "app"]);
+    assert!(text(&refused.stderr).contains("not in this history"));
+    assert!(brief(&["--since", "1", "--advance"]).contains("entries 1→2"));
+    assert_eq!(brief(&[]), "");
 }
 
 #[cfg(unix)]

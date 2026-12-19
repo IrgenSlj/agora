@@ -58,14 +58,6 @@ went up as S17 and E23 and are closed.
 
 ### Engine lane
 
-- **E22. Brief with a position** (gear 3). `agora brief REPO` says what changed since the
-  repository's last visit, as the session sketch does: each repository's head; per crate the
-  items, modules, uses and lines that came and went; the other repositories one line each;
-  public items gone from crates this one uses. Nothing in scope prints nothing. `--advance`
-  saves the position per collection and repository with the entry's hash, under its own lock,
-  replaced atomically; a different history or a backwards move is refused.
-  [Contract](docs/factory.md#e22--brief-positions). *First use:* the session hook. *Done when*
-  the hook runs the engineered brief under 1,500 characters and the sketch is archived.
 - **E31. Command table** (gear 3). `run()` in `crates/agora/src/main.rs` (about 310 lines)
   becomes a table: each command with its flags, the sources it needs and its function; flag
   checks become data. *First use:* the next command either lane adds. *Done when* every CLI test
@@ -140,6 +132,7 @@ the cube, slides and efficiency (the limit of three).
 
 Each starts when a step needs it; the written contracts stay in `docs/factory.md`.
 
+- **E22. Readers and notes** (gear 2): a position per reader and notes for the next one.
 - **E24. Ideas intake** (gear 2): proposals by [the written policy](CONTRIBUTING.md), text
   only, selected and specified by a maintainer, built from scratch.
 - **E29. Inbox** (gear 1): tasks and decisions from explicit events; no stale approvals.
@@ -193,7 +186,7 @@ agents read and extend it; a shared Git dependency only where the need is truly 
 | Catalogue v1 `uses` are bare crate names, so same-named crates in two repositories look alike | The page and the public log keep exact targets; E27 adds qualified ids |
 | The map uses declared normal and build dependencies, path and Git | Resolved registry, feature and target graphs need their own step |
 | The item map indexes written `pub` declarations under `src/` | Reachability needs module, re-export, macro and configuration analysis |
-| `agora diff` compares with the last scan by anyone | E22 saves a position per repository |
+| One brief position per repository, not per reader | [E22 readers](docs/factory.md#e22--readers-and-notes), when two sessions share a repository |
 | Live map commands rescan the collection | Refresh by Git tree hashes, when the count of repositories makes it matter |
 | `--spend` rereads every granted record on each run | Read only newer records, if it matters in use |
 | Spend counts reads and edits, not tokens | If a need is named |
@@ -210,7 +203,8 @@ One line per step, newest first. Git holds the detail.
 - **E26. Identity and policy.** One scoped check report; checkout revisions and dirty flags;
   ambiguous Git links shown; house and home policies.
 - **E23. Privacy.** Tracked-path, ignore and bounded text checks; a gate before any public export.
-- **E22 foundation.** Bounded log intervals in `brief`; named collections, per-folder histories,
+- **E22. Brief.** Here, Uses with the items they lost, Others; `--advance` saves a verified
+  position per repository; the session hook runs it. Named collections, per-folder histories,
   verified legacy adoption.
 - **S17. Theme and audiences.** Neon and paper modes, terminal roles, structural public pages.
 - **Safety.** Workspace boundaries, explicit configuration, label validation, check ownership,

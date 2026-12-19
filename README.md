@@ -24,7 +24,7 @@ agora map        the stack: every crate by layer and repository; `--matrix` for 
 agora show       one card per named crate; `--spend` adds what agents read and edited there
 agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)
 agora diff       scan, show what changed since the last scan, and log it; `--public` logs the catalogue
-agora brief REPO changed subjects, check counts and local guidance addresses from the log
+agora brief REPO what changed here, upstream and elsewhere since the saved position
 agora log        list the log of scans; `--verify` checks its hash chain; `--public` for the public log
 agora check      run the checks over the map; exit 1 when one fails; `agora check <repo>` for one
 agora catalogue  write the public crates as JSON (`-o FILE`); needs `"public": true` on a repository
@@ -62,9 +62,9 @@ missing ignore rules, and the home path, Git email or private keys in tracked te
 categories and counts. Public exports stop on any of them. See
 [Privacy](docs/architecture.md#privacy).
 
-For a short handoff, run `agora diff > /dev/null && agora brief example`.
-`--since 7 --through 12` picks entries 8 to 12; output stops at 1,500 characters unless
-`--full`. See [Private handoffs](docs/architecture.md#private-handoffs).
+For a short handoff, run `agora diff > /dev/null && agora brief example --advance`: what
+changed since the last time, then the position moves on. `--since 7 --through 12` picks
+entries 8 to 12. See [Private handoffs](docs/architecture.md#private-handoffs).
 
 Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 

@@ -15,6 +15,9 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+mod positions;
+pub use positions::Position;
+
 /// Why the log could not be read or written.
 #[derive(Debug)]
 pub enum LogError {
@@ -73,6 +76,13 @@ pub enum LogError {
         /// The log file.
         path: PathBuf,
     },
+    /// A saved position cannot be read or does not belong to this log.
+    Position {
+        /// The positions file.
+        path: PathBuf,
+        /// What is wrong with it.
+        reason: String,
+    },
 }
 
 impl fmt::Display for LogError {
@@ -107,6 +117,9 @@ impl fmt::Display for LogError {
                 "{} changed while agora ran; run the command again",
                 path.display()
             ),
+            Self::Position { path, reason } => {
+                write!(f, "saved position in {}: {reason}", path.display())
+            }
         }
     }
 }
@@ -549,10 +562,10 @@ mod tests {
     use agora_model::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    struct Temp(PathBuf);
+    pub(crate) struct Temp(pub(crate) PathBuf);
 
     impl Temp {
-        fn new() -> Temp {
+        pub(crate) fn new() -> Temp {
             static N: AtomicUsize = AtomicUsize::new(0);
             let dir = std::env::temp_dir().join(format!(
                 "agora-log-test-{}-{}",

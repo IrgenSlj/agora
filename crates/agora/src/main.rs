@@ -46,8 +46,9 @@ commands:
                    scan, show what changed since the last entry, append one;
                    --public logs only what the catalogue may publish, in a
                    log of its own
-  brief <repo> [--since N] [--through N] [--full]
-                   private handoff from the verified log, latest entry by default
+  brief <repo> [--since N] [--through N] [--full] [--advance]
+                   what changed since the saved position, else the last entry;
+                   --advance saves the newest entry as the position
   log [--json] [--verify] [--public]
                    list the log entries; --verify checks the hash chain;
                    --public reads the public log
@@ -185,6 +186,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
                 );
             }
             Long("full") if a.command.as_deref() == Some("brief") => a.brief.full = true,
+            Long("advance") if a.command.as_deref() == Some("brief") => a.brief.advance = true,
             Long(key @ ("since" | "through")) if a.command.as_deref() == Some("brief") => {
                 let key = key.to_owned();
                 let seq = p

@@ -8,7 +8,7 @@ agents do it. Agora runs in modes the user turns on, all on one spine:
 | Mode | What it does | State |
 |---|---|---|
 | watch | maps, checks and draws; reads repositories, never writes them | built |
-| brief | what changed in a chosen interval of the verified log | built; positions next (E22) |
+| brief | what changed since a repository's saved position in the verified log | built |
 | steer | messages to running sessions | later |
 
 In every mode Agora writes only its state folder and the files it is told to write. A change in
@@ -44,7 +44,7 @@ sources → facts → log → graph → checks → views → commands
 | 3 | `agora-graph` | the graph and its queries; the catalogue and the library of public items |
 | 3 | `agora-check` | the `Check` trait, the five graph checks and the privacy rules |
 | 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |
-| 4 | `agora-log` | the hash-chained log of scans |
+| 4 | `agora-log` | the hash-chained log of scans and saved brief positions |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |
 | 5 | `agora-draw` | the page renderer: the stack and part cards as one HTML file |
@@ -127,12 +127,19 @@ the rest. A `.rs` file that is not UTF-8 is not Rust, so it is skipped.
 
 ## Private handoffs
 
-`brief` opens the verified private log, never a partial live scan. The interval is exclusive
-at the start and inclusive at the end. `Log::facts_at` undoes the suffix for endpoint graphs.
-Direct upstream packages at either endpoint matter, including a removed provider. A dependency
-present only between those endpoints is outside this scope. An address check uses file metadata
-for known local indexes and skips symbolic links. Index contents stay out of the log. No saved
-position is changed by a reader. A replay uses current rules, roots and local index availability.
+`brief` opens the verified private log, never a partial live scan. It compares the facts at
+two entries (`Log::facts_at`), so a change that came and went between them does not show. The
+start is the repository's saved position, else the entry before the newest; `--since` and
+`--through` pick any interval. Output, at most 1,500 characters unless `--full`: the header,
+**Here** (head, then crates by size of change: items, modules, uses, lines), **Uses** (crates of
+other repositories it uses, at either end, with the items they lost), **Others** (one line per
+repository), then check counts under `house` and which local index files exist. A cut drops
+crates first and names the command that shows all. Nothing changed prints nothing.
+
+`--advance` saves the newest entry's number and hash in `positions.json` beside the log, only
+after the text was written. The file has its own lock and is replaced whole. A position never
+moves back, and one whose hash is not in this log is refused until `--since N --advance` saves
+a new one. Index files are checked by metadata, never read, and links are skipped.
 
 ## Log format
 

@@ -45,8 +45,9 @@ across repositories. It only reads the repositories it maps.
 - The vocabulary (kinds, layers, glyphs) is data in `vocab.json`, not code.
 
 ## House rules
-- Start a session with `agora diff > /dev/null && agora brief agora`: a scan, then what changed
-  since the last reviewed entry (`--since N`). If the scan fails, the brief is not current.
+- A session starts with `agora diff > /dev/null && agora brief agora --advance` (the session
+  hook runs it): a scan, then what changed since the last brief. If the scan fails, the brief
+  is not current.
 - Open `PLAN.md` at `## Next`, pick one lane and read only its linked contract. Prefer
   `show REPO/CRATE` and `find WORD` to a whole map. Keep labs, agent records and handoffs
   private. Outside proposals follow `CONTRIBUTING.md`.

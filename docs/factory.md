@@ -5,35 +5,12 @@
 Contracts for queued engine steps. What is built is in `architecture.md`; a contract here is a
 proposal until its tests land.
 
-## E22 · Brief positions
+## E22 · Readers and notes
 
-`agora brief REPO` compares two points of the verified log: the repository's saved position
-and the newest entry. It never reads a partial scan.
-
-**Output**, at most 1,500 characters unless `--full`, in this order:
-1. A header: the repository, the entries compared and when they were written.
-2. **Uses**: crates of other repositories that this one uses, with the public items they lost.
-3. **Others**: one line per other repository that changed.
-4. **Here**: this repository's head, then per crate the items, modules and uses that came and
-   went and the lines changed, the largest change first. A cut names how many crates it hid and
-   the flag that shows them.
-5. Check counts under the `house` policy.
-
-Nothing changed prints nothing. Counts come from the facts in the log, never from rereading the
-repositories.
-
-**Positions.** `--advance` saves the newest entry's number and hash for this collection and
-repository, after the brief is written. The file has its own lock and is replaced whole. A
-position from another history (its hash is not in this log) or one ahead of the log is refused
-with a message, never moved silently. Without a position, the brief compares with the entry
-before the newest. `--since N` and `--through M` still pick any interval and save nothing.
-
-**Tests.** A fixture log with two repositories: a removed upstream item shows under Uses; a cut
-brief names the hidden count; a second `--advance` with no new entry prints nothing; a position
-from another log is refused; two briefs at once leave a valid position.
-
-Later, when two sessions on one repository need it: one position per reader id, and notes left
-for the next reader. A note is text to read, never a command to run.
+Built: one saved position per repository (see Private handoffs in `architecture.md`). Next,
+when two sessions on one repository need it: one position per reader id, and notes left for the
+next reader. A note is text to read, never a command to run. Tests: two readers on one
+repository, a long note, a restart, and two briefs at once leaving a valid position.
 
 ## E25 · Prompt modules
 

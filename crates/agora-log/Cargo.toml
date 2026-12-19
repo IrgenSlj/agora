@@ -1,6 +1,6 @@
 [package]
 name = "agora-log"
-description = "A hash-chained, append-only log of scans, as JSON Lines"
+description = "A hash-chained, append-only log of scans, as JSON Lines, and the positions briefs saved in it"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
