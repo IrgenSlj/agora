@@ -1,4 +1,8 @@
 {
+  "coverage": {
+    "complete": true,
+    "failures": []
+  },
   "plate_conflicts": [],
   "repos": [
     {

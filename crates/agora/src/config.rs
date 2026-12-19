@@ -173,11 +173,8 @@ fn read_plate(plate: &Value, vocab: &Vocab) -> Result<(u8, Option<String>), From
 /// Loads the configuration, or maps the current directory when there is none.
 pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Result<Config, String> {
     let default = home.map(|h| h.join(".config/agora/config.json"));
-    let Some(path) = config_path.or_else(|| {
-        default.as_deref().filter(|p| {
-        !matches!(std::fs::symlink_metadata(p), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
-    })
-    }) else {
+    let exists = |p: &&Path| !matches!(std::fs::symlink_metadata(p), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+    let Some(path) = config_path.or_else(|| default.as_deref().filter(exists)) else {
         let name = cwd
             .file_name()
             .map_or("repo".to_string(), |n| n.to_string_lossy().into_owned());

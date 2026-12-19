@@ -15,6 +15,11 @@ Common terms:
 
 `--json` with no command, or with `draw`, is a usage error (exit 2): those have no JSON shape.
 
+Both `status` and `map` include `coverage` with `complete` and `failures`. Each failure gives
+`repo` and `source` (`root` for the folder itself). Incomplete results can omit packages or
+edges. Complete means every selected source ran successfully. It cannot certify that every
+external dependency is mapped.
+
 ## `agora status --json` (v 1)
 
 - `repos`: one per repository: `name`, `branch`, `head`, `changes`, `unpushed`, `last_commit`

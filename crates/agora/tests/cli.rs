@@ -1194,6 +1194,12 @@ fn check_gives_no_verdict_on_part_of_the_facts_and_a_view_warns() {
     std::fs::write(broken.join("Cargo.toml"), "[package\n").expect("break it");
     let config = config_of(&dir, &[("b", &broken, false)]);
     refused(&config, &dir, &["check", "--json"]);
+    for cmd in ["status", "map"] {
+        let output = run(&config, None, &[cmd, "--json"]);
+        let report = text(&output.stdout);
+        assert!(report.contains("\"complete\": false") && report.contains("\"source\": \"cargo\""));
+        assert!(!report.contains(&*dir.to_string_lossy()));
+    }
     let out = run(&config, None, &["status"]);
     assert!(out.status.success());
     let err = text(&out.stderr);

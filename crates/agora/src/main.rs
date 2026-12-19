@@ -202,6 +202,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
 
 /// Something a scan could not read. The facts it would have given are missing.
 struct Problem {
+    repo: String,
     /// The source that failed, or `None` when the repository's folder cannot be read.
     source: Option<&'static str>,
     /// What to tell the person.
@@ -220,22 +221,22 @@ const PUBLIC_SOURCES: [&str; 2] = ["cargo", "remote"];
 /// The sources the checks read.
 const CHECK_SOURCES: [&str; 3] = ["cargo", "files", "remote"];
 
-/// Scans every repository in parallel, all sources per repository.
+/// Bound concurrent processes while preserving configuration order.
 fn scan(repos: &[RepoConfig], sources: &[Box<dyn Source + Send + Sync>]) -> Scan {
-    let each: Vec<Scan> = std::thread::scope(|s| {
-        let handles: Vec<_> = repos
-            .iter()
-            .map(|repo| s.spawn(move || scan_repo(sources, repo)))
-            .collect();
-        handles
-            .into_iter()
-            .map(|h| h.join().expect("a scan thread does not panic"))
-            .collect()
-    });
     let mut all = Scan::default();
-    for one in each {
-        all.facts.extend(one.facts);
-        all.problems.extend(one.problems);
+    let limit = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    for batch in repos.chunks(limit) {
+        std::thread::scope(|s| {
+            let handles: Vec<_> = batch
+                .iter()
+                .map(|repo| s.spawn(move || scan_repo(sources, repo)))
+                .collect();
+            for handle in handles {
+                let one = handle.join().expect("a scan thread does not panic");
+                all.facts.extend(one.facts);
+                all.problems.extend(one.problems);
+            }
+        });
     }
     all
 }
@@ -244,6 +245,7 @@ fn scan_repo(sources: &[Box<dyn Source + Send + Sync>], repo: &RepoConfig) -> Sc
     let mut out = Scan::default();
     if let Err(e) = std::fs::read_dir(&repo.path) {
         out.problems.push(Problem {
+            repo: repo.name.clone(),
             source: None,
             line: format!("cannot read {}: {}: {e}", repo.name, repo.path.display()),
         });
@@ -260,6 +262,7 @@ fn scan_repo(sources: &[Box<dyn Source + Send + Sync>], repo: &RepoConfig) -> Sc
                     &now_rfc3339(),
                 ));
                 out.problems.push(Problem {
+                    repo: repo.name.clone(),
                     source: Some(source.name()),
                     line: format!("{} could not read {}: {e}", source.name(), repo.name),
                 });
@@ -286,7 +289,25 @@ fn require_complete(problems: &[Problem], needs: &[&str]) -> Result<(), Failure>
     )))
 }
 
-fn status_json(graph: &Graph) -> Value {
+fn coverage(problems: &[Problem]) -> Value {
+    let failures = problems
+        .iter()
+        .map(|p| {
+            Value::Object(
+                Object::new()
+                    .with("repo", &p.repo)
+                    .with("source", p.source.unwrap_or("root")),
+            )
+        })
+        .collect::<Vec<_>>();
+    Value::Object(
+        Object::new()
+            .with("complete", failures.is_empty())
+            .with("failures", failures),
+    )
+}
+
+fn status_json(graph: &Graph, problems: &[Problem]) -> Value {
     let repos: Vec<Value> = graph
         .repos()
         .iter()
@@ -318,12 +339,13 @@ fn status_json(graph: &Graph) -> Value {
         Object::new()
             .with("v", 1u8)
             .with("repos", repos)
+            .with("coverage", coverage(problems))
             .with("stray_plates", stray_json(graph))
             .with("plate_conflicts", conflicts_json(graph)),
     )
 }
 
-fn map_json(graph: &Graph) -> Value {
+fn map_json(graph: &Graph, problems: &[Problem]) -> Value {
     let nodes: Vec<Value> = graph
         .nodes()
         .iter()
@@ -352,6 +374,7 @@ fn map_json(graph: &Graph) -> Value {
             .with("nodes", nodes)
             .with("edges", edges)
             .with("violations", violations)
+            .with("coverage", coverage(problems))
             .with("stray_plates", stray_json(graph))
             .with("plate_conflicts", conflicts_json(graph)),
     )
@@ -644,9 +667,9 @@ fn run() -> Result<ExitCode, Failure> {
     let out = match command {
         Some("show") if args.json => agora_term::render_parts_json(&graph, &shown),
         Some("show") => agora_term::render_parts(&graph, &shown, &Vocab::builtin(), &style),
-        Some("status") if args.json => pretty(&status_json(&graph)),
+        Some("status") if args.json => pretty(&status_json(&graph, &problems)),
         Some("status") => agora_term::render_status(&graph, now, &style),
-        Some("map") if args.json => pretty(&map_json(&graph)),
+        Some("map") if args.json => pretty(&map_json(&graph, &problems)),
         Some("map") if args.matrix => agora_term::render_matrix(&graph, &style),
         Some("map") => {
             let layout = StackLayout::build(&graph);

@@ -15,6 +15,9 @@ pub struct Graph {
     nodes: Vec<Node>,
     edges: Vec<Edge>,
     index: HashMap<NodeId, usize>,
+    outgoing: Vec<Vec<usize>>,
+    incoming: Vec<Vec<usize>>,
+    depths: Vec<usize>,
     stray: Vec<NodeId>,
     conflicts: Vec<(NodeId, u8, u8)>,
 }
@@ -155,15 +158,8 @@ impl Graph {
                 });
             }
         }
-        // Drop edges to crates that are not in the graph.
-        let known: HashSet<&NodeId> = g.index.keys().collect();
-        let keep: Vec<Edge> = g
-            .edges
-            .iter()
-            .filter(|e| known.contains(&e.to))
-            .cloned()
-            .collect();
-        g.edges = keep;
+        g.index_edges();
+        g.depths = g.local_depths();
         g
     }
 
@@ -231,43 +227,113 @@ impl Graph {
         v
     }
 
+    // A package can declare the same dependency in several roles. Keep one
+    // relationship for traversal and checks, in first-declaration order.
+    fn index_edges(&mut self) {
+        self.outgoing = vec![vec![]; self.nodes.len()];
+        self.incoming = vec![vec![]; self.nodes.len()];
+        let mut seen = HashSet::new();
+        self.edges.retain(|edge| {
+            let Some(&to) = self.index.get(&edge.to) else {
+                return false;
+            };
+            if edge.kind == EdgeKind::Uses {
+                let from = self.index[&edge.from];
+                if !seen.insert((from, to)) {
+                    return false;
+                }
+                self.outgoing[from].push(to);
+                self.incoming[to].push(from);
+            }
+            true
+        });
+    }
+
+    fn neighbours(&self, id: &NodeId, links: &[Vec<usize>]) -> Vec<&NodeId> {
+        self.index
+            .get(id)
+            .into_iter()
+            .flat_map(|&i| links[i].iter())
+            .map(|&j| &self.nodes[j].id)
+            .collect()
+    }
+
     /// What a node uses.
     pub fn uses(&self, id: &NodeId) -> Vec<&NodeId> {
-        self.uses_edges()
-            .filter(|e| &e.from == id)
-            .map(|e| &e.to)
-            .collect()
+        self.neighbours(id, &self.outgoing)
     }
 
     /// What uses a node.
     pub fn used_by(&self, id: &NodeId) -> Vec<&NodeId> {
-        self.uses_edges()
-            .filter(|e| &e.to == id)
-            .map(|e| &e.from)
-            .collect()
+        self.neighbours(id, &self.incoming)
     }
 
     fn uses_edges(&self) -> impl Iterator<Item = &Edge> {
         self.edges.iter().filter(|e| e.kind == EdgeKind::Uses)
     }
 
-    /// The longest chain of uses inside one repository, 0 for a crate that uses nothing there.
+    /// Longest dependency depth in this repository. A cycle occupies one
+    /// shared level, with one step for each additional member.
     pub fn depth(&self, id: &NodeId) -> usize {
-        self.depth_of(id, &mut Vec::new())
+        self.index.get(id).map_or(0, |&i| self.depths[i])
     }
 
-    fn depth_of(&self, id: &NodeId, path: &mut Vec<NodeId>) -> usize {
-        let Some(me) = self.node(id) else { return 0 };
-        path.push(id.clone());
-        let mut best = 0;
-        for to in self.uses(id) {
-            let same_repo = self.node(to).is_some_and(|n| n.repo == me.repo);
-            if same_repo && !path.contains(to) {
-                best = best.max(1 + self.depth_of(to, path));
+    // Two iterative depth-first passes group cycles in dependency-first order.
+    // The second pass sees each earlier group's final depth, even in a diamond.
+    fn local_depths(&self) -> Vec<usize> {
+        let n = self.nodes.len();
+        let same = |i: usize, j: usize| self.nodes[i].repo == self.nodes[j].repo;
+        let mut seen = vec![false; n];
+        let mut order = Vec::with_capacity(n);
+        let mut stack = Vec::new();
+        for start in 0..n {
+            stack.push((start, false));
+            while let Some((i, done)) = stack.pop() {
+                if done {
+                    order.push(i);
+                } else if !seen[i] {
+                    seen[i] = true;
+                    stack.push((i, true));
+                    for &j in &self.incoming[i] {
+                        if same(i, j) && !seen[j] {
+                            stack.push((j, false));
+                        }
+                    }
+                }
             }
         }
-        path.pop();
-        best
+        let mut group = vec![usize::MAX; n];
+        let mut depth = vec![0; n];
+        let mut members = Vec::new();
+        for root in order.into_iter().rev() {
+            if group[root] != usize::MAX {
+                continue;
+            }
+            members.clear();
+            members.push(root);
+            group[root] = root;
+            let mut base = 0;
+            let mut pos = 0;
+            while pos < members.len() {
+                let i = members[pos];
+                pos += 1;
+                for &j in &self.outgoing[i] {
+                    if !same(i, j) {
+                        continue;
+                    }
+                    if group[j] == usize::MAX {
+                        group[j] = root;
+                        members.push(j);
+                    } else if group[j] != root {
+                        base = base.max(depth[j] + 1);
+                    }
+                }
+            }
+            for &i in &members {
+                depth[i] = base + members.len() - 1;
+            }
+        }
+        depth
     }
 
     /// Configuration plates that name no crate.
@@ -381,6 +447,28 @@ mod tests {
         assert_eq!(g.depth(&id("crate:one/mid")), 1);
         assert_eq!(g.depth(&id("crate:one/top")), 2);
         assert_eq!(g.depth(&id("crate:two/far")), 0);
+    }
+
+    #[test]
+    fn shared_paths_are_indexed_once_even_in_a_deep_graph() {
+        let mut facts = vec![];
+        for i in 0..500usize {
+            let name = format!("p{i}");
+            facts.extend(krate("r", &name, &name, None, json!(["lib"])));
+            for j in i.saturating_sub(2)..i {
+                let rel = f(
+                    &format!("crate:r/p{i}"),
+                    "cargo.uses",
+                    json!(format!("crate:r/p{j}")),
+                );
+                facts.extend([rel.clone(), rel]);
+            }
+        }
+        let g = Graph::from_facts(&facts, &[("r".into(), PathBuf::from("/r"))]);
+        assert_eq!(g.depth(&id("crate:r/p499")), 499);
+        assert_eq!(g.uses(&id("crate:r/p499")).len(), 2);
+        assert_eq!(g.used_by(&id("crate:r/p0")).len(), 2);
+        assert_eq!(g.uses_edges().count(), 997);
     }
 
     #[test]
