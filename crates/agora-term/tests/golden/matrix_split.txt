@@ -1,0 +1,27 @@
+MATRIX  rows use columns; a mark above the diagonal points up a layer
+
+REPOSITORIES  a mark where a crate of the row uses one of the column
+        12
+1 alpha ╲
+2 beta  ▲╲
+1 use above the diagonal
+
+alpha  4 crates
+                    1234
+L1 1 core           ╲
+L5 2 render-surfac…  ╲
+L6 3 app            ● ╲
+-- 4 a-rather-long…    ╲
+
+beta  3 crates
+              123
+L0 1 inverted ╲
+-- 2 beta-one  ╲·
+   3 beta-two  ·╲
+
+UPWARD USES
+inverted (L0) → core (L1)
+
+────────────────────────
+CRATES 7 │ USES 2
+UPWARD 1

@@ -28,7 +28,10 @@ const USAGE: &str = "usage: agora [--plain] [--ascii] [--width N] [command]
 commands:
   (none)           the home screen
   status [--json]  branch, changes and crates per repository
-  map [--json]     the stack: every crate by layer and repository
+  map [--json] [--matrix]
+                   the stack: every crate by layer and repository;
+                   --matrix draws who uses whom, crates in layer order on
+                   both axes, a use that points up a layer above the diagonal
   show [--json] [--spend] <crate>...
                    one card per crate: kind, layer, uses, used by
   draw [--public | --spend] [-o FILE]
@@ -94,6 +97,7 @@ struct Args {
     min: Option<usize>,
     allow: Vec<PathBuf>,
     spend: bool,
+    matrix: bool,
     tokens: Option<usize>,
     version: bool,
 }
@@ -121,6 +125,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         min: None,
         allow: Vec::new(),
         spend: false,
+        matrix: false,
         tokens: None,
         version: false,
     };
@@ -161,6 +166,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
             Long("allow") if a.command.as_deref() == Some("sessions") => {
                 a.allow.push(PathBuf::from(p.value().map_err(usage)?));
             }
+            Long("matrix") if a.command.as_deref() == Some("map") => a.matrix = true,
             Long("spend") if matches!(a.command.as_deref(), Some("show" | "draw")) => {
                 a.spend = true;
             }
@@ -469,6 +475,11 @@ fn run() -> Result<ExitCode, Failure> {
             "--json has no shape here: see docs/json.md for the commands that take it".into(),
         ));
     }
+    if args.matrix && args.json {
+        return Err(Failure::Usage(
+            "--matrix has no JSON shape: map --json carries every use".into(),
+        ));
+    }
     if args.spend && args.public {
         return Err(Failure::Usage(
             "--spend is private: it cannot go with --public".into(),
@@ -627,6 +638,7 @@ fn run() -> Result<ExitCode, Failure> {
         Some("status") if args.json => pretty(&status_json(&graph)),
         Some("status") => agora_term::render_status(&graph, now, &style),
         Some("map") if args.json => pretty(&map_json(&graph)),
+        Some("map") if args.matrix => agora_term::render_matrix(&graph, &style),
         Some("map") => {
             let layout = StackLayout::build(&graph);
             agora_term::render_map(&graph, &layout, &Vocab::builtin(), &style)

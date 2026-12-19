@@ -1,0 +1,17 @@
+MATRIX  rows use columns; a mark above the diagonal points up a layer
+
+                                     1234567
+L0 1 inverted                        ╲▲
+L1 2 core                             ╲
+L5 3 render-surface-with-a-long-name   ╲
+L6 4 app                              ● ╲
+-- 5 a-rather-long-crate-name            ╲··
+   6 beta-one                            ·╲·
+   7 beta-two                            ··╲
+1 use above the diagonal
+
+UPWARD USES
+inverted (L0) → core (L1)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+CRATES 7 │ USES 2 │ UPWARD 1

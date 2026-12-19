@@ -21,7 +21,7 @@ do it. Agora sits between them, in modes the user turns on:
 ```
 agora            the home screen: every repository at a glance
 agora status     branch, changes and crates per repository
-agora map        the stack: every crate by layer and repository
+agora map        the stack: every crate by layer and repository; `--matrix` for who uses whom
 agora show       one card per named crate; `--spend` adds what agents read and edited there
 agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)
 agora diff       scan, show what changed since the last scan, and log it; `--public` logs the catalogue

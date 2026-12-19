@@ -62,11 +62,6 @@ Screen lane:
   `docs/architecture.md` describes it under Views, a golden
   for the fixture cube, and a test that `--public --cube` holds catalogue crates only. Gate B
   writes the layer and the page shape down; gear 3 adds `docs/cube.md`, the viewer's contract.
-- **S10. Matrix** (gear 3). `agora map --matrix`: crates in layer order on both axes, one
-  character per dependency; a mark above the diagonal breaks the layer rule and shows in the
-  warning colour. Columns are numbered, so about 55 crates fit 80 columns; past that, one matrix
-  per repository and one of repositories. Also a sheet in `agora draw`. *Done when* a golden pins
-  the matrix for the fixture workspaces and an upward dependency lands above the diagonal.
 - **S12. Formats on screen** (gear 3, after E14). Formats drawn as services that run through
   the floors, from the writer to its readers, in `draw` and `show`.
 
@@ -131,8 +126,8 @@ In this repository (items 1 and 2 are queued in Next as E14 and E16):
 The drawing set's later sheets, each a gear-1 sketch first: a plan per layer (what sits on each
 floor across repositories); a metric city (footprint lines, height agent spend, colour findings;
 private only); a filmstrip of the log, one small section per entry; cross-repository edges
-bundled along repository and crate. Then 2D architecture diagrams and flow charts, for
-presentations, analysis and documentation.
+bundled along repository and crate; the dependency matrix as a sheet, from S10's layout. Then
+2D architecture diagrams and flow charts, for presentations, analysis and documentation.
 
 Other repositories: collected here and sent together later, one prompt per repository. Add to
 this list as more turn up; nothing goes out before the owner says so.
@@ -243,3 +238,7 @@ One line per step; git holds the detail.
 - **S16. Short diffs.** A changed list shows only the members that went or came. Five commits that
   took 13,100 characters to read now take 1,150.
 - **Daily check.** The preview workflow runs `agora check` over every repository it draws.
+- **S10. Matrix.** `agora map --matrix`: crates in layer order on both axes, a user after what
+  it uses within a layer, one character per use; a use that points up a layer lands above the
+  diagonal in the warning colour. 61 crates fit 80 columns; past that, a matrix of repositories,
+  then one per repository.

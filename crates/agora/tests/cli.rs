@@ -68,6 +68,18 @@ fn map_plain_shows_the_crates() {
 }
 
 #[test]
+fn map_matrix_draws_uses_in_layer_order() {
+    let out = agora(&["map", "--matrix", "--plain", "--ascii"]);
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8(out.stdout).expect("utf-8");
+    assert!(text.starts_with("MATRIX"), "{text}");
+    assert!(text.contains("CRATES"));
+    for cmd in [&["status", "--matrix"][..], &["map", "--matrix", "--json"]] {
+        assert_eq!(agora(cmd).status.code(), Some(2), "{cmd:?}");
+    }
+}
+
+#[test]
 fn unknown_command_exits_two() {
     let out = agora(&["no-such-command-xyz"]);
     assert_eq!(out.status.code(), Some(2));

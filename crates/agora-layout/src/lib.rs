@@ -5,6 +5,9 @@ use agora_graph::Graph;
 use agora_model::NodeId;
 use std::collections::BTreeMap;
 
+mod matrix;
+pub use matrix::{Mark, Matrix};
+
 /// One layer across all repositories.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {

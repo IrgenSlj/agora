@@ -1,6 +1,6 @@
 [package]
 name = "agora-layout"
-description = "The stack layout: parts placed by layer and repository"
+description = "Layouts: parts placed by layer and repository, and the dependency matrix"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

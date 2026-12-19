@@ -6,9 +6,11 @@ use agora_layout::{StackLayout, depth_name};
 use agora_model::{Node, NodeId, Vocab};
 
 mod find;
+mod matrix;
 mod part;
 mod screens;
 pub use find::render_find;
+pub use matrix::render_matrix;
 pub use part::{find_parts, near_names, render_parts, render_parts_json};
 pub use screens::{
     LogRow, finding_repo, render_change, render_check, render_dupes, render_first_entry, render_log,
@@ -1027,7 +1029,7 @@ pub(crate) mod tests {
 
     const NOW: u64 = 1_700_000_000;
 
-    fn graph() -> Graph {
+    pub(crate) fn graph() -> Graph {
         let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
         let mut facts = vec![
             f("repo:alpha", "git.branch", json!("main")),
@@ -1141,6 +1143,7 @@ pub(crate) mod tests {
                 ("home", render_home(&g, &summary(), &st)),
                 ("status", render_status(&g, NOW, &st)),
                 ("map", render_map(&g, &l, &Vocab::builtin(), &st)),
+                ("matrix", render_matrix(&g, &st)),
                 ("show", part::tests::show(&part::tests::graph(), &st)),
                 (
                     "diff",
