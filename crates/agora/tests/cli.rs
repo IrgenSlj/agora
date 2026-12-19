@@ -1831,3 +1831,70 @@ fn home_policy_is_explicit_and_keeps_privacy_and_input_failures() {
     assert!(report.contains("privacy.environment-file") && report.contains("\"fail\": 1"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn collection_histories_keep_private_and_public_baselines_separate() {
+    let dir = scratch("history-collections");
+    let alpha = workspace(&dir, "alpha", "alpha", "first");
+    let beta = workspace(&dir, "beta", "beta", "second");
+    let state = dir.join("state");
+    let configure = |id: &str, repos: &[(&str, &Path, bool)]| {
+        let file = config_of(&dir, repos);
+        let raw = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(
+            &file,
+            raw.replacen('{', &format!("{{\"collection\":\"{id}\","), 1),
+        )
+        .unwrap();
+        file
+    };
+    let a = [("a", alpha.as_path(), true)];
+    let b = [("b", beta.as_path(), true)];
+    for (id, entries, expect) in [("alpha", &a, 1), ("beta", &b, 1), ("alpha", &a, 0)] {
+        let config = configure(id, entries);
+        for args in [&["diff", "--json"][..], &["diff", "--json", "--public"]] {
+            let out = run(&config, Some(&state), args);
+            assert!(out.status.success(), "{}", text(&out.stderr));
+            let out = agora_model::agora_json::parse_bytes(&out.stdout).unwrap();
+            assert_eq!(out.get("seq").and_then(|v| v.as_u64()).unwrap_or(0), expect);
+        }
+        let brief = run(&config, Some(&state), &["brief", entries[0].0]);
+        assert!(brief.status.success(), "{}", text(&brief.stderr));
+    }
+    let empty = configure("alpha", &[]);
+    let removed = run(&empty, Some(&state), &["diff", "--json"]);
+    assert!(text(&removed.stdout).contains("crate:a/alpha"));
+    let other = configure("beta", &b);
+    let unchanged = run(&other, Some(&state), &["diff", "--json"]);
+    assert!(text(&unchanged.stdout).contains("\"seq\": null"));
+    assert!(!state.join("log.jsonl").exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn legacy_adoption_verifies_bytes_and_never_replaces_existing_history() {
+    let dir = scratch("history-adoption");
+    let project = workspace(&dir, "project", "hello", "visible");
+    let cfg = config_of(&dir, &[("project", &project, false)]);
+    let state = dir.join("state");
+    let command = |args: &[&str]| run(&cfg, Some(&state), args);
+    assert!(command(&["diff", "--json"]).status.success());
+    let legacy = state.join("log.jsonl");
+    let before = std::fs::read(&legacy).unwrap();
+    let raw = std::fs::read_to_string(&cfg).unwrap();
+    std::fs::write(&cfg, raw.replacen('{', r#"{"collection":"new","#, 1)).unwrap();
+    let target = state.join("collections/named-new/log.jsonl");
+    assert!(!command(&["brief", "project"]).status.success());
+    std::fs::write(&legacy, b"partial").unwrap();
+    assert!(!command(&["log", "--adopt-legacy"]).status.success());
+    assert!(!target.exists());
+    std::fs::write(&legacy, &before).unwrap();
+    assert!(command(&["log", "--adopt-legacy"]).status.success());
+    assert_eq!(before, std::fs::read(&target).unwrap());
+    assert!(command(&["log", "--verify"]).status.success());
+    assert!(command(&["brief", "project"]).status.success());
+    assert!(!command(&["log", "--adopt-legacy"]).status.success());
+    assert_eq!(before, std::fs::read(&legacy).unwrap());
+    assert_eq!(before, std::fs::read(&target).unwrap());
+    std::fs::remove_dir_all(dir).unwrap();
+}

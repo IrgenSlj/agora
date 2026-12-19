@@ -1,6 +1,6 @@
 //! Small, repeatable handoffs from a verified log. No scan or shared reader position.
 
-use crate::{Failure, log_cmd, write_out};
+use crate::{Failure, write_out};
 use agora_check::{Floor, Policy, Report};
 use agora_graph::Graph;
 use agora_log::Log;
@@ -78,6 +78,7 @@ fn fit(header: String, rows: Vec<String>, since: usize, end: usize, full: bool) 
 }
 
 pub(crate) fn run(
+    path: &Path,
     repos: &[RepoConfig],
     names: &[String],
     opt: &Options,
@@ -89,8 +90,7 @@ pub(crate) fn run(
         .iter()
         .find(|r| r.name == *name)
         .ok_or_else(|| Failure::Usage("unknown brief repository".into()))?;
-    let log = Log::open(&log_cmd::log_path(false).map_err(Failure::Error)?)
-        .map_err(|e| Failure::Error(e.to_string()))?;
+    let log = Log::open(path).map_err(|e| Failure::Error(e.to_string()))?;
     let entries = log.entries();
     if entries.is_empty() {
         return Err(Failure::Error(

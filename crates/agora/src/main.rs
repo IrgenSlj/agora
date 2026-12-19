@@ -51,6 +51,8 @@ commands:
   log [--json] [--verify] [--public]
                    list the log entries; --verify checks the hash chain;
                    --public reads the public log
+  log --adopt-legacy
+                   copy verified private history into the active collection
   check [--json] [--policy house|home] [<repo>...]
                    run the checks; exit 1 when one fails
   catalogue [-o FILE]
@@ -96,6 +98,7 @@ struct Args {
     names: Vec<String>,
     json: bool,
     verify: bool,
+    adopt_legacy: bool,
     public: bool,
     local: bool,
     plain: bool,
@@ -128,6 +131,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         names: Vec::new(),
         json: false,
         verify: false,
+        adopt_legacy: false,
         public: false,
         local: false,
         plain: false,
@@ -149,6 +153,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         match arg {
             Long("json") => a.json = true,
             Long("verify") => a.verify = true,
+            Long("adopt-legacy") if a.command.as_deref() == Some("log") => a.adopt_legacy = true,
             Long("local") if a.command.as_deref() == Some("draw") => a.local = true,
             Long("public") => a.public = true,
             Long("plain") => a.plain = true,
@@ -496,8 +501,10 @@ fn run() -> Result<ExitCode, Failure> {
         ));
     }
     let style = style_of(&args);
-    if command == Some("log") {
-        return log_cmd::log(args.json, args.verify, args.public, &style).map_err(Failure::Error);
+    if args.adopt_legacy && (args.public || args.verify || args.json) {
+        return Err(Failure::Usage(
+            "log --adopt-legacy is a private copy operation with text output".into(),
+        ));
     }
 
     if command == Some("draw") && args.output.is_none() && std::io::stdout().is_terminal() {
@@ -513,9 +520,30 @@ fn run() -> Result<ExitCode, Failure> {
     let cwd = std::env::current_dir().map_err(|e| Failure::Error(e.to_string()))?;
     let config =
         config::load(config_path.as_deref(), home.as_deref(), &cwd).map_err(Failure::Error)?;
+    let history = log_cmd::History {
+        collection: config.collection,
+        project: config.unconfigured.then(|| config.repos[0].path.clone()),
+    };
+    if command == Some("log") {
+        if args.adopt_legacy {
+            return history.adopt().map_err(Failure::Error);
+        }
+        return log_cmd::log(
+            &history.path(args.public).map_err(Failure::Error)?,
+            args.json,
+            args.verify,
+            &style,
+        )
+        .map_err(Failure::Error);
+    }
     let mut repos = config.repos;
     if command == Some("brief") {
-        return brief::run(&repos, &args.names, &args.brief);
+        return brief::run(
+            &history.path(false).map_err(Failure::Error)?,
+            &repos,
+            &args.names,
+            &args.brief,
+        );
     }
     if command == Some("sessions") {
         let home = home.as_deref();
@@ -605,8 +633,14 @@ fn run() -> Result<ExitCode, Failure> {
         eprintln!("agora: warning: {}", p.line);
     }
     if command == Some("diff") && !args.public {
-        return log_cmd::diff(&facts, repos.len(), args.json, false, &style)
-            .map_err(Failure::Error);
+        return log_cmd::diff(
+            &history.path(false).map_err(Failure::Error)?,
+            &facts,
+            repos.len(),
+            args.json,
+            &style,
+        )
+        .map_err(Failure::Error);
     }
     let millis = started.elapsed().as_millis();
     let roots: Vec<(String, PathBuf)> = repos
@@ -621,8 +655,14 @@ fn run() -> Result<ExitCode, Failure> {
     }
     if command == Some("diff") {
         let public = catalogue_cmd::facts(&graph, &config.public);
-        return log_cmd::diff(&public, config.public.len(), args.json, true, &style)
-            .map_err(Failure::Error);
+        return log_cmd::diff(
+            &history.path(true).map_err(Failure::Error)?,
+            &public,
+            config.public.len(),
+            args.json,
+            &style,
+        )
+        .map_err(Failure::Error);
     }
     if command == Some("catalogue") {
         return catalogue_cmd::catalogue(&graph, &config.public, args.output.as_deref())

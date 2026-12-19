@@ -40,7 +40,14 @@ Status: early. See `PLAN.md` for the steps, `docs/architecture.md` for the desig
 `docs/json.md` for the `--json` shapes scripts can rely on.
 
 `agora diff` is the only command that writes facts. It appends to `log.jsonl` in Agora's own state
-folder (`$AGORA_STATE`, else `$XDG_STATE_HOME/agora`, else `~/.local/state/agora`). Each entry
+folder (`$AGORA_STATE`, else `$XDG_STATE_HOME/agora`, else `~/.local/state/agora`). A config
+can set a top-level `"collection": "studio"` to keep its histories separate. Without a config,
+each local folder gets its own private history. Existing configs without a collection keep
+their previous log paths. To carry over an old private history, set the collection, then run
+`agora log --adopt-legacy` before the first scoped scan. This copies a verified history and
+refuses to replace an existing one. Use the same config for `diff`, `log` and `brief`.
+
+Each entry
 holds the facts added and removed, and the hash of the entry before it. See the log format in
 `docs/architecture.md`. On screen, a list that changed shows only the members that went or came;
 `--json` holds the whole facts.

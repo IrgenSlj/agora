@@ -160,10 +160,24 @@ An entry is checked before it is written, and the file must still end with the e
 last read, so a refused entry leaves the file as it was. A write the system cuts short can leave
 part of a line: the next open reports it as torn.
 
+### Collections
+
+A configured `collection` places both logs under `collections/named-ID/` with separate
+filenames for private and public facts. All commands select the log using the same scope.
+Configurations without an id retain the original state layout. The no-config current
+folder uses a private history keyed by its canonical path. Moving that folder changes its
+automatic key. Use a named collection when a stable identity across moves matters.
+
+Membership can change inside a collection. The next complete scan records those removals in
+that collection. `log --adopt-legacy` copies a verified old private log under both writer locks
+and leaves the original bytes intact. An existing target or corrupt source refuses the copy.
+The user chooses which legacy history belongs to which named collection.
+
 ## Privacy
 
 Checks and public exports read an ephemeral Git index inventory. The source supplies paths and
-ignore coverage. The text source visits bounded tracked worktree files. The privacy policy\nreturns redacted category counts. Public Cargo scans use
+ignore coverage. The text source visits bounded tracked worktree files. The privacy policy
+returns redacted category counts. Public Cargo scans use
 the same private-root predicate before indexing. A public manifest or target outside the selected
 source scope aborts publication. The public gate runs before file output or history append.
 Private history and ordinary views do not run the privacy inventory.

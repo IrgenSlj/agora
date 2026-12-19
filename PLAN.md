@@ -41,7 +41,7 @@ then work side by side; each adds its own command to the shared `agora` binary.
 ## Next
 
 Start with the first open step in the chosen lane. Read its linked section, not the whole plan.
-The engine starts with E22 history isolation. The screen starts with the S11 verdict and checks S19 font readiness.
+The engine starts with E22 reader positions. The screen starts with the S11 verdict and checks S19 font readiness.
 Keep the existing three-sketch limit. A user decision on a sketch precedes promotion.
 
 The factory should explain which projects a change affects and what evidence is still needed.
@@ -91,9 +91,8 @@ first-class outputs. See [the presentation trial](docs/presentations.md#acceptan
 
 ### Engine lane
 
-- **E22. Saved readers** (gear 2). Build on the shipped interval command. First isolate history
-  by collection and audience with explicit migration. Then add reader positions, acknowledgements
-  and replayable notes. *Done when* two concurrent readers, a clipped note and a restart lose
+- **E22. Saved readers** (gear 2). Build on the shipped interval command and isolated histories.
+  Add reader positions, acknowledgements and replayable notes. *Done when* two concurrent readers, a clipped note and a restart lose
   no events. Retire the local sketch only after the session hook passes the same trial.
 - **E27. Impact** (gear 2). First capture declared dependency evidence, then reverse paths and
   removed providers. Keep one traversal edge per pair. *Done when* the two-consumer fixture
@@ -237,6 +236,7 @@ One line per step. Git holds the detail.
   The privacy contract records what the scan covers.
 - **Graph.** Unique indexed edges, cycle grouping, bounded concurrency and JSON coverage.
 - **S17. Theme and audiences.** Neon, paper, terminal roles, structural public pages, gated previews.
+- **E22 history.** Named collections, independent unconfigured projects and explicit legacy adoption.
 - **E22 foundation.** Stateless bounded log intervals, direct provider changes and lab index addresses.
 - **Session permissions.** Resolved grants, locked updates, duplicate-file handling and opt-in waits.
 - **E24 and E25 foundations.** Written proposals, role modules and a shared handoff format.

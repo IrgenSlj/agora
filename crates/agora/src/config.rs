@@ -14,6 +14,8 @@ pub struct Config {
     pub font: Option<PathBuf>,
     pub private: BTreeMap<String, Vec<String>>,
     pub repositories: BTreeMap<String, String>,
+    pub collection: Option<String>,
+    pub unconfigured: bool,
     /// The names of the repositories marked public.
     pub public: Vec<String>,
     /// Folders of agent session records; read only once the user grants each.
@@ -60,6 +62,7 @@ pub fn plate_facts(plates: &[Plate]) -> Vec<Fact> {
 }
 
 struct File {
+    collection: Option<String>,
     repos: Vec<Entry>,
     plates: Vec<Plate>,
     font: Option<String>,
@@ -82,6 +85,19 @@ impl FromJson for File {
         }
         let repos: Vec<Entry> = o.req("repos")?;
         unique_names(&repos)?;
+        let collection = o.opt::<String>("collection")?;
+        if collection.as_ref().is_some_and(|id| {
+            id.is_empty()
+                || id.len() > 48
+                || !id.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_')
+                })
+        }) {
+            return Err(FromJsonError::new(
+                "use 1 to 48 lowercase letters, digits, hyphens or underscores",
+            )
+            .in_key("collection"));
+        }
         let plates = match o.opt::<Value>("plates")? {
             Some(p) => read_plates(&p, &repos).map_err(|e| e.in_key("plates"))?,
             None => Vec::new(),
@@ -89,6 +105,7 @@ impl FromJson for File {
         let font = o.opt::<String>("font")?;
         let sessions = o.opt::<Vec<String>>("sessions")?.unwrap_or_default();
         Ok(File {
+            collection,
             repos,
             plates,
             font,
@@ -211,6 +228,8 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
             plates: Vec::new(),
             private: BTreeMap::new(),
             repositories: BTreeMap::new(),
+            collection: None,
+            unconfigured: true,
             font: None,
             public: Vec::new(),
             sessions: Vec::new(),
@@ -252,6 +271,8 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
         })
         .collect();
     Ok(Config {
+        collection: file.collection,
+        unconfigured: false,
         private,
         repositories,
         repos: file

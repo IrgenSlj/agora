@@ -5,7 +5,7 @@ use agora_log::Log;
 use agora_model::agora_json::{self, Object, ToJson, Value};
 use agora_model::{Fact, now_rfc3339};
 use agora_term::{LogRow, Style};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 /// The folder for Agora's own state: `$AGORA_STATE`, else `$XDG_STATE_HOME/agora`,
@@ -24,15 +24,50 @@ pub(crate) fn state_dir() -> Result<PathBuf, String> {
     Ok(PathBuf::from(home).join(".local/state/agora"))
 }
 
-/// The log of scans, or with `public` the log of the catalogue: a separate file, so the public
-/// history never holds a private fact.
-pub(crate) fn log_path(public: bool) -> Result<PathBuf, String> {
-    let name = if public {
-        "public-log.jsonl"
-    } else {
-        "log.jsonl"
-    };
-    Ok(state_dir()?.join(name))
+/// An explicitly named collection or an unconfigured project's local history.
+pub(crate) struct History {
+    pub collection: Option<String>,
+    pub project: Option<PathBuf>,
+}
+
+impl History {
+    /// Public and private logs always have different names, including in scoped folders.
+    pub fn path(&self, public: bool) -> Result<PathBuf, String> {
+        state_dir().map(|root| self.path_under(root, public))
+    }
+
+    fn path_under(&self, root: PathBuf, public: bool) -> PathBuf {
+        let scope = if let Some(name) = &self.collection {
+            Some(format!("named-{name}"))
+        } else if !public {
+            self.project
+                .as_ref()
+                .map(|path| format!("project-{}", agora_log::local_path_id(path)))
+        } else {
+            None
+        };
+        let dir = match scope {
+            Some(scope) => root.join("collections").join(scope),
+            None => root,
+        };
+        dir.join(if public {
+            "public-log.jsonl"
+        } else {
+            "log.jsonl"
+        })
+    }
+
+    /// Start a scoped private history from a verified copy of the old private log.
+    pub fn adopt(&self) -> Result<ExitCode, String> {
+        if self.collection.is_none() && self.project.is_none() {
+            return Err("select a named collection or an unconfigured checkout first".into());
+        }
+        let source = state_dir()?.join("log.jsonl");
+        let target = self.path(false)?;
+        Log::adopt(&source, &target).map_err(|error| error.to_string())?;
+        write_out("Copied the verified legacy history into this collection.\n")?;
+        Ok(ExitCode::SUCCESS)
+    }
 }
 
 fn facts_json(facts: &[Fact]) -> Value {
@@ -41,14 +76,13 @@ fn facts_json(facts: &[Fact]) -> Value {
 
 /// Scans were made by the caller; this compares them with the log, appends and prints.
 pub fn diff(
+    path: &Path,
     facts: &[Fact],
     repos: usize,
     json: bool,
-    public: bool,
     style: &Style,
 ) -> Result<ExitCode, String> {
-    let path = log_path(public)?;
-    let mut log = Log::open(&path).map_err(|e| e.to_string())?;
+    let mut log = Log::open(path).map_err(|e| e.to_string())?;
     let first = log.entries().is_empty();
     let change = log.changes(facts);
     let entry = log
@@ -79,9 +113,8 @@ pub fn diff(
 }
 
 /// Lists the entries, or checks the chain with `verify`.
-pub fn log(json: bool, verify: bool, public: bool, style: &Style) -> Result<ExitCode, String> {
-    let path = log_path(public)?;
-    let opened = Log::open(&path);
+pub fn log(path: &Path, json: bool, verify: bool, style: &Style) -> Result<ExitCode, String> {
+    let opened = Log::open(path);
     if verify {
         return Ok(match opened {
             Ok(log) => {
@@ -154,4 +187,26 @@ pub fn log(json: bool, verify: bool, public: bool, style: &Style) -> Result<Exit
         write_out(&agora_term::render_log(&rows, style))?;
     }
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unconfigured_projects_get_distinct_private_logs() {
+        let root = PathBuf::from("state");
+        let project = |name| History {
+            collection: None,
+            project: Some(PathBuf::from(name)),
+        };
+        let one = project("first").path_under(root.clone(), false);
+        let two = project("second").path_under(root.clone(), false);
+        assert_ne!(one, two);
+        assert_eq!(one, project("first").path_under(root.clone(), false));
+        assert_eq!(
+            project("first").path_under(root.clone(), true),
+            root.join("public-log.jsonl")
+        );
+    }
 }

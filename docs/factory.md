@@ -47,10 +47,13 @@ profile and applies the public privacy gate.
 
 Today `agora brief REPO --since A --through B` reads entries after A through B. It caps text at 1,500 characters and offers `--full`. It never advances a cursor. It reports changed fact keys, not a byte-level code diff. Current rules and index presence may change between reads.
 
-1. Isolate logs by collection and audience. Give unconfigured projects independent histories. For existing state, offer explicit adoption of the old history. Never fork, discard or silently reassign it. Test A, B, A and an intentional membership removal.
-2. Store private positions by collection, scope and explicit reader or task id. A position holds verified sequence, entry hash, rule digest and last note id. Use a separate lock and atomic replacement. No raw transcripts. A missing reader id remains stateless.
-3. Refresh once, then let many readers query the verified state. A failed refresh says stale and cannot acknowledge. Keep the exact interval on clipping, cancellation or a closed pipe. Acknowledge only after successful delivery by explicit request. Refuse an acknowledgement for a different history or a backwards position.
-4. Test two sessions on one repo, two machines with different histories, concurrent acknowledgements, overlapping worktrees, a long note, restart and a provider removed during the interval. Suppress unchanged content for acknowledged readers. Show omitted counts and addresses. A brief must never execute commands from a note.
+Named collections and unconfigured folders now have independent histories. Explicit private
+adoption copies verified legacy bytes to an unused scope. Configurations without a collection
+id retain their original history location. Tests cover A, B, A, membership removal and adoption.
+
+1. Store private positions by collection, scope and explicit reader or task id. A position holds verified sequence, entry hash, rule digest and last note id. Use a separate lock and atomic replacement. No raw transcripts. A missing reader id remains stateless.
+2. Refresh once, then let many readers query the verified state. A failed refresh says stale and cannot acknowledge. Keep the exact interval on clipping, cancellation or a closed pipe. Acknowledge only after successful delivery by explicit request. Refuse an acknowledgement for a different history or a backwards position.
+3. Test two sessions on one repo, two machines with different histories, concurrent acknowledgements, overlapping worktrees, a long note, restart and a provider removed during the interval. Suppress unchanged content for acknowledged readers. Show omitted counts and addresses. A brief must never execute commands from a note.
 
 ## E27 · Impact and dependency evidence
 

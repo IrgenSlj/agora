@@ -266,7 +266,60 @@ struct Step {
     added: BTreeMap<Identity, Fact>,
 }
 
+/// Stable local identifier for a canonical checkout path.
+pub fn local_path_id(path: &Path) -> String {
+    agora_hash::hex(&agora_hash::sha256(path.as_os_str().as_encoded_bytes()))
+}
+
 impl Log {
+    /// Copy an existing verified history to a new path. Both paths use the
+    /// append locks so an Agora writer cannot change the inputs during adoption.
+    pub fn adopt(source: &Path, target: &Path) -> Result<(), LogError> {
+        let fail = |path: &Path, error: &std::io::Error| io_error(path, error);
+        if let Some(dir) = target.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            fs::create_dir_all(dir).map_err(|error| fail(dir, &error))?;
+        }
+        let _source_lock = Lock::take(&lock_path(source))?;
+        let _target_lock = Lock::take(&lock_path(target))?;
+        match target.symlink_metadata() {
+            Ok(_) => {
+                return Err(io_error(
+                    target,
+                    &std::io::Error::new(
+                        std::io::ErrorKind::AlreadyExists,
+                        "collection history already exists",
+                    ),
+                ));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(fail(target, &error)),
+        }
+        let mut input = File::open(source).map_err(|error| fail(source, &error))?;
+        let scratch = target.with_extension(format!("adopt-{}", std::process::id()));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut output = options
+            .open(&scratch)
+            .map_err(|error| fail(&scratch, &error))?;
+        let result = (|| {
+            std::io::copy(&mut input, &mut output).map_err(|error| fail(&scratch, &error))?;
+            output.sync_all().map_err(|error| fail(&scratch, &error))?;
+            drop(output);
+            Self::open(&scratch)?;
+            fs::rename(&scratch, target).map_err(|error| fail(target, &error))?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&scratch);
+        }
+        result
+    }
+
     /// Reads and checks the whole log. A missing file is an empty log.
     pub fn open(path: &Path) -> Result<Log, LogError> {
         let mut log = Log {
@@ -459,10 +512,14 @@ impl Log {
     }
 
     fn lock_path(&self) -> PathBuf {
-        let mut name = self.path.clone().into_os_string();
-        name.push(".lock");
-        PathBuf::from(name)
+        lock_path(&self.path)
     }
+}
+
+fn lock_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".lock");
+    PathBuf::from(name)
 }
 
 /// A lock file that is removed when it goes out of scope.
