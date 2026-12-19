@@ -41,7 +41,8 @@ across repositories. It only reads the repositories it maps.
 - A new crate only when its dependencies differ or another repository could reuse it; otherwise a
   module inside the stage's crate.
 - Sources and checks are traits (`Source`, `Check`), each registered in one plain list. Views and
-  commands are plain functions called from `crates/agora/src/main.rs`.
+  commands are plain functions; each command is one row of the table in
+  `crates/agora/src/main.rs`.
 - The vocabulary (kinds, layers, glyphs) is data in `vocab.json`, not code.
 
 ## House rules

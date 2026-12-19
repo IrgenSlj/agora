@@ -433,11 +433,6 @@ pub(crate) fn run(
         .iter()
         .find(|r| r.name == *name)
         .ok_or_else(|| Failure::Usage("unknown brief repository".into()))?;
-    if opt.advance && opt.through.is_some() {
-        return Err(Failure::Usage(
-            "--advance saves the newest entry, so it takes no --through".into(),
-        ));
-    }
     let log = Log::open(path).map_err(|e| Failure::Error(e.to_string()))?;
     let entries = log.entries();
     if entries.is_empty() {

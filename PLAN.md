@@ -58,10 +58,6 @@ went up as S17 and E23 and are closed.
 
 ### Engine lane
 
-- **E31. Command table** (gear 3). `run()` in `crates/agora/src/main.rs` (about 310 lines)
-  becomes a table: each command with its flags, the sources it needs and its function; flag
-  checks become data. *First use:* the next command either lane adds. *Done when* every CLI test
-  passes, flag errors come from the table, and `run()` fits on one screen.
 - **E25. Shared rules** (the `rules` sketch when a slot frees, then gear 3). Do the shared rules
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
@@ -200,6 +196,8 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **E31. Command table.** Each command is one row: its flags, words and what it reads; flag
+  errors and conflicts come from the table; `run()` is 20 lines.
 - **E26. Identity and policy.** One scoped check report; checkout revisions and dirty flags;
   ambiguous Git links shown; house and home policies.
 - **E23. Privacy.** Tracked-path, ignore and bounded text checks; a gate before any public export.

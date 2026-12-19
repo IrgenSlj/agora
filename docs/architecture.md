@@ -248,6 +248,8 @@ own `cargo.layer` and `cargo.kind` win; the graph records the origin as `layer.f
 
 ## Extending
 - A new source or check implements its trait and joins one list.
-- A new view or command is a function, called from `crates/agora/src/main.rs`.
+- A new view is a function. A new command is a function and one row of `COMMANDS` in
+  `crates/agora/src/main.rs`: its flags, the words after it and what it reads. Flag errors and
+  conflicts come from that table (`crates/agora/src/cli.rs`).
 - Outside tools: an `agora-<name>` program on `PATH` runs as `agora <name>`.
 - Every format carries a version field `v`.

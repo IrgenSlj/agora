@@ -559,9 +559,15 @@ fn draw_public_with_no_public_repository_exits_one() {
 }
 
 #[test]
-fn public_belongs_to_draw_only() {
+fn a_flag_out_of_place_names_the_commands_that_take_it() {
     let out = agora(&["status", "--public"]);
     assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    let err = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(
+        err.starts_with("agora: --public belongs to the draw, diff and log commands\n"),
+        "{err}"
+    );
 }
 
 #[test]

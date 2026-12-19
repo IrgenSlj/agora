@@ -4,6 +4,7 @@
 mod brief;
 mod catalogue_cmd;
 mod check_cmd;
+mod cli;
 mod config;
 mod draft_view;
 mod dupes_cmd;
@@ -19,11 +20,12 @@ use agora_layout::StackLayout;
 use agora_model::agora_json::{self, Object, ToJson};
 use agora_model::{Fact, NodeId, Value, Vocab, json, now_rfc3339};
 use agora_term::{ScanSummary, Style};
+use cli::{Args, Command, Conflict, Flag, Words};
 use scan::{Problem, Scan, require_complete};
 use std::ffi::OsString;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "usage: agora [--plain] [--ascii] [--width N] [command]
@@ -75,173 +77,137 @@ Colour is on at a terminal; CLICOLOR_FORCE=1 keeps it through a pipe;
 NO_COLOR or --plain turns it off. --width, then COLUMNS, sets the width.
 An unknown command runs `agora-<command>` from PATH, if there is one.";
 
-/// The commands built in; any other name runs `agora-<name>` from PATH. `draft`
-/// is hidden: it holds work in the develop gear and is left out of the help.
-const BUILTIN: [&str; 13] = [
-    "brief",
-    "status",
-    "map",
-    "show",
-    "draw",
-    "diff",
-    "log",
-    "check",
-    "catalogue",
-    "dupes",
-    "find",
-    "sessions",
-    "draft",
-];
-
-struct Args {
-    command: Option<String>,
-    rest: Vec<OsString>,
-    names: Vec<String>,
-    json: bool,
-    verify: bool,
-    adopt_legacy: bool,
-    public: bool,
-    local: bool,
-    plain: bool,
-    ascii: bool,
-    width: Option<usize>,
-    output: Option<PathBuf>,
-    min: Option<usize>,
-    allow: Vec<PathBuf>,
-    spend: bool,
-    waits: bool,
-    brief: brief::Options,
-    policy: agora_check::Policy,
-    matrix: bool,
-    tokens: Option<usize>,
-    version: bool,
-}
-
 /// Why the command line could not be used.
-enum Failure {
+pub(crate) enum Failure {
     Usage(String),
     Error(String),
 }
 
-fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
-    use lexopt::prelude::*;
-    let usage = |e: lexopt::Error| Failure::Usage(e.to_string());
-    let mut a = Args {
-        command: None,
-        rest: Vec::new(),
-        names: Vec::new(),
-        json: false,
-        verify: false,
-        adopt_legacy: false,
-        public: false,
-        local: false,
-        plain: false,
-        ascii: false,
-        width: None,
-        output: None,
-        min: None,
-        allow: Vec::new(),
-        spend: false,
-        waits: false,
-        brief: brief::Options::default(),
-        policy: agora_check::Policy::default(),
-        matrix: false,
-        tokens: None,
-        version: false,
-    };
-    let mut p = lexopt::Parser::from_args(args);
-    while let Some(arg) = p.next().map_err(usage)? {
-        match arg {
-            Long("json") => a.json = true,
-            Long("verify") => a.verify = true,
-            Long("adopt-legacy") if a.command.as_deref() == Some("log") => a.adopt_legacy = true,
-            Long("local") if a.command.as_deref() == Some("draw") => a.local = true,
-            Long("public") => a.public = true,
-            Long("plain") => a.plain = true,
-            Long("ascii") => a.ascii = true,
-            Long("version") | Short('V') => a.version = true,
-            Long("help") | Short('h') => a.command = Some("help".into()),
-            Long("width") => {
-                let w: usize = p
-                    .value()
-                    .map_err(usage)?
-                    .parse()
-                    .map_err(|_| Failure::Usage("--width needs a number".into()))?;
-                a.width = Some(w);
-            }
-            Long("min") if a.command.as_deref() == Some("dupes") => {
-                a.min = Some(
-                    p.value()
-                        .map_err(usage)?
-                        .parse()
-                        .map_err(|_| Failure::Usage("--min needs a number".into()))?,
-                );
-            }
-            Long("tokens") if a.command.as_deref() == Some("draft") => {
-                a.tokens = Some(
-                    p.value()
-                        .map_err(usage)?
-                        .parse()
-                        .map_err(|_| Failure::Usage("--tokens needs a number".into()))?,
-                );
-            }
-            Long("full") if a.command.as_deref() == Some("brief") => a.brief.full = true,
-            Long("advance") if a.command.as_deref() == Some("brief") => a.brief.advance = true,
-            Long(key @ ("since" | "through")) if a.command.as_deref() == Some("brief") => {
-                let key = key.to_owned();
-                let seq = p
-                    .value()
-                    .map_err(usage)?
-                    .parse()
-                    .map_err(|_| Failure::Usage(format!("--{key} needs an entry number")))?;
-                if key == "since" {
-                    a.brief.since = Some(seq);
-                } else {
-                    a.brief.through = Some(seq);
-                }
-            }
-            Long("policy") if a.command.as_deref() == Some("check") => {
-                a.policy = p
-                    .value()
-                    .map_err(usage)?
-                    .string()
-                    .map_err(usage)?
-                    .parse()
-                    .map_err(|message: &str| Failure::Usage(message.into()))?;
-            }
-            Long("waits") if a.command.as_deref() == Some("sessions") => a.waits = true,
-            Long("allow") if a.command.as_deref() == Some("sessions") => {
-                a.allow.push(PathBuf::from(p.value().map_err(usage)?));
-            }
-            Long("matrix") if a.command.as_deref() == Some("map") => a.matrix = true,
-            Long("spend") if matches!(a.command.as_deref(), Some("show" | "draw")) => {
-                a.spend = true;
-            }
-            Short('o') | Long("output")
-                if matches!(a.command.as_deref(), Some("draw" | "catalogue")) =>
-            {
-                a.output = Some(PathBuf::from(p.value().map_err(usage)?));
-            }
-            Value(v)
-                if matches!(
-                    a.command.as_deref(),
-                    Some("brief" | "show" | "check" | "dupes" | "find" | "sessions" | "draft")
-                ) =>
-            {
-                a.names.push(v.string().map_err(usage)?);
-            }
-            Value(v) if a.command.is_none() => {
-                let v = v.string().map_err(usage)?;
-                if v != "help" && !BUILTIN.contains(&v.as_str()) {
-                    a.rest = p.raw_args().map_err(usage)?.collect();
-                }
-                a.command = Some(v);
-            }
-            _ => return Err(Failure::Usage(arg.unexpected().to_string())),
-        }
-    }
-    Ok(a)
+/// What a command returns: its exit code, or why it could not run.
+type Outcome = Result<ExitCode, Failure>;
+
+/// Which sources must have read every repository before a command may use the
+/// scan. Otherwise a source that failed is a warning.
+#[derive(Clone, Copy)]
+enum Complete {
+    Any,
+    /// Every source that ran.
+    All,
+    Only(&'static [&'static str]),
+    /// The public scan, always complete; `--public` asks for it too.
+    Public,
 }
+
+/// What a command reads before its function runs.
+#[derive(Clone, Copy)]
+enum Run {
+    Now(fn(&Args) -> Outcome),
+    /// The configuration and the log, never the repositories.
+    Config(fn(&Args, &Setup) -> Outcome),
+    Scan(Complete, fn(&Args, &Setup, Scanned) -> Outcome),
+}
+
+/// Every command built in, in the order of the help: the flags it takes, the
+/// words after it and what it reads. Any other name runs `agora-<name>` from
+/// PATH. `draft` is hidden: it holds work in the develop gear. The nameless
+/// row is the home view.
+const COMMANDS: [Command<Run>; 15] = [
+    Command::new(
+        "brief",
+        &[Flag::Since, Flag::Through, Flag::Full, Flag::Advance],
+        Words::Any,
+        Run::Config(brief),
+    ),
+    Command::new("status", &[Flag::Json], Words::No, scan(status)),
+    Command::new("map", &[Flag::Json, Flag::Matrix], Words::No, scan(map)),
+    Command::new(
+        "show",
+        &[Flag::Json, Flag::Spend],
+        Words::Need("show needs at least one crate name"),
+        scan(show),
+    ),
+    Command::new(
+        "draw",
+        &[Flag::Public, Flag::Local, Flag::Spend, Flag::Output],
+        Words::No,
+        scan(draw),
+    )
+    .with_check(html_target),
+    Command::new(
+        "diff",
+        &[Flag::Json, Flag::Public],
+        Words::No,
+        Run::Scan(Complete::All, diff),
+    ),
+    Command::new(
+        "log",
+        &[Flag::Json, Flag::Verify, Flag::Public, Flag::AdoptLegacy],
+        Words::No,
+        Run::Config(log),
+    ),
+    Command::new(
+        "check",
+        &[Flag::Json, Flag::Policy],
+        Words::Repos,
+        Run::Scan(Complete::Only(&CHECK_SOURCES), check),
+    ),
+    Command::new(
+        "catalogue",
+        &[Flag::Json, Flag::Output],
+        Words::No,
+        Run::Scan(Complete::Public, catalogue),
+    ),
+    Command::new("dupes", &[Flag::Json, Flag::Min], Words::Repos, scan(dupes)),
+    Command::new(
+        "find",
+        &[Flag::Json],
+        Words::Need("find needs at least one word"),
+        scan(find),
+    ),
+    Command::new(
+        "sessions",
+        &[Flag::Json, Flag::Waits, Flag::Allow],
+        Words::Any,
+        Run::Config(sessions),
+    ),
+    Command::new("help", &[], Words::Any, Run::Now(help)),
+    Command::new("draft", &[Flag::Tokens], Words::Any, scan(draft))
+        .with_check(|a| draft_spec(a).map(drop)),
+    Command::new("", &[], Words::No, scan(home)),
+];
+
+/// A command that scans and takes whatever the scan read.
+const fn scan(run: fn(&Args, &Setup, Scanned) -> Outcome) -> Run {
+    Run::Scan(Complete::Any, run)
+}
+
+const ADOPT: &str = "log --adopt-legacy is a private copy operation with text output";
+
+const CONFLICTS: [Conflict; 7] = [
+    (
+        Flag::Matrix,
+        Flag::Json,
+        "--matrix has no JSON shape: map --json carries every use",
+    ),
+    (
+        Flag::Local,
+        Flag::Public,
+        "choose either --local or --public",
+    ),
+    (
+        Flag::Spend,
+        Flag::Public,
+        "--spend is private: it cannot go with --public",
+    ),
+    (Flag::AdoptLegacy, Flag::Public, ADOPT),
+    (Flag::AdoptLegacy, Flag::Verify, ADOPT),
+    (Flag::AdoptLegacy, Flag::Json, ADOPT),
+    (
+        Flag::Advance,
+        Flag::Through,
+        "--advance saves the newest entry, so it takes no --through",
+    ),
+];
 
 /// The sources public output is made from.
 const PUBLIC_SOURCES: [&str; 1] = ["remote"];
@@ -405,7 +371,7 @@ fn external(name: &str, args: &[OsString]) -> Option<ExitCode> {
     let found = std::env::split_paths(&path)
         .map(|d| d.join(&program))
         .find(|p| is_executable(p))?;
-    let status = Command::new(found).args(args).status().ok()?;
+    let status = std::process::Command::new(found).args(args).status().ok()?;
     Some(ExitCode::from(status.code().map_or(1, |c| c as u8)))
 }
 
@@ -448,73 +414,36 @@ fn wants_colour(flag_off: bool, terminal: bool, no_colour: bool, force: bool, du
     !flag_off && !no_colour && !dumb && (terminal || force)
 }
 
-fn run() -> Result<ExitCode, Failure> {
-    let args = parse(std::env::args_os().skip(1).collect())?;
+fn run() -> Outcome {
+    let args = cli::parse(std::env::args_os().skip(1).collect(), &COMMANDS, &CONFLICTS)?;
     if args.version {
-        write_out(&format!("agora {}\n", env!("CARGO_PKG_VERSION"))).map_err(Failure::Error)?;
-        return Ok(ExitCode::SUCCESS);
+        return print(&format!("agora {}\n", env!("CARGO_PKG_VERSION")));
     }
-    let command = args.command.as_deref();
-    if command == Some("help") {
-        write_out(&format!("{USAGE}\n")).map_err(Failure::Error)?;
-        return Ok(ExitCode::SUCCESS);
-    }
-    if let Some(name) = command.filter(|c| !BUILTIN.contains(c)) {
-        return match external(name, &args.rest) {
-            Some(code) => Ok(code),
-            None => Err(Failure::Usage(format!("unknown command: {name}"))),
-        };
-    }
-    if command == Some("show") && args.names.is_empty() {
-        return Err(Failure::Usage("show needs at least one crate name".into()));
-    }
-    if command == Some("find") && args.names.is_empty() {
-        return Err(Failure::Usage("find needs at least one word".into()));
-    }
-    let view = if command == Some("draft") {
-        Some(draft_spec(&args)?)
-    } else {
-        None
+    let Some(command) = cli::lookup(&COMMANDS, args.command.as_deref()) else {
+        let name = args.command.as_deref().unwrap_or_default();
+        return external(name, &args.rest)
+            .ok_or_else(|| Failure::Usage(format!("unknown command: {name}")));
     };
-    if args.verify && command != Some("log") {
-        return Err(Failure::Usage("--verify belongs to the log command".into()));
+    match command.run {
+        Run::Now(run) => run(&args),
+        Run::Config(run) => run(&args, &setup(&args)?),
+        Run::Scan(complete, run) => {
+            let setup = setup(&args)?;
+            let scanned = scan_for(&args, &setup, command.words, complete)?;
+            run(&args, &setup, scanned)
+        }
     }
-    if args.public && !matches!(command, Some("draw" | "diff" | "log")) {
-        return Err(Failure::Usage(
-            "--public belongs to the draw, diff and log commands".into(),
-        ));
-    }
-    if args.json && matches!(command, None | Some("draw" | "brief")) {
-        return Err(Failure::Usage(
-            "--json has no shape here: see docs/json.md for the commands that take it".into(),
-        ));
-    }
-    if args.matrix && args.json {
-        return Err(Failure::Usage(
-            "--matrix has no JSON shape: map --json carries every use".into(),
-        ));
-    }
-    if args.local && args.public {
-        return Err(Failure::Usage("choose either --local or --public".into()));
-    }
-    if args.spend && args.public {
-        return Err(Failure::Usage(
-            "--spend is private: it cannot go with --public".into(),
-        ));
-    }
-    let style = style_of(&args);
-    if args.adopt_legacy && (args.public || args.verify || args.json) {
-        return Err(Failure::Usage(
-            "log --adopt-legacy is a private copy operation with text output".into(),
-        ));
-    }
+}
 
-    if command == Some("draw") && args.output.is_none() && std::io::stdout().is_terminal() {
-        return Err(Failure::Usage(
-            "agora draw writes HTML: use -o FILE or redirect it".into(),
-        ));
-    }
+/// What every command that reads the configuration starts from.
+struct Setup {
+    home: Option<PathBuf>,
+    config: config::Config,
+    history: log_cmd::History,
+    style: Style,
+}
 
+fn setup(args: &Args) -> Result<Setup, Failure> {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from);
@@ -523,64 +452,49 @@ fn run() -> Result<ExitCode, Failure> {
     let config =
         config::load(config_path.as_deref(), home.as_deref(), &cwd).map_err(Failure::Error)?;
     let history = log_cmd::History {
-        collection: config.collection,
+        collection: config.collection.clone(),
         project: config.unconfigured.then(|| config.repos[0].path.clone()),
     };
-    if command == Some("log") {
-        if args.adopt_legacy {
-            return history.adopt().map_err(Failure::Error);
-        }
-        return log_cmd::log(
-            &history.path(args.public).map_err(Failure::Error)?,
-            args.json,
-            args.verify,
-            &style,
-        )
-        .map_err(Failure::Error);
-    }
-    let mut repos = config.repos;
-    if command == Some("brief") {
-        return brief::run(
-            &history.path(false).map_err(Failure::Error)?,
-            &repos,
-            &args.names,
-            &args.brief,
-        );
-    }
-    if command == Some("sessions") {
-        let home = home.as_deref();
-        let allow: Vec<PathBuf> = args
-            .allow
-            .iter()
-            .map(|a| config::expand(&a.to_string_lossy(), home))
-            .collect();
-        return sessions_cmd::run(
-            &config.sessions,
-            &repos,
-            &args.names,
-            &allow,
-            args.json,
-            args.waits,
-        );
-    }
-    let wants_public =
-        command == Some("catalogue") || (matches!(command, Some("draw" | "diff")) && args.public);
-    if wants_public && config.public.is_empty() {
+    Ok(Setup {
+        home,
+        config,
+        history,
+        style: style_of(args),
+    })
+}
+
+/// The repositories a command read, and the graph made from them.
+struct Scanned {
+    repos: Vec<agora_source::RepoConfig>,
+    facts: Vec<Fact>,
+    problems: Vec<Problem>,
+    graph: Graph,
+    roots: Vec<(String, PathBuf)>,
+    millis: u128,
+}
+
+/// Scans for a command. Public output reads only the public repositories, and
+/// only once they pass the privacy checks.
+fn scan_for(args: &Args, s: &Setup, words: Words, complete: Complete) -> Result<Scanned, Failure> {
+    let config = &s.config;
+    let public = args.public || matches!(complete, Complete::Public);
+    if public && config.public.is_empty() {
         return Err(Failure::Error(catalogue_cmd::NO_PUBLIC.into()));
     }
-    if matches!(command, Some("check" | "dupes")) {
-        let known: Vec<String> = repos.iter().map(|r| r.name.clone()).collect();
+    if matches!(words, Words::Repos) {
+        let known: Vec<String> = config.repos.iter().map(|r| r.name.clone()).collect();
         if let Some(m) = check_cmd::unknown_repos(&args.names, &known) {
             return Err(Failure::Usage(m));
         }
     }
 
     let started = Instant::now();
+    let mut repos = config.repos.clone();
     let mut sources = agora_source::builtin();
     let mut plates = config::plate_facts(&config.plates);
-    if wants_public {
+    if public {
         repos.retain(|r| config.public.contains(&r.name));
-        let findings = privacy::inspect(&repos, &[], &config.private, home.as_deref());
+        let findings = privacy::inspect(&repos, &[], &config.private, s.home.as_deref());
         if !findings.is_empty() {
             let issues = findings
                 .iter()
@@ -611,7 +525,7 @@ fn run() -> Result<ExitCode, Failure> {
         mut problems,
     } = scan::scan(&repos, &sources);
     facts.extend(plates);
-    if wants_public {
+    if public {
         scan::redact(&mut problems);
     } else {
         let at = now_rfc3339();
@@ -625,25 +539,19 @@ fn run() -> Result<ExitCode, Failure> {
             )
         }));
     }
-    match command {
-        Some("diff" | "catalogue") => require_complete(&problems, &names)?,
-        Some("draw") if args.public => require_complete(&problems, &names)?,
-        Some("check") => require_complete(&problems, &CHECK_SOURCES)?,
-        _ => {}
+    let needs = match complete {
+        _ if public => Some(names.as_slice()),
+        Complete::All => Some(names.as_slice()),
+        Complete::Only(only) => Some(only),
+        Complete::Any | Complete::Public => None,
+    };
+    if let Some(needs) = needs {
+        require_complete(&problems, needs)?;
     }
     for p in &problems {
         eprintln!("agora: warning: {}", p.line);
     }
-    if command == Some("diff") && !args.public {
-        return log_cmd::diff(
-            &history.path(false).map_err(Failure::Error)?,
-            &facts,
-            repos.len(),
-            args.json,
-            &style,
-        )
-        .map_err(Failure::Error);
-    }
+
     let millis = started.elapsed().as_millis();
     let roots: Vec<(String, PathBuf)> = repos
         .iter()
@@ -655,105 +563,163 @@ fn run() -> Result<ExitCode, Failure> {
         facts.extend(spend::facts(&graph, &touches, &now_rfc3339()));
         graph = Graph::from_facts(&facts, &roots);
     }
-    if command == Some("diff") {
-        let public = catalogue_cmd::facts(&graph, &config.public);
-        return log_cmd::diff(
-            &history.path(true).map_err(Failure::Error)?,
-            &public,
-            config.public.len(),
-            args.json,
-            &style,
-        )
-        .map_err(Failure::Error);
-    }
-    if command == Some("catalogue") {
-        return catalogue_cmd::catalogue(&graph, &config.public, args.output.as_deref())
-            .map(|()| ExitCode::SUCCESS)
-            .map_err(Failure::Error);
-    }
-    if command == Some("dupes") {
-        let found = dupes_cmd::twins(&graph, &roots, &args.names, args.min);
-        let text = if args.json {
-            dupes_cmd::render_json(&found)
-        } else {
-            agora_term::render_dupes(&found, &style)
-        };
-        return write_out(&text)
-            .map(|()| ExitCode::SUCCESS)
-            .map_err(Failure::Error);
-    }
-    if command == Some("find") {
-        let hits = agora_graph::library::find(&graph, &args.names);
-        let text = if args.json {
-            find_cmd::render_json(&hits)
-        } else {
-            agora_term::render_find(&hits, &args.names, &style)
-        };
-        write_out(&text).map_err(Failure::Error)?;
-        return Ok(ExitCode::from(u8::from(hits.is_empty())));
-    }
-    if let Some(spec) = view {
-        let text = draft_view::select(&graph, &spec)
-            .and_then(|rows| draft_view::render(&spec, &rows))
-            .map_err(|e| Failure::Usage(e.to_string()))?;
-        write_out(&text).map_err(Failure::Error)?;
-        return Ok(ExitCode::SUCCESS);
-    }
-    if command == Some("check") {
-        let findings = privacy::inspect(&repos, &args.names, &config.private, home.as_deref());
-        let (out, failed) = check_cmd::check(
-            &graph,
-            &args.names,
-            args.json,
-            &style,
-            findings,
-            args.policy,
-        );
-        write_out(&out).map_err(Failure::Error)?;
-        return Ok(ExitCode::from(u8::from(failed)));
-    }
+    Ok(Scanned {
+        repos,
+        facts,
+        problems,
+        graph,
+        roots,
+        millis,
+    })
+}
 
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+fn help(_: &Args) -> Outcome {
+    print(&format!("{USAGE}\n"))
+}
 
-    let shown = if command == Some("show") {
-        find_shown(&graph, &args.names)?
+fn brief(args: &Args, s: &Setup) -> Outcome {
+    let path = s.history.path(false).map_err(Failure::Error)?;
+    brief::run(&path, &s.config.repos, &args.names, &args.brief)
+}
+
+fn log(args: &Args, s: &Setup) -> Outcome {
+    if args.adopt_legacy {
+        return s.history.adopt().map_err(Failure::Error);
+    }
+    let path = s.history.path(args.public).map_err(Failure::Error)?;
+    log_cmd::log(&path, args.json, args.verify, &s.style).map_err(Failure::Error)
+}
+
+fn sessions(args: &Args, s: &Setup) -> Outcome {
+    let home = s.home.as_deref();
+    let allow: Vec<PathBuf> = args
+        .allow
+        .iter()
+        .map(|a| config::expand(&a.to_string_lossy(), home))
+        .collect();
+    let c = &s.config;
+    sessions_cmd::run(
+        &c.sessions,
+        &c.repos,
+        &args.names,
+        &allow,
+        args.json,
+        args.waits,
+    )
+}
+
+fn home(_: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    let summary = ScanSummary {
+        millis: scan.millis,
+        now: now(),
+        version: env!("CARGO_PKG_VERSION"),
+    };
+    print(&agora_term::render_home(&scan.graph, &summary, &s.style))
+}
+
+fn status(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    print(&if args.json {
+        pretty(&status_json(&scan.graph, &scan.problems))
     } else {
-        Vec::new()
-    };
-    if command == Some("draw") {
-        let public = args.public.then_some(config.public.as_slice());
-        return draw(
-            &graph,
-            public,
-            config.font.as_deref(),
-            args.output.as_deref(),
-        );
+        agora_term::render_status(&scan.graph, now(), &s.style)
+    })
+}
+
+fn map(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    let graph = &scan.graph;
+    print(&if args.json {
+        pretty(&map_json(graph, &scan.problems))
+    } else if args.matrix {
+        agora_term::render_matrix(graph, &s.style)
+    } else {
+        let layout = StackLayout::build(graph);
+        agora_term::render_map(graph, &layout, &Vocab::builtin(), &s.style)
+    })
+}
+
+fn show(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    let shown = find_shown(&scan.graph, &args.names)?;
+    print(&if args.json {
+        agora_term::render_parts_json(&scan.graph, &shown)
+    } else {
+        agora_term::render_parts(&scan.graph, &shown, &Vocab::builtin(), &s.style)
+    })
+}
+
+fn draw(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    let public = args.public.then_some(s.config.public.as_slice());
+    let font = s.config.font.as_deref();
+    write_page(&scan.graph, public, font, args.output.as_deref())
+}
+
+/// `agora draw` writes HTML to a file or a pipe, never to a terminal.
+fn html_target(args: &Args) -> Result<(), Failure> {
+    if args.output.is_none() && std::io::stdout().is_terminal() {
+        return Err(Failure::Usage(
+            "agora draw writes HTML: use -o FILE or redirect it".into(),
+        ));
     }
-    let out = match command {
-        Some("show") if args.json => agora_term::render_parts_json(&graph, &shown),
-        Some("show") => agora_term::render_parts(&graph, &shown, &Vocab::builtin(), &style),
-        Some("status") if args.json => pretty(&status_json(&graph, &problems)),
-        Some("status") => agora_term::render_status(&graph, now, &style),
-        Some("map") if args.json => pretty(&map_json(&graph, &problems)),
-        Some("map") if args.matrix => agora_term::render_matrix(&graph, &style),
-        Some("map") => {
-            let layout = StackLayout::build(&graph);
-            agora_term::render_map(&graph, &layout, &Vocab::builtin(), &style)
-        }
-        _ => agora_term::render_home(
-            &graph,
-            &ScanSummary {
-                millis,
-                now,
-                version: env!("CARGO_PKG_VERSION"),
-            },
-            &style,
-        ),
+    Ok(())
+}
+
+fn diff(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    let (facts, repos) = if args.public {
+        let public = &s.config.public;
+        (catalogue_cmd::facts(&scan.graph, public), public.len())
+    } else {
+        (scan.facts, scan.repos.len())
     };
+    let path = s.history.path(args.public).map_err(Failure::Error)?;
+    log_cmd::diff(&path, &facts, repos, args.json, &s.style).map_err(Failure::Error)
+}
+
+fn check(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    let c = &s.config;
+    let findings = privacy::inspect(&scan.repos, &args.names, &c.private, s.home.as_deref());
+    let (out, failed) = check_cmd::check(
+        &scan.graph,
+        &args.names,
+        args.json,
+        &s.style,
+        findings,
+        args.policy,
+    );
     write_out(&out).map_err(Failure::Error)?;
-    Ok(ExitCode::SUCCESS)
+    Ok(ExitCode::from(u8::from(failed)))
+}
+
+fn catalogue(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    catalogue_cmd::catalogue(&scan.graph, &s.config.public, args.output.as_deref())
+        .map(|()| ExitCode::SUCCESS)
+        .map_err(Failure::Error)
+}
+
+fn dupes(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    let found = dupes_cmd::twins(&scan.graph, &scan.roots, &args.names, args.min);
+    print(&if args.json {
+        dupes_cmd::render_json(&found)
+    } else {
+        agora_term::render_dupes(&found, &s.style)
+    })
+}
+
+/// Exits 1 when nothing matched.
+fn find(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    let hits = agora_graph::library::find(&scan.graph, &args.names);
+    print(&if args.json {
+        find_cmd::render_json(&hits)
+    } else {
+        agora_term::render_find(&hits, &args.names, &s.style)
+    })?;
+    Ok(ExitCode::from(u8::from(hits.is_empty())))
+}
+
+fn draft(args: &Args, _: &Setup, scan: Scanned) -> Outcome {
+    let spec = draft_spec(args)?;
+    let text = draft_view::select(&scan.graph, &spec)
+        .and_then(|rows| draft_view::render(&spec, &rows))
+        .map_err(|e| Failure::Usage(e.to_string()))?;
+    print(&text)
 }
 
 /// The spec of `agora draft view`, with `--tokens` folded in.
@@ -766,6 +732,20 @@ fn draft_spec(args: &Args) -> Result<draft_view::Spec, Failure> {
         words.push(format!("tokens={n}"));
     }
     draft_view::parse(&words).map_err(|e| Failure::Usage(e.to_string()))
+}
+
+/// Prints the text; the command succeeded.
+fn print(text: &str) -> Outcome {
+    write_out(text)
+        .map(|()| ExitCode::SUCCESS)
+        .map_err(Failure::Error)
+}
+
+/// Seconds since 1970, for ages.
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// Writes text to standard output. A reader that has closed the pipe ends the
@@ -800,7 +780,7 @@ fn heading_font(path: &Path) -> Option<agora_draw::FontFace> {
 }
 
 /// Writes the page to the file, or to standard output.
-fn draw(
+fn write_page(
     graph: &Graph,
     public: Option<&[String]>,
     font: Option<&Path>,
@@ -908,7 +888,22 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::wants_colour;
+    use super::{COMMANDS, Flag, wants_colour};
+
+    #[test]
+    fn every_flag_has_a_command_and_every_command_one_row() {
+        for flag in Flag::ALL {
+            let owned = COMMANDS.iter().any(|c| c.flags.contains(&flag));
+            assert!(flag.global() || owned, "{flag} belongs to no command");
+        }
+        for (i, row) in COMMANDS.iter().enumerate() {
+            assert!(
+                COMMANDS[..i].iter().all(|c| c.name != row.name),
+                "{}",
+                row.name
+            );
+        }
+    }
 
     #[test]
     fn colour_is_forced_through_a_pipe_unless_turned_off() {
