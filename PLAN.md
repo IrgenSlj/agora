@@ -5,13 +5,19 @@ sessions. It is built here for the owner's own repositories first, then given to
 as open source, so others can run their own practice the same way.
 
 This is a building phase: exploring and joining features comes first. A step is used as soon as
-it lands.
+it lands: each step names its first use in the owner's own setup (the configuration, the session
+hook, CI), and a feature with no use waits.
 
 Agora is the operations layer of a code factory. People are the principals: they brief the
 agents and guide the work each repository needs; agents do it. Agora runs in modes the user
-turns on: watch and brief (built), steer (later). The user's style and changing
-expectations live in one place here, not repeated in every session. Agora computes structure;
-agents keep meaning. `docs/architecture.md` sets out the modes, that split and the view rules.
+turns on: watch and brief (built), steer (later). The user's style and changing expectations
+live in one place here, not repeated in every session. Agora computes structure; agents keep
+meaning. `docs/architecture.md` sets out the modes, that split and the view rules.
+
+**What stays strong.** Every step keeps these true, and adds a test when it touches one: Agora
+only reads the repositories it maps; history is verified and hash-chained, and no result comes
+from a partial scan; the privacy gate runs before anything public is written; the code is our
+own, with lexopt the only outside dependency.
 
 ## How a step goes
 
@@ -20,11 +26,13 @@ at any time, beside the queue; at most three run at once, and a new one waits fo
 Research and a short critique come before a choice that is costly to reverse, and again
 whenever a sketch surprises.
 
-Three gears do the work. Each step names its gear, a proposal (the owner's yes first), and starts
-at the lowest gear that still has an open question: a clear fix starts at gear 3.
+Three gears do the work. Each step names its gear and starts at the lowest gear that still has
+an open question. A step whose contract is already written is clear and starts at gear 3; gear 2
+is for an idea whose shape is still open.
 - **1 Sketch.** Git-ignored, never pushed, one session. It first writes its question, its test
   and what would drop it; it ends with a verdict: up, park or drop.
-- **Gate A.** The verdict is up. The shift is a rewrite: sketch code never ships.
+- **Gate A.** The verdict is up. The shift is a rewrite: sketch code never ships, and the sketch
+  moves to the lab's archive once its rewrite lands.
 - **2 Develop.** On `main` under a hidden `agora draft <name>`, so the check command still builds
   and lints it. One end-to-end test first, behaviour tests as the shape settles; no goldens. At
   most three steps.
@@ -40,256 +48,200 @@ then work side by side; each adds its own command to the shared `agora` binary.
 
 ## Next
 
-Start with the first open step in the chosen lane. Read its linked section, not the whole plan.
-The engine starts with E22 reader positions. The screen starts with the S11 verdict and checks S19 font readiness.
-Keep the existing three-sketch limit. A user decision on a sketch precedes promotion.
+Take the first open step in a lane and read only the section it links. Solo use stays simple:
+one workspace, no agent records, no service. Contracts: [factory](docs/factory.md),
+[presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
-The factory should explain which projects a change affects and what evidence is still needed.
-Keep the solo path usable with a single workspace, no agent records and no service. Teams add
-independent readers, worktrees, policies and decisions. See [factory contracts](docs/factory.md),
-[presentation contracts](docs/presentations.md) and [agent roles](docs/prompts/README.md).
-
-### Screen lane
-
-The neon theme and two audiences are built for the stack. Carry them through every new view.
-Project public data before computing geometry. Keep the approved cube, diagrams and slides as
-first-class outputs. See [the presentation trial](docs/presentations.md#acceptance-trial).
-
-- **S19. Wordmark** (gear 2, then 3, after S17). AGORA in two layers: solid letters, and a curved
-  outline on top in neon, each outline in the next letter's colour; SOFTWARE FACTORY below. In
-  the terminal on the home screen, with truecolor only (a cell's background draws the solid, its
-  foreground the outline); in every `draw` page's header, embedded, with no network request. The
-  typeface is the owner's own, under the SIL Open Font License, which travels with it. *Done
-  when* the home screen's golden shows it, plain output gives the name as text, and a page with
-  it makes no request.
-- **S11. Axonometric sketch** (gear 1, the first trial of the gears). Question: can a reader see
-  an upward dependency, and which repository leans on which, faster than in the stack view?
-  Draft 7 fills the screen with its controls around it; a click pins a crate's files and items;
-  it has both modes. *Done when* the owner gives the verdict. Up means S15.
-- **S15. Cube in draw** (gear 2, then 3, after S11 is up and S17).
-  `agora draw --cube [--view SPEC]`, rewritten from the sketch: layout and names in Rust from the
-  spec, the viewer as `docs/architecture.md` describes it under Views, with the theme's variables
-  and a mode toggle in its small script, a golden for the fixture cube, and a test that
-  `--public --cube` holds catalogue crates only. Gate B writes the layer and the page shape down;
-  gear 3 adds `docs/cube.md`, the viewer's contract.
-- **S20. Architecture diagrams** (gear 2 after the screen trial). Draw provider and consumer
-  paths in two dimensions, preserve cycles and mark upward dependencies. Share selection with
-  the cube. *Done when* a diamond, a cycle and a hidden neighbour pass the diagram and print
-  tests in [the view spec](docs/presentations.md). This supplies the repository sheets for S18.
-- **S18. Slides in draw** (gear 2, after the slides sketch is up and S17). `agora draw --slides`:
-  a title, the shape of every repository by layer, then one slide per repository, in both modes.
-  *Done when* a golden pins the fixture's slides and `--public --slides` holds catalogue crates
-  only.
-- **S12. Formats on screen** (gear 3, after E14). Formats drawn as services that run through
-  the floors, from the writer to its readers, in `draw` and `show`.
-- **S14. Brief trial** (gear 1). Question: does the view text help an agent make the right edit for
-  fewer tokens? Three tasks that cross crates, where searching for a word does not find the
-  place; each run twice with the text and twice without. Score whether the edit was right (the
-  check command and the task's own test) and the tokens read before it. Twelve runs point a
-  direction and prove nothing. *Done when* the verdict is written; up turns S13 into
-  `agora map --view` (gear 3), no gain drops the text and keeps the drawing.
+**Waiting on the owner.** Three verdicts unblock the screen lane and free sketch slots: the cube
+(S11, draft 7), the slides sketch and the efficiency sketch. The `look` and `privacy` sketches
+went up as S17 and E23 and are closed.
 
 ### Engine lane
 
-- **E22. Saved readers** (gear 2). Build on the shipped interval command and isolated histories.
-  Add reader positions, acknowledgements and replayable notes. *Done when* two concurrent readers, a clipped note and a restart lose
-  no events. Retire the local sketch only after the session hook passes the same trial.
-- **E27. Impact** (gear 2). First capture declared dependency evidence, then reverse paths and
-  removed providers. Keep one traversal edge per pair. *Done when* the two-consumer fixture
-  and ambiguous checkout give explained results and coverage. Trial on ten historical changes.
-- **E14. Formats on the map** (gear 3). The configuration declares formats as it declares plates:
-  `formats`, each with an `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids).
-  They become parts of kind `format` with `writes` and `reads` edges; `show`, `map --json` and
-  `draw` include them; `check` warns on a format with no writer or no reader, or one that names
-  no crate; the catalogue publishes a format only when all its crates are public.
-  The first fixture is Agora's own formats (configuration, the two logs, the catalogue, the JSON
-  shapes, the vocabulary), so the step does not wait on other repositories; their 22 follow.
-  *Done when* Agora's own formats map with writer and reader, a changed reader shows in
-  `agora diff`, and goldens pin `show` and `map --json`.
-- **E25. Prompt modules** (gear 2). The [manual hierarchy](docs/prompts/README.md) is in place.
-  Index trusted modules by scope and digest. *Done when* a rule change reaches only the affected
-  readers, no rule is duplicated, and an unchanged return visit adds no instruction text.
-- **E24. Ideas intake** (gear 2). Use [the written proposal policy](CONTRIBUTING.md). Text only.
-  No fetching branches or reapplying patches. Select first, specify independently and implement
-  from scratch. Test an unselected proposal, embedded instructions and a selected solution.
-- **E29. Inbox** (gear 1). Track tasks and decisions from explicit events and scoped evidence.
-  *Done when* blocked decisions appear within a minute in the trial, with no stale approvals.
-- **E28. Reuse** (gear 2). Join declarations, duplicates, ownership and tests. Propose share,
-  merge, approved copy or separation with a reason. Verify the selected revision in each consumer.
-  The scanner never writes a target project. See the [decision table](docs/factory.md).
-- **E16. Experiments** (gear 1): Later item 2. *Done when* the sketch's verdict is written; the
-  steps after it are planned from the verdict.
+- **E22. Brief with a position** (gear 3). `agora brief REPO` says what changed since the
+  repository's last visit, as the session sketch does: each repository's head; per crate the
+  items, modules, uses and lines that came and went; the other repositories one line each;
+  public items gone from crates this one uses. Nothing in scope prints nothing. `--advance`
+  saves the position per collection and repository with the entry's hash, under its own lock,
+  replaced atomically; a different history or a backwards move is refused.
+  [Contract](docs/factory.md#e22--brief-positions). *First use:* the session hook. *Done when*
+  the hook runs the engineered brief under 1,500 characters and the sketch is archived.
+- **E31. Command table** (gear 3). `run()` in `crates/agora/src/main.rs` (about 310 lines)
+  becomes a table: each command with its flags, the sources it needs and its function; flag
+  checks become data. *First use:* the next command either lane adds. *Done when* every CLI test
+  passes, flag errors come from the table, and `run()` fits on one screen.
+- **E25. Shared rules** (the `rules` sketch when a slot frees, then gear 3). Do the shared rules
+  drift between repositories? Up turns the answer into
+  [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
+  repository whose shared rules differ or changed since its last visit.
+- **E27. Impact** (gear 2). `agora impact REPO/CRATE`: who uses it, directly and through
+  others, and why; removed providers and ambiguous Git links kept.
+  [Contract](docs/factory.md#e27--impact-and-dependency-evidence). *Done when* the
+  two-consumer fixture and an ambiguous checkout give explained results and coverage. Trial on
+  ten past changes.
+- **E14. Formats on the map** (gear 3). The configuration declares `formats`, each with an
+  `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids). They become parts of kind
+  `format` with `writes` and `reads` edges in `show`, `map --json` and `draw`; `check` warns on
+  a format with no writer, no reader or an unknown crate; the catalogue publishes one only when
+  all its crates are public. First fixture: Agora's own formats (configuration, the two logs,
+  the catalogue, the JSON shapes, the vocabulary); the other repositories' 22 follow. *Done
+  when* they map with writer and reader, a changed reader shows in `agora diff`, and goldens pin
+  `show` and `map --json`.
 - **E15. Gears on the map** (gear 2, then 3), only after two steps have used the gears by hand.
-  A crate may declare `gear` in `[package.metadata.agora]` or a plate, as it declares `layer`.
-  `status`, `show` and `draw` show it as line weight (pencil, then solid); `check` warns when a
-  crate depends on a crate in a lower gear; the catalogue holds engineered or undeclared crates
-  only. *Done when* a fixture with a gear-2 crate used by a gear-3 crate gives one finding, and
-  the gear-2 crate is absent from `catalogue`.
+  A crate may declare `gear` as it declares `layer`; screens draw it as line weight (pencil,
+  then solid); `check` warns when a crate uses one in a lower gear; the catalogue holds
+  engineered or undeclared crates only. *Done when* a gear-2 crate used by a gear-3 crate gives
+  one finding and is absent from `catalogue`.
 
-- **E30. Other languages** (gear 1 after the Rust contracts). Pilot one non-Rust reader of
-  a Rust-written format. Keep capabilities and policy language-specific. Existing Rust fixtures
-  and ids must remain stable.
+### Screen lane
+
+The neon theme and both audiences carry through every new view. Project public data before
+computing geometry. See [the presentation trial](docs/presentations.md#acceptance-trial).
+
+- **S11. Cube verdict** (gear 1, waiting on the owner). Can a reader see an upward dependency,
+  and which repository leans on which, faster than in the stack view? Draft 7 fills the screen
+  with its controls around it; a click pins a crate's files and items. Up means S15.
+- **S19. Wordmark** (gear 2, then 3). AGORA in two layers: solid letters, and a curved neon
+  outline on top, each outline in the next letter's colour; SOFTWARE FACTORY below. On the home
+  screen with truecolor only, and embedded in every `draw` page's header with no network
+  request. The typeface is the owner's own, under the SIL Open Font License, which travels with
+  it. *Done when* the home screen's golden shows it, plain output gives the name as text, and a
+  page with it makes no request.
+- **S15. Cube in draw** (gear 2, then 3, after S11 is up). `agora draw --cube [--view SPEC]`,
+  rewritten from the sketch: layout and names in Rust from the spec, the viewer as
+  `docs/architecture.md` describes it under Views, the theme's variables, a golden for the
+  fixture cube, and a test that `--public --cube` holds catalogue crates only. Gear 3 adds
+  `docs/cube.md`, the viewer's contract.
+- **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
+  in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done
+  when* a diamond, a cycle and a hidden neighbour pass [the view spec](docs/presentations.md).
+- **S18. Slides in draw** (gear 2, after the slides sketch is up). `agora draw --slides`: a
+  title, every repository by layer, then one slide per repository, in both modes. *Done when* a
+  golden pins the fixture's slides and `--public --slides` holds catalogue crates only.
+- **S12. Formats on screen** (gear 3, after E14). Formats drawn as services that run through
+  the floors, from the writer to its readers, in `draw` and `show`.
+- **S14. Brief trial** (gear 1). Does the view text help an agent make the right edit for fewer
+  tokens? Three tasks that cross crates, each run twice with the text and twice without; score
+  the edit and the tokens read before it. *Done when* the verdict is written; up turns S13 into
+  `agora map --view`, no gain drops the text and keeps the drawing.
 
 ## Sketches to pick from
 
-Proposals, each one session at gear 1. The owner picks; nothing here is promised.
+Proposals, each one session at gear 1. The owner picks; nothing here is promised. Running now:
+the cube, slides and efficiency (the limit of three).
 
 | Sketch | Question | Test | Drop when |
 |---|---|---|---|
-| `rules` | Do the shared rules differ between repositories? Compare the section on top of every `AGENTS.md` | Run on the mapped repositories: each real difference found, none invented | They never drift |
-| `stale` | Is a crate's stated meaning out of date? A plate is stale when its crate's code has changed since the plate was last touched; Git answers it | Run on the mapped repositories: a person agrees with each plate it names | One plate in three that it names is still right |
+| `stale` | Is a crate's stated meaning out of date? A plate is stale when its crate's code changed since the plate was last touched; Git answers it | A person agrees with each plate it names | One plate in three that it names is still right |
 | `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
-| `efficiency` (running) | Where do agents and people lose time in each repository (check, tests, builds, waiting on CI), and which small central change saves the most? Read from session records and CI, running nothing | It finds what was measured by hand: a check that grew from about 24 s to about 200 s, and the test programs that take most of it | The records are too thin to time a check, or the suggestions are obvious |
+| `efficiency` (running) | Where do agents and people lose time (check, tests, builds, CI waits), and which small central change saves most? Read from records, running nothing | It finds what was measured by hand: a check that grew from about 24 s to about 200 s, and the tests behind it | The records are too thin, or the suggestions are obvious |
 
 ## Later
 
-In this repository (items 1 and 2 are queued in Next as E14 and E16):
+Each starts when a step needs it; the written contracts stay in `docs/factory.md`.
 
-1. **Formats on the map.** Every shape that crosses a boundary (data, file, protocol or API)
-   becomes a part of kind `format`, with who writes and who reads it, so a format change shows
-   in `agora diff`.
-   Declared in the configuration first, as plates were (E3), so no other repository has to change.
-   Two mapped repositories have listed theirs, 22 formats with writer and reader: the first input.
-2. **Experiments.** A change to how agents work is a commit to the rules file: Agora finds it in
-   git and compares the periods before and after on one chosen metric (tokens per green step, red
-   pushes, steps per active hour), with the spread, never one ratio. It reruns nothing, unlike the
-   bench. It shows evidence; the user decides.
+- **E24. Ideas intake** (gear 2): proposals by [the written policy](CONTRIBUTING.md), text
+  only, selected and specified by a maintainer, built from scratch.
+- **E29. Inbox** (gear 1): tasks and decisions from explicit events; no stale approvals.
+- **E28. Reuse** (gear 2): share, merge, approved copy or separation, each with a reason; the
+  scanner never writes a target project.
+- **E30. Other languages** (gear 1): one non-Rust reader of a Rust-written format.
+- **E16. Experiments** (gear 1): a change to how agents work is a commit to the rules file;
+  Agora compares the periods before and after on one metric (tokens per green step, red pushes,
+  steps per active hour), with the spread, never one ratio. It reruns nothing.
+- **Drawing sheets**, each a gear-1 sketch first: a plan per layer; a metric city (private
+  only); a filmstrip of the log; bundled cross-repository edges; the matrix as a sheet.
+- **Shared views.** The [audience matrix](docs/presentations.md) governs every drawing. The
+  hosted preview publishes a structural page only; detail and watch updates need opt-in.
 
-The drawing set's later sheets, each a gear-1 sketch first: a plan per layer (what sits on each
-floor across repositories); a metric city (footprint lines, height agent spend, colour findings;
-private only); a filmstrip of the log, one small section per entry; cross-repository edges
-bundled along repository and crate, and the dependency matrix as a sheet from S10. S20 now
-owns two-dimensional diagrams. Flow charts follow the same presentation contract.
+For the other repositories, collected here and sent together later, one prompt per
+repository; nothing goes out before the owner says so:
 
-**Shared views.** The [audience matrix](docs/presentations.md) governs every drawing.
-The default hosted preview checks the selected projects and publishes a structural page only.
-Detailed inventory and watch updates require explicit opt-in.
+1. **Labels.** Layers and descriptions are in every mapped crate; formats remain. A crate that
+   spans layers takes its highest part's layer. A repository with no crates keeps its meaning
+   in a small root file or a section of `AGENTS.md`, the owner's choice.
+2. **Checks there.** `agora check` in each repository's CI. Until then the daily job here
+   checks every repository it draws.
+3. **CI on the map.** Runs, durations and failures become facts; a session check flags an
+   agent waiting on CI.
+4. **Format lists.** Each repository lists the formats that cross a boundary (name, writer,
+   reader); two have. They feed E14.
+5. **Gears there.** The gear rule in each repository's shared rules, once the owner approves it
+   here.
+6. **The sketching app's pad.** An Agora sheet as an underlay to draw over; later a hand sketch
+   of the intended architecture compared with the map as built.
+7. **Shared rules on top.** Each `AGENTS.md` opens with the shared rules; the repository's own
+   guidance follows. Once E25 lands, the shared rules are rewritten to say what Agora does for
+   every repository and how repositories pass messages through it (owner, 2026-12-19).
 
-Other repositories: collected here and sent together later, one prompt per repository. Add to
-this list as more turn up; nothing goes out before the owner says so.
+**CI, loose for now.** A push runs the check on Linux and Windows plus `deny`; macOS runs on pull
+requests, weekly and by hand. The first outside contributor or public release puts every system
+on every push; a weekly run red twice in a row moves that system back to every push.
 
-3. **Labels.** Layers and descriptions are in every mapped crate's `Cargo.toml`; formats remain.
-   A crate that spans layers takes the layer of its highest part and splits only when a named
-   need arises. A repository with no crates needs a place for its meaning: a small file at its
-   root or a section of `AGENTS.md`, the owner's choice.
-4. **Checks there.** `agora check` in each repository's CI. Until then this repository's daily
-   job checks every repository it draws and turns red when a check fails.
-5. **CI on the map.** CI runs, durations and failures become facts, so `agora` shows CI health
-   and a session check flags an agent waiting on CI.
-6. **Format lists.** Each repository lists the formats that cross a crate or repository
-   boundary (name, writer, reader); two have, the rest follow. They feed E14's configuration.
-7. **Gears there.** The gear rule in each repository's shared rules, once the owner approves it
-   here; then `gear` on crates that are not engineered yet (test kernels, spikes).
-8. **The sketching app's pad.** An Agora sheet as an underlay to draw over, once the pad's
-   underlays land; later, a hand sketch of the intended architecture read back and compared with
-   the map as built.
-9. **Shared rules on top.** Each `AGENTS.md` opens with the shared rules, which Agora and the
-   agents exchange; the repository's own guidance and goals follow, between the owner and its
-   agent. This repository's file is already so. Once the steps in Next are done, the shared rules
-   are rewritten to say what Agora does for every repository and how repositories pass messages
-   through it (owner, 2026-12-19).
-
-**CI, loose for now.** A push runs the local check's twin on Linux and Windows plus `deny`;
-macOS runs on pull requests, weekly and by hand. Tighten when a trigger fires: the first outside
-contributor or public release puts every system on every push and makes all checks required; a
-weekly run red twice in a row moves that system back to every push.
-
-Reserved: bench (keep-or-revert experiments: the same past steps rerun under two settings,
-graded by the check command and each step's test, measured by E11; small, five steps by two
-settings by two runs, so it points a direction and proves nothing; it shows pass rate against
-tokens, never one ratio), foundry (build, sign, release), contract (preview,
-grant, receipt, undo for agents), door (agents query the map; begun by E10), steer (messages to running sessions, through an
-agent tool's push channel or a protocol's resource subscription, once one is stable), teams (many people and their agents: see, filter,
-measure, copy, move and clean up repositories), blueprints (when a module such as a JSON
-reader or an engine matures across repositories, Agora keeps its best version; an agent that makes or
-updates the same kind reads it and extends it for its own need; a shared Git dependency only
-where the need is truly the same; later anyone could download the best versions, a small
-personal package manager or a better way for developers to exchange modules). Each starts only
-when a step needs it.
+Reserved names, each started only when a step needs it: bench (past steps rerun under two
+settings; pass rate against tokens, never one ratio), foundry (build, sign, release), contract
+(preview, grant, receipt, undo for agents), door (agents query the map; begun by E10), steer
+(messages to running sessions, once a stable channel exists), teams (many people and their
+agents), blueprints (Agora keeps the best version of a module that matured across repositories;
+agents read and extend it; a shared Git dependency only where the need is truly the same).
 
 ## Known limits
 
 | Limit | Fix |
 |---|---|
-| Catalogue v1 `uses` are bare crate names, so same-named crates in two repositories look alike | The page and the public log keep exact targets. E27 adds qualified use ids alongside the existing names |
-| The dependency map uses declared normal and build path and Git dependencies | `docs/architecture.md` says so. Resolved registry, feature and target graphs need their own step |
-| The item map indexes written `pub` declarations under `src/` | `docs/architecture.md` says so. Public API reachability would need module, re-export, macro and configuration analysis |
-| `agora diff` compares with the last scan by anyone, so a second session that starts sees no change | Use `brief --since` today. E22 saves per-reader positions |
-| Live map commands rescan the collection. Brief and log reuse history | Refresh by Git tree hashes (`docs/architecture.md`), when the count of repositories makes it matter |
-| `--spend` rereads every granted record on each run, so it is slow on large folders | Engine: read only records newer than the last run's, if it matters in use |
-| Spend counts reads and edits, not tokens: a tool call's tokens are not split by file | Engine, if a need is named |
-| The `watch` branch holds the log, not a view of it: no page shows the public history yet | Screen, if a need is named |
-| No kind fits a crate built to run in a web page (WebAssembly) | `vocab.json`: add one, with its meaning |
+| The log stores a crate's whole item list again when one item changes: 953 KB after 8 entries, 90 % of it items | One fact per item, when the log passes 10 MB or `brief` takes over 0.1 s |
+| Catalogue v1 `uses` are bare crate names, so same-named crates in two repositories look alike | The page and the public log keep exact targets; E27 adds qualified ids |
+| The map uses declared normal and build dependencies, path and Git | Resolved registry, feature and target graphs need their own step |
+| The item map indexes written `pub` declarations under `src/` | Reachability needs module, re-export, macro and configuration analysis |
+| `agora diff` compares with the last scan by anyone | E22 saves a position per repository |
+| Live map commands rescan the collection | Refresh by Git tree hashes, when the count of repositories makes it matter |
+| `--spend` rereads every granted record on each run | Read only newer records, if it matters in use |
+| Spend counts reads and edits, not tokens | If a need is named |
+| No page shows the public history on the `watch` branch | If a need is named |
+| No kind fits a crate built to run in a web page | Add one to `vocab.json`, with its meaning |
 
 Not now: a full-screen interactive terminal. It needs raw terminal mode, so unsafe code or a
 dependency.
 
 ## Done
 
-One line per step. Git holds the detail.
+One line per step, newest first. Git holds the detail.
 
-- **Safety.** Workspace boundaries, explicit configuration, label validation, check ownership.
-- **E26 policy profiles.** House stays the default. Home makes conventions advisory.
-- **E26 checkout identity.** Private revisions, dirty flags, logical grouping and unresolved Git links.
-- **E26 foundation.** One scoped check report, shared package-label validation and a scan module.
-- **E23. Privacy.** Tracked path and ignore checks, bounded text checks and a public export gate.
-  The privacy contract records what the scan covers.
-- **Graph.** Unique indexed edges, cycle grouping, bounded concurrency and JSON coverage.
-- **S17. Theme and audiences.** Neon, paper, terminal roles, structural public pages, gated previews.
-- **E22 history.** Named collections, independent unconfigured projects and explicit legacy adoption.
-- **E22 foundation.** Stateless bounded log intervals, direct provider changes and lab index addresses.
-- **Session permissions.** Resolved grants, locked updates, duplicate-file handling and opt-in waits.
-- **E24 and E25 foundations.** Written proposals, role modules and a shared handoff format.
-
-- **Map.** Model, git and Cargo sources, graph, stack layout, terminal; `agora`, `status`, `map`.
-- **S1. Screens.** Home, status and map in the approved design.
-- **E1. JSON.** `agora-json`: strict reader, canonical writer, no dependencies.
-- **E2. Own JSON everywhere.** lexopt is the only outside dependency.
-- **S2. Show.** `agora show`: one card per crate.
-- **E3. Plates.** The configuration places a crate on a layer.
-- **E4. Log.** SHA-256 and a hash-chained log; `agora diff`, `agora log --verify`.
-- **S3. Plates on screen.** Cards, status and map say where a layer came from.
-- **S4. Draw.** `agora draw`: one HTML page, no script, no network.
-- **E5. Check.** `agora check`: five rules.
-- **E6. Catalogue.** `agora catalogue`: the public crates as canonical JSON.
-- **S5. Edges.** House style for `diff`, `log`, `check`; quiet on a closed pipe.
-- **E7. Duplicates.** `agora dupes`: token fingerprints, so renamed copies match.
-- **S6. Public page.** `agora draw --public`, from the catalogue alone.
-- **S7. Duplicates on screen.** Two lines per pair, a footer with the counts.
-- **E8. Code library.** Every `pub` item as facts; `agora find`; one lexer, `agora-lex`.
-- **Preview.** The public page deploys from `main` on every push, marked as a draft; the
-  repositories it draws are the variable `PREVIEW_REPOS`.
-- **E11. Session gauge.** `agora sessions`: names and counts per session, read only from folders
-  the user granted; `forget` takes a grant back; nothing stored.
-- **E12. Session checks.** `agora sessions` flags waiting on CI or sleeping, a file read a third
-  time with no edit between, and effort changed mid-session; commands are matched, never kept.
-- **E10. Machine output.** Every `--json` carries `v` and has a golden file; `map` and `show`
-  hold the code items; `docs/json.md` lists the shapes. `--json` without a shape is refused.
-- **E9. Watch.** `agora diff --public` logs only what the catalogue may publish, in its own
-  log; the preview workflow runs daily and its record job, the only one that may write, appends
-  each entry to the `watch` branch and refuses a rewritten log.
-- **E13. Session spend on the map.** `show --spend` and `draw --spend`: reads, edits and
-  sessions per crate, from granted folders only; worked out per run, never logged or public.
-- **S8. Find on screen.** `agora find` in the house style: kind, name, crate and place per item,
-  grouped by repository; a long name or place is cut with `…`.
-- **S9. Narrow terminals.** Every screen fits 80 columns, tested in one place: long names are cut
-  with `…`; the status table drops HEAD, then DESCRIBED, then LABELLED when it must.
-  `CLICOLOR_FORCE` keeps colour through a pipe; `NO_COLOR` still wins.
-- **S13. View spec** (gear 2). Hidden `agora draft view SPEC [--tokens N]`. `floors`, `repos`,
-  `focus` and `around` pick crates; `colour`, `group`, `size`, `names` and `view` pass to the page;
-  unknown keys are refused. One line per crate with its floor, reach and uses; a budget keeps the
-  most reach, and the `cut:` line names the rest and the spec that asks for all; a `draw:` line
-  names the drawing. A 61-crate map fits in about 1,100 tokens, against about 177,000 for
-  `map --json`.
-- **E17 to E20. Integrity.** A repository name belongs to one repository; a scan that is not
-  complete never reaches a log, a check or public output; the log checks an entry before it
-  writes; public uses keep the repository they point to.
-- **E21. Git dependencies.** One that points at a mapped repository, matched by its address, is
-  a use on the map; the address stays private.
-- **S16. Short diffs.** A changed list shows only the members that went or came. Five commits that
-  took 13,100 characters to read now take 1,150.
+- **E26. Identity and policy.** One scoped check report; checkout revisions and dirty flags;
+  ambiguous Git links shown; house and home policies.
+- **E23. Privacy.** Tracked-path, ignore and bounded text checks; a gate before any public export.
+- **E22 foundation.** Bounded log intervals in `brief`; named collections, per-folder histories,
+  verified legacy adoption.
+- **S17. Theme and audiences.** Neon and paper modes, terminal roles, structural public pages.
+- **Safety.** Workspace boundaries, explicit configuration, label validation, check ownership,
+  resolved session grants.
+- **Graph.** Unique indexed edges, cycle grouping, bounded concurrency, JSON coverage.
+- **E24 and E25 foundations.** Written proposals, role prompts, one handoff format.
+- **S10. Matrix.** `map --matrix`: crates in layer order on both axes, upward uses above the
+  diagonal.
+- **S16. Short diffs.** A changed list shows only the members that went or came.
+- **E21. Git dependencies.** One that points at a mapped repository is a use; its address stays
+  private.
+- **E17 to E20. Integrity.** One name per repository; no partial scan reaches a log, a check or
+  public output; the log checks an entry before writing it; public uses keep their repository.
+- **S13. View spec** (gear 2). Hidden `agora draft view SPEC [--tokens N]`: one line per crate
+  within a budget; a 61-crate map in about 1,100 tokens.
 - **Daily check.** The preview workflow runs `agora check` over every repository it draws.
-- **S10. Matrix.** `agora map --matrix`: crates in layer order on both axes, a user after what
-  it uses within a layer, one character per use; a use that points up a layer lands above the
-  diagonal in the warning colour. 61 crates fit 80 columns; past that, a matrix of repositories,
-  then one per repository.
+- **E13. Spend on the map.** `show --spend`, `draw --spend`; never logged or public.
+- **E12. Session checks.** Waiting on CI, a third read with no edit, effort changed mid-session.
+- **E11. Session gauge.** `agora sessions`, from granted folders only; `forget` takes a grant back.
+- **E10. Machine output.** Every `--json` carries `v` and a golden; shapes in `docs/json.md`.
+- **E9. Watch.** `diff --public` keeps its own log; the daily job appends it to `watch`.
+- **S9. Narrow terminals.** Every screen fits 80 columns; `CLICOLOR_FORCE` and `NO_COLOR` work.
+- **S8. Find on screen.** One line per item, grouped by repository.
+- **Preview.** The public page deploys from `main` on every push, marked as a draft.
+- **E8. Code library.** Every `pub` item as facts; `agora find`; one lexer, `agora-lex`.
+- **E7, S7. Duplicates.** `agora dupes`: token fingerprints, two lines per pair.
+- **E6, S6. Catalogue and public page.** `agora catalogue`; `draw --public` from it alone.
+- **S5. Edges.** House style for `diff`, `log`, `check`; quiet on a closed pipe.
+- **E5. Check.** Five rules. **S4. Draw.** One HTML page, no script, no network.
+- **E4. Log.** SHA-256 and a hash-chained log; `diff`, `log --verify`.
+- **E3, S3. Plates.** The configuration places a crate on a layer; screens say where it came from.
+- **E1, E2. JSON.** `agora-json`, strict and canonical; lexopt the only outside dependency.
+- **Map, S1, S2.** Model, Git and Cargo sources, graph, stack layout, terminal; home, status,
+  map and `show`.
