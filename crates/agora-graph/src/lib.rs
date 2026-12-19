@@ -91,6 +91,8 @@ impl Graph {
                         ("cargo.uses_git", Value::String(dep)) => {
                             pending_git.push((cid.clone(), dep));
                         }
+                        // One per declaration: evidence for impact, not an attribute.
+                        ("cargo.dep", _) => {}
                         _ => {
                             node.attrs.insert(f.key.clone(), f.value.clone());
                         }

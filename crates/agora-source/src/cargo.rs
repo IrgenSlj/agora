@@ -189,6 +189,9 @@ impl Cargo {
                 put("rust.lines", json!(lines));
             }
             for d in deps {
+                if let Some(evidence) = evidence(d, &root) {
+                    put("cargo.dep", evidence);
+                }
                 let from = field(d, "source").as_str().unwrap_or_default();
                 if let (true, Some(address), Some(dep)) = (
                     from.starts_with("git+"),
@@ -211,6 +214,55 @@ impl Cargo {
             }
         }
         Ok(facts)
+    }
+}
+
+/// How a path or Git dependency was declared, kept apart from the edge it makes: the
+/// package asked for, the local name, `normal` or `build`, the optional flag, the
+/// platform condition and where it comes from: a folder written from the repository's
+/// root, or a Git address and its pin (`rev=…`, `tag=…` or `branch=…`). `None` for a
+/// registry dependency.
+fn evidence(d: &Value, root: &Path) -> Option<Value> {
+    let package = field(d, "name").as_str()?;
+    let from = match (field(d, "path").as_str(), field(d, "source").as_str()) {
+        (Some(path), _) => {
+            let path = std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
+            ("path", relative(root, &path))
+        }
+        (None, Some(source)) if source.starts_with("git+") => ("git", remote::address(source)?),
+        _ => return None,
+    };
+    let text = |key| field(d, key).as_str();
+    let mut evidence = Object::new()
+        .with("package", package)
+        .with("name", text("rename").unwrap_or(package))
+        .with("kind", text("kind").unwrap_or("normal"))
+        .with("optional", field(d, "optional").as_bool() == Some(true))
+        .with("when", text("target"))
+        .with(from.0, from.1);
+    if from.0 == "git" {
+        let pin = text("source")
+            .and_then(|s| s.split_once('?'))
+            .map(|(_, q)| q);
+        evidence = evidence.with("pin", pin.map(|q| q.split('#').next().unwrap_or(q)));
+    }
+    Some(Value::Object(evidence))
+}
+
+/// `path` written from `root`, both absolute, with `/` between parts: `alpha`, or
+/// `../kit/core` for a folder beside the repository. The log then holds no machine's folders.
+fn relative(root: &Path, path: &Path) -> String {
+    let (a, b): (Vec<_>, Vec<_>) = (root.components().collect(), path.components().collect());
+    let same = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let up = std::iter::repeat_n("..".to_string(), a.len() - same);
+    let down = b[same..]
+        .iter()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned());
+    let parts: Vec<String> = up.chain(down).collect();
+    if parts.is_empty() {
+        ".".into()
+    } else {
+        parts.join("/")
     }
 }
 
@@ -443,6 +495,29 @@ mod tests {
         assert!(all(&f, b, "cargo.layer").is_empty());
         assert_eq!(all(&f, b, "cargo.uses"), [json!("crate:fx/alpha")]);
         assert_eq!(all(&f, b, "cargo.third_party"), [json!(0)]);
+        let [dep] = &all(&f, b, "cargo.dep")[..] else {
+            panic!("one declaration");
+        };
+        let text = |key| dep.get(key).and_then(Value::as_str);
+        assert_eq!(
+            (text("package"), text("name")),
+            (Some("alpha"), Some("alpha"))
+        );
+        assert_eq!((text("kind"), text("when")), (Some("normal"), None));
+        assert_eq!(dep.get("optional"), Some(&json!(false)));
+        assert!(
+            text("path").is_some_and(|p| p.ends_with("alpha")),
+            "{dep:?}"
+        );
+        assert!(all(&f, a, "cargo.dep").is_empty());
+    }
+
+    #[test]
+    fn a_folder_is_written_from_the_repository_root() {
+        let root = Path::new("/w/kit");
+        assert_eq!(relative(root, Path::new("/w/kit/core")), "core");
+        assert_eq!(relative(root, Path::new("/w/app/one")), "../app/one");
+        assert_eq!(relative(root, root), ".");
     }
 
     #[test]

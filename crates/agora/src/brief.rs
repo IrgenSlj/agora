@@ -19,14 +19,16 @@ const CAP: usize = 1500;
 const LINES: i64 = 50;
 /// Lost upstream items named before the rest are counted.
 const LOST: usize = 5;
-/// Keys a crate's summary counts itself, and one that changes whenever a crate moves.
-const COUNTED: [&str; 7] = [
+/// Keys a crate's summary counts itself (dependency evidence goes with the uses), and one that
+/// changes whenever a crate moves.
+const COUNTED: [&str; 8] = [
     "rust.items",
     "rust.lines",
     "cargo.modules",
     "cargo.uses",
     "cargo.uses_git",
     "cargo.uses_path",
+    "cargo.dep",
     "cargo.manifest_dir",
 ];
 const USES: [&str; 3] = ["cargo.uses", "cargo.uses_git", "cargo.uses_path"];

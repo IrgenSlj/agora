@@ -121,6 +121,21 @@
     {
       "v": 1,
       "subject": "crate:fx/beta",
+      "key": "cargo.dep",
+      "value": {
+        "package": "alpha",
+        "name": "alpha",
+        "kind": "normal",
+        "optional": false,
+        "when": null,
+        "path": "alpha"
+      },
+      "source": "cargo",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "crate:fx/beta",
       "key": "cargo.description",
       "value": null,
       "source": "cargo",

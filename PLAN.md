@@ -62,11 +62,15 @@ went up as S17 and E23 and are closed.
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
   repository whose shared rules differ or changed since its last visit.
-- **E27. Impact** (gear 2). `agora impact REPO/CRATE`: who uses it, directly and through
-  others, and why; removed providers and ambiguous Git links kept.
-  [Contract](docs/factory.md#e27--impact-and-dependency-evidence). *Done when* the
-  two-consumer fixture and an ambiguous checkout give explained results and coverage. Trial on
-  ten past changes.
+- **E27. Impact** (gear 2, step 2 of 3). First use: an agent asks it before changing a shared
+  crate. Step 1 is in: hidden `agora draft impact REPO/CRATE [--json]` gives each user's
+  shortest path and other routes, and a direct user's declarations (`cargo.dep`: package, local
+  name, kind, optional, condition, folder or Git address and pin). Ambiguous Git links stay as
+  "maybe"; a removed crate is walked in the newest log entry that held it; zero users with a
+  repository unread is "unknown".
+  [Contract](docs/factory.md#e27--impact-and-dependency-evidence). *Next:* replay ten past
+  changes in the lab against plain search (missed users, false alarms, time, input size); gate B
+  then writes down the evidence fact, the JSON shape and the catalogue's qualified ids.
 - **E14. Formats on the map** (gear 3). The configuration declares `formats`, each with an
   `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids). They become parts of kind
   `format` with `writes` and `reads` edges in `show`, `map --json` and `draw`; `check` warns on

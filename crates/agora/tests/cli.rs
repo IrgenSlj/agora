@@ -984,8 +984,162 @@ fn draft_view_lists_the_crates_and_names_the_drawing() {
     );
 }
 
+/// Three repositories: `kit` (core, and extra on core), `kit-old` (core) with the same Git
+/// origin, and `app`: one uses core by path, renamed and optional, and again to build;
+/// two uses extra; three asks for core by Git at an old commit, which both checkouts could
+/// answer.
+fn impact_fixture(name: &str) -> (PathBuf, PathBuf) {
+    let dir = scratch(&format!("impact-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = |repo: &str, krate: &str, deps: &str| {
+        let root = dir.join(repo).join(krate);
+        std::fs::create_dir_all(root.join("src")).expect("crate folder");
+        let manifest = format!(
+            "[package]\nname = \"{krate}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n{deps}"
+        );
+        std::fs::write(root.join("Cargo.toml"), manifest).expect("manifest");
+        std::fs::write(root.join("src/lib.rs"), "pub fn f() {}\n").expect("source");
+    };
+    let members = |repo: &str, list: &str| {
+        let text = format!("[workspace]\nmembers = [{list}]\nresolver = \"3\"\n");
+        std::fs::write(dir.join(repo).join("Cargo.toml"), text).expect("workspace");
+    };
+    package("kit", "core", "");
+    package(
+        "kit",
+        "extra",
+        "[dependencies]\ncore = { path = \"../core\" }\n",
+    );
+    members("kit", r#""core", "extra""#);
+    package("kit-old", "core", "");
+    members("kit-old", r#""core""#);
+    package(
+        "app",
+        "one",
+        "[dependencies]\nkcore = { package = \"core\", path = \"../../kit/core\", optional = true }\n\
+         [build-dependencies]\ncore = { path = \"../../kit/core\" }\n",
+    );
+    package(
+        "app",
+        "two",
+        "[dependencies]\nextra = { path = \"../../kit/extra\" }\n",
+    );
+    package(
+        "app",
+        "three",
+        "[dependencies]\ncore = { git = \"https://example.invalid/team/kit\", rev = \"0ld\" }\n",
+    );
+    members("app", r#""one", "two", "three""#);
+    for repo in ["kit", "kit-old"] {
+        for args in [
+            &["init", "-q"][..],
+            &[
+                "remote",
+                "add",
+                "origin",
+                "https://example.invalid/team/kit.git",
+            ],
+        ] {
+            let done = Command::new("git")
+                .args(args)
+                .current_dir(dir.join(repo))
+                .status();
+            assert!(done.expect("git runs").success(), "git {args:?}");
+        }
+    }
+    let [kit, old, app] = ["kit", "kit-old", "app"].map(|r| dir.join(r));
+    let config = config_of(
+        &dir,
+        &[
+            ("kit", kit.as_path(), false),
+            ("kit-old", old.as_path(), false),
+            ("app", app.as_path(), false),
+        ],
+    );
+    (config, dir)
+}
+
 #[test]
-fn draft_view_refuses_an_unknown_key_and_a_budget_too_small() {
+fn impact_explains_each_user_and_keeps_the_ambiguous_one() {
+    let (config, dir) = impact_fixture("users");
+    let out = run(
+        &config,
+        Some(&dir.join("state")),
+        &["draft", "impact", "kit/core"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let want = "\
+IMPACT  kit/core
+users    3: 2 direct, 1 through others
+  app/one    path · optional · as kcore; path · build
+  kit/extra  path
+  app/two    via kit/extra
+maybe    1
+  app/three  git example.invalid/team/kit rev=0ld · its origin has 2 checkouts: kit, kit-old
+read     3 of 3 repositories
+run      app: cargo test -p one -p three -p two
+         kit: cargo test -p core -p extra
+";
+    assert_eq!(text(&out.stdout), want);
+
+    let out = run(&config, None, &["draft", "impact", "--json", "kit/core"]);
+    let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+    assert_eq!(v.get("answer").and_then(|a| a.as_str()), Some("users"));
+    let users = v.get("users").and_then(|u| u.as_array()).expect("users");
+    let evidence = users[0]
+        .get("evidence")
+        .and_then(|e| e.as_array())
+        .expect("evidence");
+    assert_eq!(
+        evidence[0].get("from").and_then(|f| f.as_str()),
+        Some("path")
+    );
+    assert!(
+        !text(&out.stdout).contains(&*dir.to_string_lossy()),
+        "no folders in JSON"
+    );
+
+    let out = run(&config, None, &["draft", "impact", "core"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stderr).contains("core names 2 crates (kit/core, kit-old/core)"));
+}
+
+#[test]
+fn impact_finds_a_removed_crate_in_the_log_and_says_unknown_when_a_repository_is_unread() {
+    let (config, dir) = impact_fixture("gone");
+    let state = dir.join("state");
+    assert!(run(&config, Some(&state), &["diff"]).status.success());
+    std::fs::write(
+        dir.join("kit/Cargo.toml"),
+        "[workspace]\nmembers = [\"core\"]\nresolver = \"3\"\n",
+    )
+    .expect("workspace");
+    std::fs::write(dir.join("app/Cargo.toml"), "[workspace").expect("broken manifest");
+    let out = run(&config, Some(&state), &["draft", "impact", "kit/extra"]);
+    let got = text(&out.stdout);
+    assert!(
+        got.starts_with("IMPACT  kit/extra  gone from the map; users as of entry 1\n"),
+        "{got}"
+    );
+    assert!(got.contains("\n  app/two  path\n"), "{got}");
+    assert!(
+        got.contains("read     2 of 3 repositories; unread: app\n"),
+        "{got}"
+    );
+
+    let out = run(&config, Some(&state), &["draft", "impact", "kit-old/core"]);
+    assert!(text(&out.stdout).contains("users    unknown: app could not be read\n"));
+    let out = run(
+        &config,
+        Some(&state),
+        &["draft", "impact", "--json", "kit-old/core"],
+    );
+    let v = agora_model::agora_json::parse_bytes(&out.stdout).expect("valid JSON");
+    assert_eq!(v.get("answer").and_then(|a| a.as_str()), Some("unknown"));
+}
+
+#[test]
+fn a_draft_refuses_an_unknown_key_a_small_budget_and_a_wrong_shape() {
     let out = agora(&["draft", "view", "colr=repo"]);
     assert_eq!(out.status.code(), Some(2));
     let err = String::from_utf8(out.stderr).expect("utf-8");
@@ -994,6 +1148,21 @@ fn draft_view_refuses_an_unknown_key_and_a_budget_too_small() {
     assert_eq!(out.status.code(), Some(2));
     let err = String::from_utf8(out.stderr).expect("utf-8");
     assert!(err.contains("needs at least"), "{err}");
+    for (args, says) in [
+        (
+            &["draft", "view", "--json"][..],
+            "draft view has no JSON shape",
+        ),
+        (&["draft", "impact"], "draft impact takes one crate"),
+        (&["draft", "nothing"], "draft holds two drafts"),
+    ] {
+        let out = agora(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(
+            text(&out.stderr).starts_with(&format!("agora: {says}")),
+            "{args:?}"
+        );
+    }
 }
 
 /// A one-crate workspace with one public function, at `dir/folder`.

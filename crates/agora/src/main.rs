@@ -6,6 +6,7 @@ mod catalogue_cmd;
 mod check_cmd;
 mod cli;
 mod config;
+mod draft_impact;
 mod draft_view;
 mod dupes_cmd;
 mod find_cmd;
@@ -171,8 +172,13 @@ const COMMANDS: [Command<Run>; 15] = [
         Run::Config(sessions),
     ),
     Command::new("help", &[], Words::Any, Run::Now(help)),
-    Command::new("draft", &[Flag::Tokens], Words::Any, scan(draft))
-        .with_check(|a| draft_spec(a).map(drop)),
+    Command::new(
+        "draft",
+        &[Flag::Tokens, Flag::Json],
+        Words::Any,
+        scan(draft),
+    )
+    .with_check(draft_check),
     Command::new("", &[], Words::No, scan(home)),
 ];
 
@@ -714,7 +720,10 @@ fn find(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     Ok(ExitCode::from(u8::from(hits.is_empty())))
 }
 
-fn draft(args: &Args, _: &Setup, scan: Scanned) -> Outcome {
+fn draft(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    if args.names.first().is_some_and(|n| n == "impact") {
+        return draft_impact(args, s, &scan);
+    }
     let spec = draft_spec(args)?;
     let text = draft_view::select(&scan.graph, &spec)
         .and_then(|rows| draft_view::render(&spec, &rows))
@@ -722,10 +731,41 @@ fn draft(args: &Args, _: &Setup, scan: Scanned) -> Outcome {
     print(&text)
 }
 
+/// The drafts: `view SPEC` (text only) and `impact REPO/CRATE`.
+fn draft_check(args: &Args) -> Result<(), Failure> {
+    match args.names.first().map(String::as_str) {
+        Some("impact") if args.names.len() == 2 && args.tokens.is_none() => Ok(()),
+        Some("impact") => Err(Failure::Usage(
+            "draft impact takes one crate, REPO/CRATE; its only flag is --json".into(),
+        )),
+        Some("view") if args.json => Err(Failure::Usage("draft view has no JSON shape".into())),
+        _ => draft_spec(args).map(drop),
+    }
+}
+
+/// A crate gone from the map is looked up in the private log.
+fn draft_impact(args: &Args, s: &Setup, scan: &Scanned) -> Outcome {
+    let id = draft_impact::target(&scan.graph, &args.names[1]).map_err(Failure::Error)?;
+    let log = if scan.graph.node(&id).is_some() {
+        None
+    } else {
+        let path = s.history.path(false).map_err(Failure::Error)?;
+        Some(agora_log::Log::open(&path).map_err(|e| Failure::Error(e.to_string()))?)
+    };
+    let report = draft_impact::report(scan, &id, log.as_ref()).map_err(Failure::Error)?;
+    print(&if args.json {
+        draft_impact::render_json(&report)
+    } else {
+        draft_impact::render(&report)
+    })
+}
+
 /// The spec of `agora draft view`, with `--tokens` folded in.
 fn draft_spec(args: &Args) -> Result<draft_view::Spec, Failure> {
     let Some(("view", words)) = args.names.split_first().map(|(n, w)| (n.as_str(), w)) else {
-        return Err(Failure::Usage("draft holds one draft: view SPEC".into()));
+        return Err(Failure::Usage(
+            "draft holds two drafts: view SPEC and impact REPO/CRATE".into(),
+        ));
     };
     let mut words = words.to_vec();
     if let Some(n) = args.tokens {
