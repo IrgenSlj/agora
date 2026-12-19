@@ -57,7 +57,7 @@ Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 { "v": 1, "repos": [ { "name": "example", "path": "~/code/example" } ] }
 ```
 
-Each repository needs a name of its own. Without the file, Agora maps the current directory.
+Each repository needs a name of its own. Without the default file, Agora maps the current directory. An explicit `AGORA_CONFIG` must exist. Point each Rust entry at the workspace root. Workspace members and source roots must stay within it.
 
 To place crates of a repository Agora only reads, add a `plates` member. A plate is a layer
 number from 0 to 7, or an object with `layer` and an optional `kind`. A crate's own
@@ -86,9 +86,9 @@ read, headings use a monospace face.
 ```
 
 `agora sessions` reads the session records coding agents keep on disk, from folders you name
-under `sessions`. It reads nothing in a folder until you grant it: it first shows what it would
-read and what it never reads (prompts, replies, commands, file contents, account details), then
-asks. Only `y` or `yes` grants; the grant and its date go to `sessions-grants.json` in the state
+under `sessions`. Before asking it counts files and bytes. With permission it parses complete
+records locally and counts activity, tool inputs and mapped file paths. Only `agora sessions --waits`
+checks shell command text for waits, for that run alone. Only `y` or `yes` grants; the grant and its date go to `sessions-grants.json` in the state
 folder, and `agora sessions forget` takes it back. Without a terminal it refuses, unless
 `--allow FOLDER` grants that folder for one run. Sessions from outside your mapped repositories
 are dropped, and the summaries are never stored or sent.

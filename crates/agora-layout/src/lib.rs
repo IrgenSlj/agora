@@ -76,7 +76,7 @@ pub fn depths(graph: &Graph) -> BTreeMap<NodeId, usize> {
     graph
         .nodes()
         .iter()
-        .filter(|n| n.kind != "repo")
+        .filter(|n| !n.id.is_repo())
         .map(|n| (n.id.clone(), graph.depth(&n.id)))
         .collect()
 }

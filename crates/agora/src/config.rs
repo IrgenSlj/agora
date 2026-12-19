@@ -72,6 +72,9 @@ struct Entry {
 impl FromJson for File {
     fn from_json(v: &Value) -> Result<Self, FromJsonError> {
         let o = obj(v)?;
+        if o.opt::<u32>("v")?.unwrap_or(1) != 1 {
+            return Err(FromJsonError::new("unsupported configuration version").in_key("v"));
+        }
         let repos: Vec<Entry> = o.req("repos")?;
         unique_names(&repos)?;
         let plates = match o.opt::<Value>("plates")? {
@@ -160,7 +163,7 @@ fn read_plate(plate: &Value, vocab: &Vocab) -> Result<(u8, Option<String>), From
         .filter(|n| *n <= 7)
         .ok_or_else(|| FromJsonError::new("layer must be 0 to 7"))?;
     if let Some(k) = &kind
-        && vocab.kind(k).is_none()
+        && (k == "repo" || vocab.kind(k).is_none())
     {
         return Err(FromJsonError::new(format!("unknown kind {k}")).in_key("kind"));
     }
@@ -169,7 +172,12 @@ fn read_plate(plate: &Value, vocab: &Vocab) -> Result<(u8, Option<String>), From
 
 /// Loads the configuration, or maps the current directory when there is none.
 pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Result<Config, String> {
-    let Some(path) = config_path.filter(|p| p.is_file()) else {
+    let default = home.map(|h| h.join(".config/agora/config.json"));
+    let Some(path) = config_path.or_else(|| {
+        default.as_deref().filter(|p| {
+        !matches!(std::fs::symlink_metadata(p), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+    })
+    }) else {
         let name = cwd
             .file_name()
             .map_or("repo".to_string(), |n| n.to_string_lossy().into_owned());

@@ -15,7 +15,7 @@ pub fn find_parts<'a>(graph: &'a Graph, name: &str) -> Vec<&'a Node> {
     graph
         .nodes()
         .iter()
-        .filter(|n| n.kind != "repo")
+        .filter(|n| !n.id.is_repo())
         .filter(|n| n.name == name || format!("{}/{}", n.repo, n.name) == name)
         .collect()
 }
@@ -26,7 +26,7 @@ pub fn near_names(graph: &Graph, text: &str) -> Vec<String> {
     let mut names: Vec<String> = graph
         .nodes()
         .iter()
-        .filter(|n| n.kind != "repo")
+        .filter(|n| !n.id.is_repo())
         .filter(|n| {
             let name = n.name.to_lowercase();
             name.contains(&text) || common_prefix(&name, &text) >= 3

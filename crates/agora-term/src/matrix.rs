@@ -190,7 +190,7 @@ fn display_names(graph: &Graph, order: &[NodeId]) -> Vec<String> {
     nodes
         .iter()
         .map(|node| {
-            if seen[node.name.as_str()] > 1 && node.kind != "repo" {
+            if seen[node.name.as_str()] > 1 && !node.id.is_repo() {
                 format!("{}/{}", node.repo, node.name)
             } else {
                 node.name.clone()

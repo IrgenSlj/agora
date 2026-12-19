@@ -709,11 +709,15 @@ fn sessions_without_a_terminal_or_allow_read_nothing() {
 fn sessions_table_and_json_hold_names_and_counts_only() {
     let (records, config, state) = sessions_setup("sessions-golden");
     let allow = records.to_string_lossy().into_owned();
-    let table = run(&config, Some(&state), &["sessions", "--allow", &allow]);
+    let table = run(
+        &config,
+        Some(&state),
+        &["sessions", "--waits", "--allow", &allow],
+    );
     let json = run(
         &config,
         Some(&state),
-        &["sessions", "--json", "--allow", &allow],
+        &["sessions", "--json", "--waits", "--allow", &allow],
     );
     assert!(table.status.success() && json.status.success());
     let table_text = String::from_utf8_lossy(&table.stdout).into_owned();
@@ -1235,4 +1239,95 @@ fn a_git_dependency_between_mapped_repositories_is_on_the_map() {
         assert!(!out.contains("gear"), "{args:?}: {out}");
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn public_scans_reject_member_roots_and_external_targets() {
+    let dir = scratch("scope");
+    let api = workspace(&dir, "ws/api", "api", "visible");
+    workspace(&dir, "ws/internal", "internal", "sibling_marker");
+    std::fs::write(
+        dir.join("ws/Cargo.toml"),
+        "[workspace]\nmembers=['api','internal']\nresolver='3'\n",
+    )
+    .unwrap();
+    let state = dir.join("state");
+    let standalone = workspace(&dir, "lib", "single", "local");
+    std::fs::write(
+        standalone.join("Cargo.toml"),
+        "[package]\nname='single'\nversion='0.1.0'\n[lib]\npath='../ws/internal/src/lib.rs'\n",
+    )
+    .unwrap();
+    for path in [api, standalone] {
+        let config = config_of(&dir, &[("open", &path, true)]);
+        for args in PUBLIC {
+            refused(&config, &state, args);
+        }
+        assert!(!state.join("public-log.jsonl").exists());
+    }
+}
+
+#[test]
+fn repo_names_do_not_change_check_verdicts() {
+    let dir = scratch("owner");
+    let root = workspace(&dir, "pkg", "test_pkg", "test_fn");
+    for name in ["kit", "org/kit", "org/team/kit"] {
+        let config = config_of(&dir, &[(name, &root, false)]);
+        for args in [
+            &["check", "--json"][..],
+            &["check", name, "--json"],
+            &["check", name],
+        ] {
+            let out = run(&config, None, args);
+            assert_eq!(out.status.code(), Some(1));
+            let report = text(&out.stdout);
+            assert!(
+                report.contains(name) && report.contains("AGENTS.md"),
+                "{report}"
+            );
+        }
+    }
+}
+
+#[test]
+fn bad_config_or_labels_leave_history_alone() {
+    let dir = scratch("bad-label");
+    let root = workspace(&dir, "pkg", "one", "sample");
+    let config = config_of(&dir, &[("test", &root, true)]);
+    let state = dir.join("state");
+    let diff = || run(&config, Some(&state), &["diff", "--json"]);
+    assert!(diff().status.success());
+    let file = state.join("log.jsonl");
+    let before = std::fs::read(&file).unwrap();
+    let manifest = root.join("Cargo.toml");
+    let valid = std::fs::read_to_string(&manifest).unwrap();
+    for bad in ["kind='repo'", "kind='unknown'", "layer=99"] {
+        std::fs::write(
+            &manifest,
+            format!("{valid}\n[package.metadata.agora]\n{bad}\n"),
+        )
+        .unwrap();
+        assert!(!diff().status.success());
+    }
+    std::fs::write(&manifest, valid).unwrap();
+    std::fs::write(&config, r#"{"v":999,"repos":[]}"#).unwrap();
+    assert!(!diff().status.success());
+    std::fs::remove_file(&config).unwrap();
+    assert!(!diff().status.success());
+    assert_eq!(before, std::fs::read(file).unwrap());
+}
+
+#[test]
+fn session_grants_do_not_enable_command_analysis_or_double_count_records() {
+    let (records, config, state) = sessions_setup("records-twice");
+    grant(&state, &records);
+    let read = || text(&run(&config, Some(&state), &["sessions", "--json"]).stdout);
+    let once = read();
+    assert!(once.contains("\"waits_enabled\": false") && !once.contains("\"waits\": 1"));
+    let path = records.to_string_lossy();
+    config_with(
+        config.parent().unwrap(),
+        &format!(r#","sessions":[{path:?},{path:?}]"#),
+    );
+    assert_eq!(once, read());
 }

@@ -173,7 +173,7 @@ impl Graph {
         let (address, name) = dep.rsplit_once('#')?;
         let here = |n: &&Node| {
             let at = n.attrs.get("remote.address").and_then(Value::as_str);
-            n.kind == "repo" && at == Some(address)
+            n.id.is_repo() && at == Some(address)
         };
         let mut homes = self.nodes.iter().filter(here);
         let (home, None) = (homes.next()?, homes.next()) else {
@@ -217,7 +217,7 @@ impl Graph {
 
     /// The repository nodes, in configuration order.
     pub fn repos(&self) -> Vec<&Node> {
-        self.nodes.iter().filter(|n| n.kind == "repo").collect()
+        self.nodes.iter().filter(|n| n.id.is_repo()).collect()
     }
 
     /// The crates of one repository, sorted by name.
@@ -225,7 +225,7 @@ impl Graph {
         let mut v: Vec<&Node> = self
             .nodes
             .iter()
-            .filter(|n| n.kind != "repo" && n.repo == repo)
+            .filter(|n| !n.id.is_repo() && n.repo == repo)
             .collect();
         v.sort_by(|a, b| a.name.cmp(&b.name));
         v

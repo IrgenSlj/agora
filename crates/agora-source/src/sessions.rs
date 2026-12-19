@@ -160,6 +160,7 @@ pub struct Reader<'a> {
     repos: &'a [RepoConfig],
     sessions: BTreeMap<String, Acc>,
     scan: Scan,
+    inspect_waits: bool,
 }
 
 /// What to do with the rest of a file.
@@ -178,6 +179,7 @@ impl<'a> Reader<'a> {
             repos,
             sessions: BTreeMap::new(),
             scan: Scan::default(),
+            inspect_waits: false,
         }
     }
 
@@ -224,7 +226,7 @@ impl<'a> Reader<'a> {
         if acc.repo.is_empty() {
             acc.repo = repo;
         }
-        take(acc, kind, &record);
+        take(acc, kind, &record, self.inspect_waits);
         Next::More
     }
 
@@ -285,7 +287,7 @@ fn count(v: Option<&Value>) -> u64 {
 }
 
 /// Takes the names and counts from one record of a read type.
-fn take(acc: &mut Acc, kind: &str, record: &Value) {
+fn take(acc: &mut Acc, kind: &str, record: &Value, inspect_waits: bool) {
     if let Some(at) = text(record, "timestamp").and_then(seconds) {
         acc.stamps.push(at);
     }
@@ -308,11 +310,17 @@ fn take(acc: &mut Acc, kind: &str, record: &Value) {
                 acc.prompts += 1;
             }
         }
-        _ => take_reply(acc, record, message, helper),
+        _ => take_reply(acc, record, message, helper, inspect_waits),
     }
 }
 
-fn take_reply(acc: &mut Acc, record: &Value, message: Option<&Value>, helper: bool) {
+fn take_reply(
+    acc: &mut Acc,
+    record: &Value,
+    message: Option<&Value>,
+    helper: bool,
+    inspect_waits: bool,
+) {
     let Some(message) = message else { return };
     if let Some(blocks) = message.get("content").and_then(Value::as_array) {
         for b in blocks {
@@ -320,7 +328,7 @@ fn take_reply(acc: &mut Acc, record: &Value, message: Option<&Value>, helper: bo
                 continue;
             }
             let name = tool_name(text(b, "name").unwrap_or("?"));
-            watch_tool(acc, record, &name, b.get("input"));
+            watch_tool(acc, record, &name, b.get("input"), inspect_waits);
             if name == "Skill" {
                 let skill = b.get("input").and_then(|i| text(i, "skill")).unwrap_or("?");
                 *acc.skills.entry(skill.to_string()).or_default() += 1;
@@ -404,7 +412,13 @@ fn session(id: String, mut acc: Acc) -> Session {
 
 /// Feeds the checks from one tool call. Paths and commands are matched here and never kept
 /// past the session: only the counts leave.
-fn watch_tool(acc: &mut Acc, record: &Value, name: &str, input: Option<&Value>) {
+fn watch_tool(
+    acc: &mut Acc,
+    record: &Value,
+    name: &str,
+    input: Option<&Value>,
+    inspect_waits: bool,
+) {
     let agent = text(record, "agentId").unwrap_or("").to_string();
     let field = |k: &str| input.and_then(|i| text(i, k));
     match name {
@@ -424,7 +438,7 @@ fn watch_tool(acc: &mut Acc, record: &Value, name: &str, input: Option<&Value>) 
                 acc.reads.remove(&(agent, path.to_string()));
             }
         }
-        "Bash" if field("command").is_some_and(waits) => acc.waits += 1,
+        "Bash" if inspect_waits && field("command").is_some_and(waits) => acc.waits += 1,
         _ => {}
     }
 }
@@ -496,10 +510,27 @@ pub fn files(folder: &Path) -> Result<Vec<(PathBuf, u64)>, SessionError> {
 
 /// Reads every session file under each folder.
 pub fn scan(folders: &[PathBuf], repos: &[RepoConfig]) -> Result<Scan, SessionError> {
+    scan_with_waits(folders, repos, false)
+}
+
+/// Only inspect command text for waits on explicit per-run opt-in.
+pub fn scan_with_waits(
+    folders: &[PathBuf],
+    repos: &[RepoConfig],
+    inspect_waits: bool,
+) -> Result<Scan, SessionError> {
     let mut reader = Reader::new(repos);
+    reader.inspect_waits = inspect_waits;
+    let mut seen = HashSet::new();
     for folder in folders {
         for (path, _) in files(folder)? {
-            read_file(&mut reader, &path)?;
+            let real = std::fs::canonicalize(&path).map_err(|e| SessionError::Read {
+                path,
+                message: e.to_string(),
+            })?;
+            if seen.insert(real.clone()) {
+                read_file(&mut reader, &real)?;
+            }
         }
     }
     Ok(reader.finish())
@@ -549,6 +580,7 @@ mod tests {
     fn read(lines: &[&str]) -> Scan {
         let repos = repos();
         let mut r = Reader::new(&repos);
+        r.inspect_waits = true;
         r.start_file();
         for l in lines {
             if r.line(l, "f") == Next::Stop {

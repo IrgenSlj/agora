@@ -20,6 +20,7 @@ pub(crate) fn run(
     names: &[String],
     allow: &[PathBuf],
     json: bool,
+    waits: bool,
 ) -> Result<ExitCode, Failure> {
     let file = crate::log_cmd::state_dir()
         .map_err(Failure::Error)?
@@ -86,9 +87,10 @@ pub(crate) fn run(
     if granted.is_empty() {
         return Ok(ExitCode::from(1));
     }
-    let scan = sessions::scan(&granted, repos).map_err(|e| Failure::Error(e.to_string()))?;
+    let scan = sessions::scan_with_waits(&granted, repos, waits)
+        .map_err(|e| Failure::Error(e.to_string()))?;
     let text = if json {
-        render_json(&scan)
+        render_json(&scan, waits)
     } else {
         render_text(&scan)
     };
@@ -155,7 +157,7 @@ fn survey(folder: &Path) -> Option<(usize, u64)> {
     Some((files.len(), files.iter().map(|f| f.1).sum()))
 }
 
-/// What Agora would read and what it never reads, shown before asking.
+/// What Agora parses and retains, shown before asking.
 fn notice(folder: &Path, found: Option<(usize, u64)>) -> String {
     let found = match found {
         Some((n, bytes)) => format!("{n} record file{}, {}", plural(n as u64), size(bytes)),
@@ -163,10 +165,9 @@ fn notice(folder: &Path, found: Option<(usize, u64)>) -> String {
     };
     format!(
         "agora sessions reads the agent session records in\n  {}\n  {found}\n\
-         It reads: session ids, times, model and effort names, token counts, tool and skill\n\
-         names, compactions and helper agents, for sessions run in a mapped repository, and\n\
-         the paths of files read or edited, counted only when inside a mapped repository.\n\
-         It never reads: prompts, replies, commands, file contents or account details.\n\
+         It lists file sizes before asking. With permission it parses full records locally.\n\
+         It counts session activity, models, tokens, tools, skills and mapped file paths.\n\
+         Only --waits checks shell command text for waits, for one run only.\n\
          It keeps only your answer and sends nothing anywhere.\n",
         folder.display()
     )
@@ -279,7 +280,7 @@ fn counts(m: &std::collections::BTreeMap<String, u64>) -> Value {
 }
 
 /// The scan as JSON with a final newline.
-fn render_json(scan: &Scan) -> String {
+fn render_json(scan: &Scan, waits: bool) -> String {
     let sessions: Vec<Value> = scan
         .sessions
         .iter()
@@ -329,6 +330,7 @@ fn render_json(scan: &Scan) -> String {
     let v = Value::Object(
         Object::new()
             .with("v", 1u8)
+            .with("waits_enabled", waits)
             .with("sessions", sessions)
             .with("files", scan.files)
             .with("unmapped_files", scan.unmapped_files)
@@ -430,10 +432,11 @@ mod tests {
     }
 
     #[test]
-    fn notice_says_what_is_never_read() {
+    fn notice_explains_local_processing() {
         let n = notice(Path::new("/r"), Some((2, 3 << 20)));
         assert!(n.contains("/r\n  2 record files, 3.0 MB\n"));
-        assert!(n.contains("never reads: prompts"));
+        assert!(n.contains("parses full records locally"));
+        assert!(n.contains("Only --waits"));
     }
 
     #[test]

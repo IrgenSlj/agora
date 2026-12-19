@@ -54,9 +54,10 @@ commands:
                    code in more than one crate; --min is the fewest tokens
   find [--json] <word>...
                    public items whose name holds every word; exit 1 when none
-  sessions [--json] [--allow FOLDER]
+  sessions [--json] [--allow FOLDER] [--waits]
                    what coding agents spent, one row per session; asks before
                    it reads a session folder named in the configuration
+  --waits          inspect shell commands for waits on this run only
   sessions forget [FOLDER...]
                    take back the grant for a folder, or for all
   help             this text
@@ -97,6 +98,7 @@ struct Args {
     min: Option<usize>,
     allow: Vec<PathBuf>,
     spend: bool,
+    waits: bool,
     matrix: bool,
     tokens: Option<usize>,
     version: bool,
@@ -125,6 +127,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         min: None,
         allow: Vec::new(),
         spend: false,
+        waits: false,
         matrix: false,
         tokens: None,
         version: false,
@@ -163,6 +166,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
                         .map_err(|_| Failure::Usage("--tokens needs a number".into()))?,
                 );
             }
+            Long("waits") if a.command.as_deref() == Some("sessions") => a.waits = true,
             Long("allow") if a.command.as_deref() == Some("sessions") => {
                 a.allow.push(PathBuf::from(p.value().map_err(usage)?));
             }
@@ -499,9 +503,7 @@ fn run() -> Result<ExitCode, Failure> {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from);
-    let config_path = std::env::var_os("AGORA_CONFIG")
-        .map(PathBuf::from)
-        .or_else(|| home.as_ref().map(|h| h.join(".config/agora/config.json")));
+    let config_path = std::env::var_os("AGORA_CONFIG").map(PathBuf::from);
     let cwd = std::env::current_dir().map_err(|e| Failure::Error(e.to_string()))?;
     let config =
         config::load(config_path.as_deref(), home.as_deref(), &cwd).map_err(Failure::Error)?;
@@ -513,7 +515,14 @@ fn run() -> Result<ExitCode, Failure> {
             .iter()
             .map(|a| config::expand(&a.to_string_lossy(), home))
             .collect();
-        return sessions_cmd::run(&config.sessions, &repos, &args.names, &allow, args.json);
+        return sessions_cmd::run(
+            &config.sessions,
+            &repos,
+            &args.names,
+            &allow,
+            args.json,
+            args.waits,
+        );
     }
     let wants_public =
         command == Some("catalogue") || (matches!(command, Some("draw" | "diff")) && args.public);
@@ -718,7 +727,7 @@ fn draw(
         None => {
             let layout = StackLayout::build(graph);
             let html = agora_draw::render_html(graph, &layout, &Vocab::builtin(), face.as_ref());
-            let crates = graph.nodes().iter().filter(|n| n.kind != "repo").count();
+            let crates = graph.nodes().iter().filter(|n| !n.id.is_repo()).count();
             (html, crates)
         }
     };

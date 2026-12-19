@@ -67,6 +67,8 @@ when it does not. The exit code is 1 when the chain is broken.
 
 ## `agora sessions --json` (v 1)
 
+- `waits_enabled` records the per-run `--waits` opt-in. When false, a zero wait count means unmeasured.
+
 - `sessions`: `id`, `repo`, `first` and `last` (times), `active_minutes`, `prompts`,
   `compactions`, `helpers`, `checks` (`waits`, `rereads`, `effort_changes`), `tools` and
   `skills` (name to count), and `groups`: one per model, effort and helper, with `requests`,

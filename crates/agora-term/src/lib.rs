@@ -971,7 +971,7 @@ pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &St
         if !graph
             .nodes()
             .iter()
-            .any(|c| c.kind != "repo" && c.kind == k.id)
+            .any(|c| !c.id.is_repo() && c.kind == k.id)
         {
             continue;
         }

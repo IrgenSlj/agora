@@ -21,12 +21,7 @@ pub struct LogRow {
 
 /// The repository a finding is about, read from its subject.
 pub fn finding_repo(finding: &Finding) -> &str {
-    let rest = finding
-        .subject
-        .0
-        .split_once(':')
-        .map_or(finding.subject.0.as_str(), |(_, r)| r);
-    rest.split_once('/').map_or(rest, |(repo, _)| repo)
+    finding.subject.repository().unwrap_or_default()
 }
 
 /// The width left for text after an indent, never less than a few words.

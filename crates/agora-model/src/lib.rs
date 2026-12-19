@@ -55,6 +55,23 @@ impl Fact {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NodeId(pub String);
 
+impl NodeId {
+    /// Repository names may contain slashes. Only a crate id has a final package segment.
+    pub fn repository(&self) -> Option<&str> {
+        self.0.strip_prefix("repo:").or_else(|| {
+            self.0
+                .strip_prefix("crate:")?
+                .rsplit_once('/')
+                .map(|(repo, _)| repo)
+        })
+    }
+
+    /// Structural identity is independent of the display kind.
+    pub fn is_repo(&self) -> bool {
+        self.0.starts_with("repo:")
+    }
+}
+
 impl fmt::Display for NodeId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)

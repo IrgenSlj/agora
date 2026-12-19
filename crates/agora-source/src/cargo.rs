@@ -2,7 +2,7 @@
 
 use crate::{RepoConfig, Source, SourceError, failed, present, remote, run, rust, source_text};
 use agora_model::agora_json::{self, Object};
-use agora_model::{Fact, Value, json, now_rfc3339};
+use agora_model::{Fact, Value, Vocab, json, now_rfc3339};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -26,9 +26,12 @@ impl Source for Cargo {
     }
 
     fn scan(&self, repo: &RepoConfig) -> Result<Vec<Fact>, SourceError> {
-        if !repo.path.join("Cargo.toml").is_file() {
+        let manifest = repo.path.join("Cargo.toml");
+        if present(&manifest, std::fs::symlink_metadata(&manifest))?.is_none() {
             return Ok(Vec::new());
         }
+        let root = canonical(&repo.path)?;
+        inside(&root, &manifest)?;
         let at = now_rfc3339();
         let repo_subject = format!("repo:{}", repo.name);
         let ran = run(
@@ -51,7 +54,15 @@ impl Source for Cargo {
         let packages = field(&meta, "packages")
             .as_array()
             .ok_or_else(|| missing("packages"))?;
-        let root = std::fs::canonicalize(&repo.path).unwrap_or_else(|_| repo.path.clone());
+        let workspace = field(&meta, "workspace_root")
+            .as_str()
+            .ok_or_else(|| missing("workspace root"))?;
+        if canonical(Path::new(workspace))? != root {
+            return Err(SourceError::Parse(
+                "configure the workspace root instead of a member directory".into(),
+            ));
+        }
+        let vocab = Vocab::builtin();
 
         // Directory of every workspace package, to tell in-workspace deps from others.
         let mut dirs: BTreeMap<PathBuf, String> = BTreeMap::new();
@@ -60,6 +71,18 @@ impl Source for Cargo {
                 .as_str()
                 .ok_or_else(|| missing("package name"))?;
             let dir = manifest_dir(p).ok_or_else(|| missing("manifest path"))?;
+            // Check every package before collecting module names or reading source text.
+            inside(&root, &dir.join("Cargo.toml"))?;
+            let src = dir.join("src");
+            if present(&src, std::fs::symlink_metadata(&src))?.is_some() {
+                inside(&root, &src)?;
+            }
+            for target in field(p, "targets").as_array().into_iter().flatten() {
+                let path = field(target, "src_path")
+                    .as_str()
+                    .ok_or_else(|| missing("target path"))?;
+                inside(&root, Path::new(path))?;
+            }
             dirs.insert(dir, name.to_string());
         }
 
@@ -105,11 +128,29 @@ impl Source for Cargo {
                 put("cargo.modules", json!(modules));
             }
             let plate = field(field(p, "metadata"), "agora");
-            if field(plate, "layer").as_u64().is_some() {
-                put("cargo.layer", field(plate, "layer").clone());
+            if let Some(value) = plate.get("layer") {
+                if value
+                    .as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .and_then(|n| vocab.layer(n))
+                    .is_none()
+                {
+                    return Err(SourceError::Parse(format!(
+                        "{name} has an invalid Agora layer"
+                    )));
+                }
+                put("cargo.layer", value.clone());
             }
-            if field(plate, "kind").as_str().is_some() {
-                put("cargo.kind", field(plate, "kind").clone());
+            if let Some(value) = plate.get("kind") {
+                if value
+                    .as_str()
+                    .is_none_or(|k| k == "repo" || vocab.kind(k).is_none())
+                {
+                    return Err(SourceError::Parse(format!(
+                        "{name} has an invalid Agora kind"
+                    )));
+                }
+                put("cargo.kind", value.clone());
             }
             let deps: Vec<&Value> = field(p, "dependencies")
                 .as_array()
@@ -128,7 +169,7 @@ impl Source for Cargo {
                 ),
             );
             let dir = manifest_dir(p).unwrap_or_default();
-            let rel = dir.strip_prefix(&root).unwrap_or(Path::new("."));
+            let rel = dir.strip_prefix(&root).map_err(|_| outside())?;
             let rel = if rel.as_os_str().is_empty() {
                 Path::new(".")
             } else {
@@ -202,11 +243,28 @@ fn read_items(dir: &Path) -> Result<Option<(Value, usize)>, SourceError> {
     Ok(Some((Value::Array(list), lines)))
 }
 
+fn canonical(path: &Path) -> Result<PathBuf, SourceError> {
+    std::fs::canonicalize(path).map_err(|e| SourceError::Read {
+        path: path.into(),
+        message: e.to_string(),
+    })
+}
+
+fn outside() -> SourceError {
+    SourceError::Parse("workspace file outside configured repository".into())
+}
+
+fn inside(root: &Path, path: &Path) -> Result<(), SourceError> {
+    if !canonical(path)?.starts_with(root) {
+        return Err(outside());
+    }
+    Ok(())
+}
+
 /// The canonical directory holding a package's manifest.
 fn manifest_dir(package: &Value) -> Option<PathBuf> {
     let manifest = Path::new(field(package, "manifest_path").as_str()?);
-    let dir = manifest.parent()?;
-    Some(std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()))
+    std::fs::canonicalize(manifest.parent()?).ok()
 }
 
 /// Target kinds that make a library.
@@ -250,6 +308,9 @@ fn list_modules(dir: &Path, root: &std::ffi::OsStr) -> Result<Vec<String>, Sourc
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             continue;
         };
+        if path.is_symlink() {
+            continue;
+        }
         if ROOTS.contains(&name.as_str()) || (name == "bin" && path.is_dir()) {
             continue;
         }

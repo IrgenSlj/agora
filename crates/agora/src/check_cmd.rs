@@ -4,7 +4,7 @@ use agora_check::Floor;
 use agora_graph::Graph;
 use agora_model::agora_json::{self, Object, ToJson};
 use agora_model::{Finding, Level, Value};
-use agora_term::{Style, finding_repo};
+use agora_term::Style;
 
 /// The names that are not known repositories, as one message that lists the known ones.
 pub fn unknown_repos(names: &[String], known: &[String]) -> Option<String> {
@@ -34,7 +34,11 @@ pub fn check(graph: &Graph, names: &[String], json: bool, style: &Style) -> (Str
         .collect();
     let found: Vec<&Finding> = all
         .iter()
-        .filter(|f| repos.contains(&finding_repo(f)))
+        .filter(|f| {
+            f.subject
+                .repository()
+                .is_none_or(|repo| repos.contains(&repo))
+        })
         .collect();
     let fail = found.iter().filter(|f| f.level == Level::Fail).count();
     let warn = found.len() - fail;
