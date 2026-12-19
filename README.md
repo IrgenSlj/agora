@@ -14,8 +14,7 @@ do it. Agora sits between them, in modes the user turns on:
 
 - **watch** (today): it maps, checks and draws Rust workspaces across several repositories, from
   the terminal. It reads repositories and never changes them.
-- **brief** (today) gives a small private summary of changes from verified history. Each
-  reader selects its own range. Automatic positions and notes are planned.
+- **brief** (today): a short private summary of what changed, from verified history.
 - **steer** (later): messages to running sessions.
 
 ```
@@ -40,17 +39,10 @@ Status: early. See `PLAN.md` for the steps, `docs/architecture.md` for the desig
 `docs/json.md` for the `--json` shapes scripts can rely on.
 
 `agora diff` is the only command that writes facts. It appends to `log.jsonl` in Agora's own state
-folder (`$AGORA_STATE`, else `$XDG_STATE_HOME/agora`, else `~/.local/state/agora`). A config
-can set a top-level `"collection": "studio"` to keep its histories separate. Without a config,
-each local folder gets its own private history. Existing configs without a collection keep
-their previous log paths. To carry over an old private history, set the collection, then run
-`agora log --adopt-legacy` before the first scoped scan. This copies a verified history and
-refuses to replace an existing one. Use the same config for `diff`, `log` and `brief`.
-
-Each entry
-holds the facts added and removed, and the hash of the entry before it. See the log format in
-`docs/architecture.md`. On screen, a list that changed shows only the members that went or came;
-`--json` holds the whole facts.
+folder (`$AGORA_STATE`, else `$XDG_STATE_HOME/agora`, else `~/.local/state/agora`). Each entry
+holds the facts added and removed, and the hash of the entry before it. A top-level
+`"collection"` in the config keeps a separate history; `agora log --adopt-legacy` carries an old
+one over. See [Log format](docs/architecture.md#log-format).
 
 `agora diff`, `agora check`, `agora catalogue` and `agora draw --public` need a complete scan. If a
 repository or a file they need cannot be read, they say which, exit 1 and write nothing. The
@@ -64,23 +56,15 @@ publish, including relative source filenames. Local roots, branches and heads st
 `agora check --policy home` to treat the house floor and preferred licence as guidance.
 Architecture and privacy failures still block a check. Both outputs identify the policy used.
 
-Privacy checks inspect the Git index of each selected repository. They flag tracked labs, private
-paths, environment files and credential-shaped filenames, plus missing ignore rules for local
-private paths. Use each repository entry's optional `"private_paths": ["notes", "src/local"]`
-to name paths relative to its root. Public exports stop on privacy failures and omit those paths
-from the Rust index even when ignored or untracked. The check also inspects bounded tracked
-working-tree text for the local home path, Git contact email and private-key markers. Findings
-show categories and counts. Text over the inspection budget blocks publication. A directory
-without its own Git index has no tracked-file scan.
+`agora check` also runs the privacy checks over each repository's tracked files: tracked labs,
+private paths (a repository's optional `"private_paths"`), environment and credential files,
+missing ignore rules, and the home path, Git email or private keys in tracked text. Findings are
+categories and counts. Public exports stop on any of them. See
+[Privacy](docs/architecture.md#privacy).
 
-For a short handoff, run `agora diff > /dev/null && agora brief example` with the configured
-repository name. The brief reads the latest private entry even when the new scan had no changes.
-Use `agora brief example --since 7 --through 12` for entries 8 to 12. Each reader can retain
-its own last entry number. Add `--full` to reopen a clipped interval. No cursor is consumed.
-The default limit is 1,500 characters. A brief reports changed fact keys, including direct
-providers at either endpoint. It applies today's rules to the recorded facts using the current
-repository configuration. The listed guidance and lab indexes are present now. It reads no
-lab contents or session transcripts. Run `agora check` for a live verdict.
+For a short handoff, run `agora diff > /dev/null && agora brief example`.
+`--since 7 --through 12` picks entries 8 to 12; output stops at 1,500 characters unless
+`--full`. See [Private handoffs](docs/architecture.md#private-handoffs).
 
 Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 

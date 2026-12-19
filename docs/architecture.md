@@ -8,7 +8,7 @@ agents do it. Agora runs in modes the user turns on, all on one spine:
 | Mode | What it does | State |
 |---|---|---|
 | watch | maps, checks and draws; reads repositories, never writes them | built |
-| brief | reader-selected intervals, changed fact keys, current policy counts and local index addresses | built, saved readers next (E22) |
+| brief | what changed in a chosen interval of the verified log | built; positions next (E22) |
 | steer | messages to running sessions | later |
 
 In every mode Agora writes only its state folder and the files it is told to write. A change in
@@ -42,7 +42,7 @@ sources → facts → log → graph → checks → views → commands
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
 | 2 | `agora-source` | the `Source` trait; `git`, `cargo`, `files`, `remote` and `rust` (files and public items) modules; `sessions`, the agent session reader |
 | 3 | `agora-graph` | the graph and its queries; the catalogue and the library of public items |
-| 3 | `agora-check` | the `Check` trait and the five checks |
+| 3 | `agora-check` | the `Check` trait, the five graph checks and the privacy rules |
 | 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |
 | 4 | `agora-log` | the hash-chained log of scans |
 | 5 | `agora-layout` | the stack layout as cells, no output |
@@ -180,11 +180,12 @@ ignore coverage. The text source visits bounded tracked worktree files. The priv
 returns redacted category counts. Public Cargo scans use
 the same private-root predicate before indexing. A public manifest or target outside the selected
 source scope aborts publication. The public gate runs before file output or history append.
-Private history and ordinary views do not run the privacy inventory.
+Private history and ordinary views do not run the privacy inventory. Privacy is a second path
+beside the graph checks, not a `Check`: it reads files, which a graph check never does.
 
 ## Checks
 
-`agora check` runs five checks over the graph. Each finding is `fail` or `warn`. Any `fail`
+`agora check` runs five graph checks, then the privacy checks above. Each finding is `fail` or `warn`. Any `fail`
 makes the command exit 1. The expected values are data, in `crates/agora-check/floor.json`.
 
 | Check | Level | Looks for |
