@@ -659,7 +659,7 @@ fn session_fixture(dir: &Path) -> PathBuf {
 /// A scratch folder with session records, a configuration naming them and an empty state.
 fn sessions_setup(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     let dir = scratch(name);
-    let records = session_fixture(&dir);
+    let records = session_fixture(&dir).canonicalize().unwrap();
     let config = config_with(
         &dir,
         &format!(r#","sessions":[{:?}]"#, records.to_string_lossy()),
@@ -1429,4 +1429,46 @@ fn briefs_replay_removed_providers_without_scanning_or_consuming_changes() {
             .success()
     );
     assert_eq!(bytes(), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn replacing_a_granted_folder_with_a_link_requires_new_consent() {
+    let (records, config, state) = sessions_setup("moved-records");
+    grant(&state, &records);
+    let other = records.with_file_name("new-records");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::rename(&records, records.with_file_name("old-records")).unwrap();
+    std::os::unix::fs::symlink(other, &records).unwrap();
+    for args in [&["sessions", "--json"][..], &["show", "alpha", "--spend"]] {
+        let out = run(&config, Some(&state), args);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+    }
+}
+
+#[test]
+fn concurrent_revocations_preserve_both_answers() {
+    let (records, config, state) = sessions_setup("grant-lock");
+    std::fs::create_dir_all(&state).unwrap();
+    let a = records.join("proj-a");
+    let b = records.join("proj-b");
+    let file = state.join("sessions-grants.json");
+    std::fs::write(&file,format!(r#"{{"v":1,"grants":[{{"folder":{:?},"granted":"today"}},{{"folder":{:?},"granted":"today"}}]}}"#,a.to_string_lossy(),b.to_string_lossy())).unwrap();
+    let forget = |path: &Path| {
+        run(
+            &config,
+            Some(&state),
+            &["sessions", "forget", path.to_str().unwrap()],
+        )
+        .status
+        .success()
+    };
+    std::thread::scope(|s| {
+        let first = s.spawn(|| forget(&a));
+        assert!(forget(&b));
+        assert!(first.join().unwrap());
+    });
+    let text = std::fs::read_to_string(file).unwrap();
+    assert!(!text.contains("today"));
 }

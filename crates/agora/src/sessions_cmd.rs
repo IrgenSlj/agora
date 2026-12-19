@@ -13,6 +13,19 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+// A stored permission follows the selected directory, never a retargeted alias.
+fn resolve(folder: &Path) -> Result<PathBuf, Failure> {
+    let path = folder
+        .canonicalize()
+        .map_err(|e| Failure::Error(format!("cannot resolve {}: {e}", folder.display())))?;
+    if !path.is_dir() || path.to_str().is_none() {
+        return Err(Failure::Error(
+            "session grants require a directory with a UTF-8 path".into(),
+        ));
+    }
+    Ok(path)
+}
+
 /// Runs `agora sessions [forget [<folder>...]]`.
 pub(crate) fn run(
     folders: &[PathBuf],
@@ -25,9 +38,8 @@ pub(crate) fn run(
     let file = crate::log_cmd::state_dir()
         .map_err(Failure::Error)?
         .join("sessions-grants.json");
-    let mut grants = load(&file)?;
     match names.split_first() {
-        Some((f, rest)) if f == "forget" => return forget(&file, grants, rest),
+        Some((f, rest)) if f == "forget" => return forget(&file, rest),
         Some((other, _)) => {
             return Err(Failure::Usage(format!(
                 "sessions takes `forget` or nothing, not {other}"
@@ -46,7 +58,16 @@ pub(crate) fn run(
             a.display()
         )));
     }
+    let folders = folders
+        .iter()
+        .map(|f| resolve(f))
+        .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
+    let allow = allow
+        .iter()
+        .map(|f| resolve(f))
+        .collect::<Result<Vec<_>, _>>()?;
     let key = |f: &Path| f.to_string_lossy().into_owned();
+    let grants = load(&file)?;
     let pending: Vec<&PathBuf> = folders
         .iter()
         .filter(|f| !allow.contains(f) && !grants.iter().any(|g| g.0 == key(f)))
@@ -71,17 +92,27 @@ pub(crate) fn run(
             .read_line(&mut answer)
             .map_err(|e| Failure::Error(e.to_string()))?;
         if is_yes(&answer) {
-            grants.push((key(f), now_rfc3339()));
-            save(&file, &grants)?;
+            update(&file, |latest| {
+                if !latest.iter().any(|g| g.0 == key(f)) {
+                    latest.push((key(f), now_rfc3339()));
+                }
+            })?;
             eprintln!("agora: granted; `agora sessions forget` takes it back");
         } else {
             eprintln!("agora: not granted; nothing read from {}", f.display());
             refused.push(f.clone());
         }
     }
+    // A revocation might have arrived while this terminal was waiting for an answer.
+    let latest = load(&file)?;
     let granted: Vec<PathBuf> = folders
         .iter()
-        .filter(|f| !refused.contains(f))
+        .filter(|f| allow.contains(f) || latest.iter().any(|g| g.0 == key(f)))
+        .filter(|f| {
+            !refused
+                .iter()
+                .any(|path| path.starts_with(f) || f.starts_with(path))
+        })
         .cloned()
         .collect();
     if granted.is_empty() {
@@ -111,8 +142,8 @@ pub(crate) fn granted_touches(
     let grants = load(&file)?;
     let granted: Vec<PathBuf> = folders
         .iter()
+        .filter_map(|f| resolve(f).ok())
         .filter(|f| grants.iter().any(|g| Path::new(&g.0) == f.as_path()))
-        .cloned()
         .collect();
     if granted.is_empty() {
         return Err(Failure::Error(
@@ -124,19 +155,27 @@ pub(crate) fn granted_touches(
 }
 
 /// Removes the grants for `names`, or every grant when none is named.
-fn forget(
-    file: &Path,
-    grants: Vec<(String, String)>,
-    names: &[String],
-) -> Result<ExitCode, Failure> {
-    let (gone, kept): (Vec<_>, Vec<_>) = grants
-        .into_iter()
-        .partition(|g| names.is_empty() || names.contains(&g.0));
+fn forget(file: &Path, names: &[String]) -> Result<ExitCode, Failure> {
+    let roots: Vec<_> = names
+        .iter()
+        .filter_map(|n| Path::new(n).canonicalize().ok())
+        .collect();
+    let mut gone = Vec::new();
+    update(file, |latest| {
+        latest.retain(|g| {
+            let remove = names.is_empty()
+                || names.contains(&g.0)
+                || roots.iter().any(|r| r == Path::new(&g.0));
+            if remove {
+                gone.push(g.clone());
+            }
+            !remove
+        })
+    })?;
     if gone.is_empty() {
         write_out("agora: no grant to forget\n").map_err(Failure::Error)?;
         return Ok(ExitCode::SUCCESS);
     }
-    save(file, &kept)?;
     let text: String = gone
         .iter()
         .map(|g| format!("agora: forgot {}\n", g.0))
@@ -364,6 +403,9 @@ fn load(file: &Path) -> Result<Vec<(String, String)>, Failure> {
 
 fn parse_grants(text: &str) -> Option<Vec<(String, String)>> {
     let v = agora_json::parse(text).ok()?;
+    if v.get("v")?.as_u64()? != 1 {
+        return None;
+    }
     v.get("grants")?
         .as_array()?
         .iter()
@@ -388,13 +430,40 @@ fn render_grants(grants: &[(String, String)]) -> String {
     s
 }
 
-fn save(file: &Path, grants: &[(String, String)]) -> Result<(), Failure> {
+// Do not lock across a consent prompt. Merge each answer with the latest grants.
+fn update(file: &Path, change: impl FnOnce(&mut Vec<(String, String)>)) -> Result<(), Failure> {
     let fail = |e: std::io::Error| Failure::Error(format!("cannot write {}: {e}", file.display()));
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(fail)?;
     }
-    let mut f = std::fs::File::create(file).map_err(fail)?;
-    f.write_all(render_grants(grants).as_bytes()).map_err(fail)
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(file.with_extension("lock"))
+        .map_err(fail)?;
+    lock.lock().map_err(fail)?;
+    let mut grants = load(file)?;
+    change(&mut grants);
+    let temp = file.with_extension(format!("tmp-{}", std::process::id()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut f = options.open(&temp).map_err(fail)?;
+    let result = (|| {
+        f.write_all(render_grants(&grants).as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&temp, file)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp);
+    }
+    result.map_err(fail)
 }
 
 #[cfg(test)]

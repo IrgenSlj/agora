@@ -523,11 +523,27 @@ pub fn scan_with_waits(
     reader.inspect_waits = inspect_waits;
     let mut seen = HashSet::new();
     for folder in folders {
-        for (path, _) in files(folder)? {
+        let root = folder.canonicalize().map_err(|e| SessionError::Read {
+            path: folder.clone(),
+            message: e.to_string(),
+        })?;
+        if folder.is_absolute() && root != *folder {
+            return Err(SessionError::Read {
+                path: folder.clone(),
+                message: "session folder changed after consent".into(),
+            });
+        }
+        for (path, _) in files(&root)? {
             let real = std::fs::canonicalize(&path).map_err(|e| SessionError::Read {
                 path,
                 message: e.to_string(),
             })?;
+            if !real.starts_with(&root) {
+                return Err(SessionError::Read {
+                    path: real,
+                    message: "record outside approved folder".into(),
+                });
+            }
             if seen.insert(real.clone()) {
                 read_file(&mut reader, &real)?;
             }

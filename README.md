@@ -111,7 +111,9 @@ Only enable this for workspaces whose full inventory may be shared.
 under `sessions`. Before asking it counts files and bytes. With permission it parses complete
 records locally and counts activity, tool inputs and mapped file paths. Only `agora sessions --waits`
 checks shell command text for waits, for that run alone. Only `y` or `yes` grants; the grant and its date go to `sessions-grants.json` in the state
-folder, and `agora sessions forget` takes it back. Without a terminal it refuses, unless
+folder, and `agora sessions forget` takes it back. Grants use the resolved directory. A changed
+link target or an old grant stored under an alias can require a new grant. Overlapping folders
+count each resolved record file once. Without a terminal it refuses, unless
 `--allow FOLDER` grants that folder for one run. Sessions from outside your mapped repositories
 are dropped, and the summaries are never stored or sent.
 
