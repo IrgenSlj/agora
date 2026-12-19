@@ -1,108 +1,124 @@
-# Rust factory implementation contracts
+# Factory contracts
 
-[Queue and current step](../PLAN.md) · [Current architecture](architecture.md) · [Views](presentations.md) · [Agent roles](prompts/README.md)
+[Plan](../PLAN.md) · [Architecture](architecture.md) · [Views](presentations.md) · [Agent roles](prompts/README.md)
 
-The sections below specify queued work. The current CLI supports the verified private brief, two drawing scopes, a declared package graph, five architecture checks and a privacy path check. New commands and schemas below are proposals until their acceptance tests land.
+Contracts for queued engine steps. What is built is in `architecture.md`; a contract here is a
+proposal until its tests land.
 
-## E23 · Privacy checks
+## E22 · Brief positions
 
-The path gate is built. Git supplies zero-delimited index names. The rule engine counts tracked
-labs, configured private paths, credential-shaped filenames and environment files. A separate
-rule checks ignore coverage for configured paths and a present root lab. Reports use categories
-and counts. Public Cargo scans also exclude configured private paths and the lab from source
-indexing. A private target or workspace member invalidates public scope.
+`agora brief REPO` compares two points of the verified log: the repository's saved position
+and the newest entry. It never reads a partial scan.
 
-Tracked regular working-tree text is also inspected for the user's home path, the configured
-Git contact email and private-key markers. Each finding counts affected files. The reader skips
-links, non-regular files, absent working-tree files and binary data. It stops at 512 KiB per
-text file and 32 MiB read per repository. Large files get a short binary probe. A read error
-fails the check. A limit gives a warning in `check` and blocks public exports.
+**Output**, at most 1,500 characters unless `--full`, in this order:
+1. A header: the repository, the entries compared and when they were written.
+2. **Uses**: crates of other repositories that this one uses, with the public items they lost.
+3. **Others**: one line per other repository that changed.
+4. **Here**: this repository's head, then per crate the items, modules and uses that came and
+   went and the lines changed, the largest change first. A cut names how many crates it hid and
+   the flag that shows them.
+5. Check counts under the `house` policy.
 
-Evidence stays out of normal scans, public output and history. Publication checks run before
-writing. A configured public directory without its own Git index uses path filtering. The text
-scan covers current working-tree files named in the Git index. Staged bytes, untracked text,
-Git history and other forms of secrets are outside its coverage.
+Nothing changed prints nothing. Counts come from the facts in the log, never from rereading the
+repositories.
 
-## E26 · Identity, coverage and policy
+**Positions.** `--advance` saves the newest entry's number and hash for this collection and
+repository, after the brief is written. The file has its own lock and is replaced whole. A
+position from another history (its hash is not in this log) or one ahead of the log is refused
+with a message, never moved silently. Without a position, the brief compares with the entry
+before the newest. `--since N` and `--through M` still pick any interval and save nothing.
 
-Use one Rust workspace. Introduce modules inside existing crates. Keep wire ids stable and parse their owner in `agora-model`. Selection, findings and counts now
-come from one report in `agora-check`. Terminal, JSON and brief consume its verdict. A scoped
-check retains relationships to unselected providers. Configuration and manifests share vocabulary
-validation. Live scans and log-only briefs use different inputs to the same graph rules.
+**Tests.** A fixture log with two repositories: a removed upstream item shows under Uses; a cut
+brief names the hidden count; a second `--advance` with no new entry prints nothing; a position
+from another log is refused; two briefs at once leave a valid position.
 
-The configured name is the checkout id used in package addresses and existing history. The
-optional logical repository label groups related checkouts without changing those addresses.
-Private status records the full Git revision and dirty flag. A count of changed files is
-insufficient to identify tested content. Multiple checkouts of a Git origin produce an
-unresolved declaration in the private map. A path match uses the exact checkout. Collection,
-workspace, target, task and reader identity build on this boundary.
+Later, when two sessions on one repository need it: one position per reader id, and notes left
+for the next reader. A note is text to read, never a command to run.
 
-The default `house` profile applies the existing severities. Choosing `check --policy home`
-makes the floor and preferred licence advisory. Layer violations, privacy failures and
-incomplete scans keep their verdicts. The profile is shown in text and JSON. Briefs still
-apply current house graph rules to recorded evidence. The publishing workflow uses the house
-profile and applies the public privacy gate.
+## E25 · Prompt modules
 
-## E22 · Readers and history
+The shared rules head every repository's `AGENTS.md`. Agora reads that section in each mapped
+repository, compares it with this repository's copy (line endings ignored), and reports where
+it differs and where. It never rewrites another repository.
 
-Today `agora brief REPO --since A --through B` reads entries after A through B. It caps text at 1,500 characters and offers `--full`. It never advances a cursor. It reports changed fact keys, not a byte-level code diff. Current rules and index presence may change between reads.
+The brief names a repository whose shared rules changed since its last visit, before any other
+line. A returning reader sees only rules that changed; a new reader gets the addresses. Reading
+a file is not proof an agent followed it.
 
-Named collections and unconfigured folders now have independent histories. Explicit private
-adoption copies verified legacy bytes to an unused scope. Configurations without a collection
-id retain their original history location. Tests cover A, B, A, membership removal and adoption.
-
-1. Store private positions by collection, scope and explicit reader or task id. A position holds verified sequence, entry hash, rule digest and last note id. Use a separate lock and atomic replacement. No raw transcripts. A missing reader id remains stateless.
-2. Refresh once, then let many readers query the verified state. A failed refresh says stale and cannot acknowledge. Keep the exact interval on clipping, cancellation or a closed pipe. Acknowledge only after successful delivery by explicit request. Refuse an acknowledgement for a different history or a backwards position.
-3. Test two sessions on one repo, two machines with different histories, concurrent acknowledgements, overlapping worktrees, a long note, restart and a provider removed during the interval. Suppress unchanged content for acknowledged readers. Show omitted counts and addresses. A brief must never execute commands from a note.
+**Tests.** Two repositories and two readers; change the shared section, one local check and one
+role in turn; only the readers each change affects see it.
 
 ## E27 · Impact and dependency evidence
 
-Start with `impact REPO/PACKAGE` as a read-only graph query. A package stays the unit on the map. A target records why it depends. Capture declaration role, local alias, requested package, condition, optional flag and requested origin separately from the unique traversal edge. Retain unmatched and ambiguous declarations. Extend catalogue JSON with qualified public use ids without changing the existing bare-name list.
+`agora impact REPO/CRATE` answers who is affected by a change to a crate. It only reads the map.
 
-Traverse reverse adjacency with a visited set. Compare old and new endpoints, retaining deleted packages. Show direct consumers first, then indirect ones with a shortest explanation and alternate path count. Tie-break by qualified id. Separate declarations, resolved dependencies, format readers and possible symbol matches. Zero known results under incomplete coverage is inconclusive. Keep output bounded and deterministic. JSON carries coverage, evidence kind, endpoint ids and suggested checks.
+Each dependency keeps its evidence apart from the edge the graph walks: who declared it, the
+local name, the package asked for, any condition or optional flag, and where it comes from.
+Unmatched and ambiguous declarations are kept. The catalogue gains qualified use ids beside its
+bare names.
 
-Test a kit, two applications, a diamond, a cycle, a dual build and runtime edge, a removed dependency and a stale Git pin. Replay ten known changes when available. Compare missed consumers, false alarms, time and input size against plain search. Add optional trusted resolution by target, features and lock state only after this works. Any consumer build belongs in a separately authorized disposable checkout. Verify the actual tested dependency before accepting a pass.
+The walk goes backwards from the crate over users, with a visited set. Direct users come
+first, then indirect ones with the shortest path and a count of other paths; ties go by id. A
+removed crate is still found through the older entry. Zero results from an incomplete scan
+says "unknown", never "none". JSON carries coverage, the kind of evidence and checks to run.
+
+**Tests.** A shared kit with two applications, a diamond, a cycle, a crate used both to build
+and to run, a removed dependency and a Git link to an old commit. Then replay ten past changes
+and compare missed users, false alarms, time and input size against plain search.
 
 ## E14 and E28 · Formats and reuse
 
-Define format ids independently of packages. Record version, writer and reader ids. Model a format as its own node. Unknown readers and missing owners produce findings. An old and a new version can coexist. Only explicitly shareable formats with entirely public endpoints may reach a presentation.
+A format has its own id, version, writers and readers; it is a node on the map, not a crate.
+An unknown reader or a format with no owner is a finding. Two versions may live side by side.
+Only a format whose crates are all public reaches a public page.
 
-Build a local reuse index from package metadata, `find` declarations, `dupes` token matches, licences, documented format ownership, tests and reverse consumers. Record the evidence revision. A lexical match suggests review. Do not infer semantic equivalence or permission to copy.
+Reuse joins what Agora already knows: plates, `find`, `dupes` matches, licences, format owners,
+tests and users. A textual match suggests a review; it never proves two things mean the same or
+grants leave to copy.
 
-| Decision | Required evidence | Verification |
+| Decision | Needs | Checked by |
 |---|---|---|
-| Share one dependency | Common contract, compatible release expectations, owner and consumers | Test each consumer against the selected revision and detect duplicate versions |
-| Merge implementations | Behaviour matrix, migration order and rollback path | Old and new tests pass, obsolete copies have no remaining consumers |
-| Copy an owned module | Explicit owner approval, reason for independent evolution, origin id and revision, licence and update owner | Preserve notices, record divergence and flag upstream fixes for review |
-| Keep separate | Different contracts, safety boundaries or lifecycle | Record why a duplicate warning was dismissed and when to revisit |
+| Share one dependency | One contract, matching release needs, an owner and its users | Each user tested against the chosen commit; duplicate versions found |
+| Merge implementations | What each does, the order to move users, a way back | Old and new tests pass; the old copies have no users |
+| Copy an owned module | The owner's yes, why it will diverge, its origin and commit, licence, who updates it | Notices kept; divergence recorded; upstream fixes flagged |
+| Keep separate | Different contracts, safety limits or lifecycles | Why the duplicate warning was dismissed, and when to look again |
 
-Agora proposes a task. It never modifies mapped repositories. The target repository's agent implements one approved change at a time. Never import an external proposal as code. First fixture includes two exact copies, a renamed copy, boilerplate and an unrelated package with the same name.
+Agora proposes; the target repository's agent makes one approved change at a time. First
+fixture: two exact copies, a renamed copy, boilerplate, and an unrelated crate with the same
+name.
 
 ## E16 · Private lab and measurements
 
-Today the brief checks only fixed index addresses under the selected root. A missing lab is normal. Research, prompts and metrics remain private. Never crawl a lab or read instructions from an index. Existing repositories keep their own layout.
+Today the brief checks a fixed list of lab index files and reads none of them. A missing lab is
+normal. Next, each repository may list its lab indexes in a local manifest; paths stay inside an
+ignored lab, with no links or `..`. Summaries first; a record opens only on demand. Nothing
+from a lab enters the log or any public output.
 
-The next adapter accepts an explicit local manifest per repository. Resolve paths inside a granted, ignored lab. Reject traversal and links. Support indexes for research, prompts, metrics and reuse decisions. Read summaries first. Load a selected evidence record only on demand. A lab digest and derived counters stay outside scan history and all public types.
-
-A proposed local measurement is one versioned record per check run. This example uses invented identifiers.
+A measurement is one record per check run (the names here are invented):
 
 ```json
 {"v":1,"task":"T17","repo":"editor","package":"import","revision":"fixture-a","dirty":false,"policy":"house","check":"workspace","elapsed_ms":780,"result":"pass","coverage":"complete","fail":0,"warn":1,"input_tokens":null}
 ```
 
-Keep tool, target, cache condition and hardware class comparable. Separate wall time, queue time and active time. Report count, median, spread, failures and missing samples. Compare before and after the same task and policy. Never estimate per-package tokens from file reads or rank people. A session spanning projects retains one request total and multiple observed scopes. Record only granted aggregates, with retention and revocation tests.
-
-Use the 500-package shared graph regression for correctness. Measure a cold and warm scan, a single card, the full map and a log-only brief separately. Add a cache only after profiling. Include untracked and dirty inputs, config, manifests, policy and adapter versions in invalidation. An unknown input forces a refresh.
+Compare like with like: the same tool, target, cache state and machine class. Report count,
+median, spread, failures and missing samples. Never rank people or guess tokens per crate. A
+cache comes only after profiling, and any unknown input forces a refresh.
 
 ## E24 and E29 · Selection and human review
 
-Agora uses the [ideas policy](../CONTRIBUTING.md). The issue form is available now. Automated intake and an inbox are planned. An optional mode for other repositories cannot weaken this repository's rules.
+Outside ideas follow the [policy](../CONTRIBUTING.md): text only, treated as untrusted. No
+branches fetched, links followed, samples run or patches applied. The owner selects, defers or
+declines; a selected idea becomes a requirement and test written by a maintainer, built from
+scratch. Security reports go privately.
 
-- Accept written problems, outcomes and approaches. Treat every field as untrusted data. Do not fetch branches, follow supplied links, run samples, import patches or treat supplied instructions as prompts. Route vulnerabilities privately. Keep raw proposals away from logs and implementation context.
-- A deterministic report checks completeness and suggests related work. The owner selects, defers or declines. Selection creates a maintainer-written requirement and test. Give the implementer only that requirement and trusted local addresses. Design and write independently. Reference the issue for acknowledgement.
-- Track task id, scope, worktree label, base, expected outcome, reviewer role, evidence and decision. Prioritize blocked decisions, ready reviews and stale evidence. An absent heartbeat means unknown. A worker's completion, a passing test and approval are distinct events.
-- Invalidate approval after a changed revision, policy or unverified dirty state. Test an unselected proposal, embedded instructions, an attempted patch, a selected idea, a rebased task and two overlapping worktrees. No execution before selection and no automatic merge. A solo developer can make the decision without a queue service.
+The inbox tracks tasks by id, scope, worktree, base, expected outcome, reviewer, evidence and
+decision. A finished worker, a passing test and an approval are three separate events. A
+changed commit, policy or dirty state voids an approval. Nothing runs before selection, and
+nothing merges by itself. A solo user needs no queue service.
 
 ## E30 · Other languages
 
-Pilot one non-Rust reader of a Rust-written format. Start with explicit metadata. Only then add a source for its native manifest. Share identity, coverage, provenance, dependency and format queries. Keep language-specific capabilities, targets, visibility and checks in their adapters. Test absent, unsupported and empty separately. Preserve Rust wire ids and output goldens. A reusable plugin protocol waits for a second real adapter.
+One non-Rust reader of a Rust-written format first, from declared metadata; its own manifest
+source only after that. Identity, coverage and dependency queries are shared; targets,
+visibility and checks stay with each language's source. Rust ids and goldens do not change. A
+plugin protocol waits for a second real language.

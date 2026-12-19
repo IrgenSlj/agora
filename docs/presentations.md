@@ -1,6 +1,6 @@
 # Architecture views and presentations
 
-Today `agora draw` produces a stack and linked package cards. This document fixes the contract for the cube, diagrams and slides. Use the existing drawing sketches to judge interaction and composition. Write production code in the workspace.
+Today `agora draw` gives the stack and linked crate cards. This is the contract for the cube, diagrams and slides. The sketches show the interaction; the code is rewritten in the workspace.
 
 ## One selection, two audiences
 
@@ -21,8 +21,8 @@ Both audiences may show upward relationships derived directly from visible layer
 
 ## Shared drawing surface
 
-- `agora-model/theme.json` holds warm ink and paper palettes. Accent signals focus, green means pass, amber means missing evidence, red means a failing rule. Violet and pink distinguish agent and person only on private activity views. Label every meaning in words or shapes. Repository identity also has a column name and stable order.
-- Use role colours consistently on screen and in print. Check both modes for readable text, focus rings, low contrast and colour vision differences. No network fonts, analytics or remote assets. Preserve plain terminals. Make the wordmark a separate optional enhancement with its own licence review.
+- `agora-model/theme.json` holds the dark (neon) and light (paper) palettes and the terminal roles. Accent signals focus, green means pass, amber means missing evidence, red means a failing rule. Violet and pink distinguish agent and person only on private activity views. Label every meaning in words or shapes. Repository identity also has a column name and stable order.
+- Use role colours consistently on screen and in print. Check both modes for readable text, focus rings, low contrast and colour vision differences. No network fonts, analytics or remote assets. Preserve plain terminals. The wordmark is optional and carries its own licence (S19).
 - Rust owns selection, layout, labels, edge paths and stable ids. Move selection out of `draft_view.rs` only when a second caller needs it. Every view consumes the same filtered graph and reports omitted relationships. Machine output stays independent of screen size.
 - Golden fixtures cover zero, one and many repositories, repeated names, long Unicode labels, unknown layers, missing evidence, upward use, cross-repository cycles and hidden neighbours. Compare the selected ids with the text query. Inspect at phone, laptop, projector and print widths.
 
