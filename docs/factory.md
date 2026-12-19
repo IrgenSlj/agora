@@ -37,7 +37,11 @@ insufficient to identify tested content. Multiple checkouts of a Git origin prod
 unresolved declaration in the private map. A path match uses the exact checkout. Collection,
 workspace, target, task and reader identity build on this boundary.
 
-Keep the current house floor for existing users. Add an explicit personal profile with advice for optional conventions, preserving hard failures for invalid input and privacy. Make effective policy and coverage visible. No silent downgrade in automation. Test two checkouts of the same origin, an absent project, namespaced ids, same-named packages, and a single-package home project without CI.
+The default `house` profile applies the existing severities. Choosing `check --policy home`
+makes the floor and preferred licence advisory. Layer violations, privacy failures and
+incomplete scans keep their verdicts. The profile is shown in text and JSON. Briefs still
+apply current house graph rules to recorded evidence. The publishing workflow uses the house
+profile and applies the public privacy gate.
 
 ## E22 · Readers and history
 

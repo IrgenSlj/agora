@@ -1,7 +1,7 @@
 //! Small, repeatable handoffs from a verified log. No scan or shared reader position.
 
 use crate::{Failure, log_cmd, write_out};
-use agora_check::{Floor, Report};
+use agora_check::{Floor, Policy, Report};
 use agora_graph::Graph;
 use agora_log::Log;
 use agora_model::NodeId;
@@ -132,7 +132,7 @@ pub(crate) fn run(
             }
         }
     }
-    let report = Report::evaluate(&current, &Floor::builtin(), names, vec![]);
+    let report = Report::evaluate(&current, &Floor::builtin(), names, vec![], Policy::House);
     let mut rows = vec![format!(
         "packages {} · current rules on recorded facts · {} fail · {} warn",
         current.crates_in(name).len(),

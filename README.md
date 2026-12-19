@@ -53,6 +53,10 @@ other commands show what they could read and print a warning.
 publish, including relative source filenames. Local roots, branches and heads stay private.
 `agora log --public` reads it. The preview workflow updates the `watch` branch only with detailed publication enabled.
 
+`agora check` defaults to the `house` policy. For a personal project, use
+`agora check --policy home` to treat the house floor and preferred licence as guidance.
+Architecture and privacy failures still block a check. Both outputs identify the policy used.
+
 Privacy checks inspect the Git index of each selected repository. They flag tracked labs, private
 paths, environment files and credential-shaped filenames, plus missing ignore rules for local
 private paths. Use each repository entry's optional `"private_paths": ["notes", "src/local"]`

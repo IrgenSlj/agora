@@ -1,6 +1,6 @@
 //! `agora check`: runs the checks and prints the findings.
 
-use agora_check::{Floor, Report};
+use agora_check::{Floor, Policy, Report};
 use agora_graph::Graph;
 use agora_model::agora_json::{self, Object, ToJson};
 use agora_model::{Finding, Value};
@@ -30,25 +30,31 @@ pub fn check(
     json: bool,
     style: &Style,
     extra: Vec<Finding>,
+    policy: Policy,
 ) -> (String, bool) {
-    let report = Report::evaluate(graph, &Floor::builtin(), names, extra);
+    let report = Report::evaluate(graph, &Floor::builtin(), names, extra, policy);
     let found: Vec<_> = report.findings.iter().collect();
     let out = if json {
-        render_json(&found, report.fail, report.warn)
+        render_json(&report)
     } else {
-        agora_term::render_check(&found, &report.repos, style)
+        format!(
+            "POLICY {}\n{}",
+            report.policy.name(),
+            agora_term::render_check(&found, &report.repos, style)
+        )
     };
     (out, report.fail > 0)
 }
 
-fn render_json(found: &[&Finding], fail: usize, warn: usize) -> String {
-    let findings: Vec<Value> = found.iter().map(|f| f.to_json()).collect();
+fn render_json(report: &Report<'_>) -> String {
+    let findings: Vec<Value> = report.findings.iter().map(ToJson::to_json).collect();
     let v = Value::Object(
         Object::new()
             .with("v", 1u8)
             .with("findings", findings)
-            .with("fail", fail)
-            .with("warn", warn),
+            .with("policy", report.policy.name())
+            .with("fail", report.fail)
+            .with("warn", report.warn),
     );
     let mut s = agora_json::to_string_pretty(&v);
     s.push('\n');
@@ -88,7 +94,7 @@ mod tests {
 
     #[test]
     fn text_groups_by_repository() {
-        let (out, failed) = check(&graph(), &[], false, &style(), vec![]);
+        let (out, failed) = check(&graph(), &[], false, &style(), vec![], Policy::House);
         assert!(!failed);
         assert!(out.contains("\na\n  x\n    warn  "), "{out}");
         assert!(out.contains("\nb\n  y\n    warn  description  "), "{out}");
@@ -97,14 +103,28 @@ mod tests {
 
     #[test]
     fn names_keep_only_those_repositories() {
-        let (out, _) = check(&graph(), &["b".to_string()], false, &style(), vec![]);
+        let (out, _) = check(
+            &graph(),
+            &["b".to_string()],
+            false,
+            &style(),
+            vec![],
+            Policy::House,
+        );
         assert!(!out.contains("\na\n"), "{out}");
         assert!(out.contains("CHECK 0 fail  1 warn"), "{out}");
     }
 
     #[test]
     fn json_keeps_member_order() {
-        let (out, _) = check(&graph(), &["b".to_string()], true, &style(), vec![]);
+        let (out, _) = check(
+            &graph(),
+            &["b".to_string()],
+            true,
+            &style(),
+            vec![],
+            Policy::House,
+        );
         assert!(
             out.starts_with("{\n  \"v\": 1,\n  \"findings\": ["),
             "{out}"

@@ -66,6 +66,7 @@ when it does not. The exit code is 1 when the chain is broken.
 
 ## `agora check --json` (v 1)
 
+- `policy`: the effective check profile, `house` or `home`.
 - `findings`: `check`, `level` (`fail` or `warn`), `subject` (an id), `message`.
 - `fail`, `warn`: the counts. The exit code is 1 when `fail` is not 0.
 

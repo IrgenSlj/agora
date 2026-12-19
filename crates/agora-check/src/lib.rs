@@ -53,10 +53,50 @@ fn sort_findings(findings: &mut [Finding]) {
     });
 }
 
+/// How strictly to apply the house conventions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Policy {
+    /// Apply every rule with its normal severity.
+    #[default]
+    House,
+    /// Treat the repository floor and preferred licence as guidance.
+    Home,
+}
+
+impl Policy {
+    /// The stable profile name used by the CLI and reports.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::House => "house",
+            Self::Home => "home",
+        }
+    }
+
+    fn apply(self, finding: &mut Finding) {
+        if self == Self::Home && matches!(finding.check.as_str(), "floor" | "licence") {
+            finding.level = Level::Warn;
+        }
+    }
+}
+
+impl std::str::FromStr for Policy {
+    type Err = &'static str;
+
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        match name {
+            "house" => Ok(Self::House),
+            "home" => Ok(Self::Home),
+            _ => Err("choose --policy house or --policy home"),
+        }
+    }
+}
+
 /// The verdict and findings for one repository selection.
 pub struct Report<'a> {
     /// Repository names in configured order.
     pub repos: Vec<&'a str>,
+    /// Effective policy for this verdict.
+    pub policy: Policy,
     /// Findings in deterministic order.
     pub findings: Vec<Finding>,
     /// Findings that make the check fail.
@@ -73,6 +113,7 @@ impl<'a> Report<'a> {
         floor: &Floor,
         selection: &[String],
         extra: Vec<Finding>,
+        policy: Policy,
     ) -> Self {
         let repos: Vec<_> = graph
             .repos()
@@ -88,6 +129,9 @@ impl<'a> Report<'a> {
                 .repository()
                 .is_none_or(|repo| repos.contains(&repo))
         });
+        for finding in &mut findings {
+            policy.apply(finding);
+        }
         sort_findings(&mut findings);
         let fail = findings
             .iter()
@@ -96,6 +140,7 @@ impl<'a> Report<'a> {
         let warn = findings.len() - fail;
         Self {
             repos,
+            policy,
             findings,
             fail,
             warn,
@@ -179,7 +224,13 @@ mod tests {
             &NodeId("repo:parts".into()),
             "path count".into(),
         )];
-        let report = Report::evaluate(&graph, &Floor::builtin(), &["team/app".into()], extra);
+        let report = Report::evaluate(
+            &graph,
+            &Floor::builtin(),
+            &["team/app".into()],
+            extra,
+            Policy::House,
+        );
         assert_eq!(report.repos, ["team/app"]);
         assert!(
             report
@@ -194,6 +245,15 @@ mod tests {
                 .all(|finding| finding.subject.repository() == Some("team/app"))
         );
         assert_eq!(report.fail + report.warn, report.findings.len());
+        let personal = Report::evaluate(
+            &graph,
+            &Floor::builtin(),
+            &["team/app".into()],
+            vec![],
+            Policy::Home,
+        );
+        assert_eq!(personal.fail, 1);
+        assert_eq!(personal.policy, Policy::Home);
     }
 
     #[test]

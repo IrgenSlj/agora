@@ -51,7 +51,7 @@ commands:
   log [--json] [--verify] [--public]
                    list the log entries; --verify checks the hash chain;
                    --public reads the public log
-  check [--json] [<repo>...]
+  check [--json] [--policy house|home] [<repo>...]
                    run the checks; exit 1 when one fails
   catalogue [-o FILE]
                    the public crates as JSON; needs a repository marked public
@@ -107,6 +107,7 @@ struct Args {
     spend: bool,
     waits: bool,
     brief: brief::Options,
+    policy: agora_check::Policy,
     matrix: bool,
     tokens: Option<usize>,
     version: bool,
@@ -138,6 +139,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         spend: false,
         waits: false,
         brief: brief::Options::default(),
+        policy: agora_check::Policy::default(),
         matrix: false,
         tokens: None,
         version: false,
@@ -190,6 +192,15 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
                 } else {
                     a.brief.through = Some(seq);
                 }
+            }
+            Long("policy") if a.command.as_deref() == Some("check") => {
+                a.policy = p
+                    .value()
+                    .map_err(usage)?
+                    .string()
+                    .map_err(usage)?
+                    .parse()
+                    .map_err(|message: &str| Failure::Usage(message.into()))?;
             }
             Long("waits") if a.command.as_deref() == Some("sessions") => a.waits = true,
             Long("allow") if a.command.as_deref() == Some("sessions") => {
@@ -648,7 +659,14 @@ fn run() -> Result<ExitCode, Failure> {
     }
     if command == Some("check") {
         let findings = privacy::inspect(&repos, &args.names, &config.private, home.as_deref());
-        let (out, failed) = check_cmd::check(&graph, &args.names, args.json, &style, findings);
+        let (out, failed) = check_cmd::check(
+            &graph,
+            &args.names,
+            args.json,
+            &style,
+            findings,
+            args.policy,
+        );
         write_out(&out).map_err(Failure::Error)?;
         return Ok(ExitCode::from(u8::from(failed)));
     }

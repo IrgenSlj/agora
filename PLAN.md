@@ -41,7 +41,7 @@ then work side by side; each adds its own command to the shared `agora` binary.
 ## Next
 
 Start with the first open step in the chosen lane. Read its linked section, not the whole plan.
-The engine starts with E26. The screen starts with the S11 verdict and checks S19 font readiness.
+The engine starts with E22 history isolation. The screen starts with the S11 verdict and checks S19 font readiness.
 Keep the existing three-sketch limit. A user decision on a sketch precedes promotion.
 
 The factory should explain which projects a change affects and what evidence is still needed.
@@ -91,9 +91,6 @@ first-class outputs. See [the presentation trial](docs/presentations.md#acceptan
 
 ### Engine lane
 
-- **E26. Policy profiles** (gear 3). With checkout identity in place, keep home and house
-  policies explicit. Test policy identity, scoped checks and incomplete inputs.
-  The check report and package-label validation are shared.
 - **E22. Saved readers** (gear 2). Build on the shipped interval command. First isolate history
   by collection and audience with explicit migration. Then add reader positions, acknowledgements
   and replayable notes. *Done when* two concurrent readers, a clipped note and a restart lose
@@ -233,6 +230,7 @@ dependency.
 One line per step. Git holds the detail.
 
 - **Safety.** Workspace boundaries, explicit configuration, label validation, check ownership.
+- **E26 policy profiles.** House stays the default. Home makes conventions advisory.
 - **E26 checkout identity.** Private revisions, dirty flags, logical grouping and unresolved Git links.
 - **E26 foundation.** One scoped check report, shared package-label validation and a scan module.
 - **E23. Privacy.** Tracked path and ignore checks, bounded text checks and a public export gate.

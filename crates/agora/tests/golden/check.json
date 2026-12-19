@@ -62,6 +62,7 @@
       "message": "fx has no deny.toml. Add it."
     }
   ],
+  "policy": "house",
   "fail": 7,
   "warn": 3
 }

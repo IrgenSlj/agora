@@ -296,7 +296,10 @@ fn check_json_counts_match_the_findings_and_the_exit_code() {
 fn check_text_names_the_repository() {
     let out = agora(&["check", "--plain", "fx"]);
     let text = String::from_utf8(out.stdout).expect("utf-8");
-    assert!(text.starts_with("CHECK  1 repo\n\nfx\n"), "{text}");
+    assert!(
+        text.starts_with("POLICY house\nCHECK  1 repo\n\nfx\n"),
+        "{text}"
+    );
     assert!(text.contains("CHECK 7 fail  3 warn"), "{text}");
     assert!(!text.contains('\x1b'));
 }
@@ -1784,5 +1787,47 @@ fn linked_worktrees_keep_separate_revisions_and_make_git_matches_ambiguous() {
         let out = text(&out.stdout);
         assert!(!out.contains("local-group-marker") && !out.contains("git.revision"));
     }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn home_policy_is_explicit_and_keeps_privacy_and_input_failures() {
+    let dir = scratch("home-policy");
+    let root = workspace(&dir, "project", "sample", "visible");
+    let config = config_of(&dir, &[("home/project", &root, false)]);
+    let check = |args: &[&str]| run(&config, None, args);
+    let home = ["check", "home/project", "--policy", "home", "--json"];
+    let result = check(&home);
+    assert!(result.status.success());
+    let report = text(&result.stdout);
+    assert!(report.contains("\"policy\": \"home\"") && report.contains("\"fail\": 0"));
+    assert!(report.contains("\"check\": \"floor\""));
+    let result = check(&["check", "--json"]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(text(&result.stdout).contains("\"policy\": \"house\""));
+    assert_eq!(check(&["check", "--policy", "typo"]).status.code(), Some(2));
+
+    let good = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    std::fs::write(root.join("Cargo.toml"), "broken").unwrap();
+    let result = check(&home);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    assert!(text(&result.stderr).contains("scan is not complete"));
+    std::fs::write(root.join("Cargo.toml"), good).unwrap();
+    for args in [&["init", "-q"][..], &["add", "-f", "--", ".env"]] {
+        std::fs::write(root.join(".env"), "SAMPLE=test").unwrap();
+        assert!(
+            Command::new("git")
+                .current_dir(&root)
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    let result = check(&home);
+    assert_eq!(result.status.code(), Some(1));
+    let report = text(&result.stdout);
+    assert!(report.contains("privacy.environment-file") && report.contains("\"fail\": 1"));
     std::fs::remove_dir_all(dir).unwrap();
 }
