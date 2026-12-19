@@ -933,6 +933,20 @@ pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &St
     }
 
     out.push('\n');
+    let gaps = graph.unresolved_git_uses();
+    if !gaps.is_empty() {
+        let ambiguous = gaps.iter().filter(|gap| gap.candidates.len() > 1).count();
+        out.push_str(&heading(
+            style,
+            "UNRESOLVED GIT USES",
+            Tone::Amber,
+            &format!(
+                "{} total · {ambiguous} ambiguous · details in agora map --json",
+                gaps.len()
+            ),
+        ));
+        out.push('\n');
+    }
     let violations = graph.layer_violations();
     if violations.is_empty() {
         out.push_str(&heading(

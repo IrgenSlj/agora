@@ -48,21 +48,36 @@ impl Source for Git {
         if let Some(b) = git(dir, &["rev-parse", "--abbrev-ref", "HEAD"])? {
             put("git.branch", json!(b));
         }
-        if let Some(h) = git(dir, &["rev-parse", "--short", "HEAD"])? {
-            put("git.head", json!(h));
-        }
         let status = ask(dir, &["status", "--porcelain"])?;
         if !status.ok {
             return Err(failed("git status", &status));
         }
         put("git.changes", json!(status.stdout.lines().count()));
+        put("git.dirty", json!(!status.stdout.is_empty()));
         let unpushed =
             git(dir, &["rev-list", "--count", "@{u}..HEAD"])?.and_then(|n| n.parse::<u64>().ok());
         put("git.unpushed", unpushed.map_or(Value::Null, |n| json!(n)));
-        if let Some(t) =
-            git(dir, &["log", "-1", "--format=%ct"])?.and_then(|t| t.parse::<u64>().ok())
-        {
-            put("git.last_commit", json!(t));
+        if let Some(commit) = git(
+            dir,
+            &[
+                "log",
+                "-1",
+                "--no-show-signature",
+                "--format=%H%n%h%n%ct",
+                "HEAD",
+                "--",
+            ],
+        )? {
+            let mut fields = commit.lines();
+            if let (Some(revision), Some(short), Some(timestamp)) =
+                (fields.next(), fields.next(), fields.next())
+            {
+                put("git.revision", json!(revision));
+                put("git.head", json!(short));
+                if let Ok(timestamp) = timestamp.parse::<u64>() {
+                    put("git.last_commit", json!(timestamp));
+                }
+            }
         }
         Ok(facts)
     }

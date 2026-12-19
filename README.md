@@ -79,6 +79,11 @@ Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 
 Each repository needs a name of its own. Without the default file, Agora maps the current directory. An explicit `AGORA_CONFIG` must exist. Point each Rust entry at the workspace root. Workspace members and source roots must stay within it.
 
+For more than one checkout of a project, give each entry its own `name` and set the same optional
+`repository` label. Keep using the checkout name to select a package. `status --json` gives
+the full Git revision and dirty flag for each checkout. `map --json` lists ambiguous Git
+dependencies under `unresolved_git`. Path dependencies still use the exact configured folder.
+
 To place crates of a repository Agora only reads, add a `plates` member. A plate is a layer
 number from 0 to 7, or an object with `layer` and an optional `kind`. A crate's own
 `[package.metadata.agora]` always wins over its plate.

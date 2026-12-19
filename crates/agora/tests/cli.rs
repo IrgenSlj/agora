@@ -872,10 +872,12 @@ fn diff_public_logs_the_catalogue_only_in_a_log_of_its_own() {
 /// become `"<varies>"`, so a golden file pins the shape and the stable values.
 fn steady(bytes: &[u8]) -> String {
     use agora_model::agora_json::{self, Object, Value};
-    const VARIES: [&str; 8] = [
+    const VARIES: [&str; 10] = [
         "branch",
         "head",
         "changes",
+        "dirty",
+        "revision",
         "unpushed",
         "last_commit",
         "at",
@@ -1639,5 +1641,148 @@ fn privacy_text_reports_categories_without_values_and_bounds_reads() {
     assert!(text(&run_args(&["catalogue"]).stderr).contains("privacy.content-limit"));
     std::fs::write(root.join("tracked.txt"), "safe").unwrap();
     assert!(run_args(&["catalogue"]).status.success());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn linked_worktrees_keep_separate_revisions_and_make_git_matches_ambiguous() {
+    let dir = scratch("linked-worktrees");
+    let primary = workspace(&dir, "primary", "gear", "visible");
+    let review = dir.join("review");
+    let git = |root: &Path, args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(root)
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", text(&out.stderr));
+        text(&out.stdout)
+    };
+    git(&primary, &["init", "-q"]);
+    git(
+        &primary,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://example.invalid/team/gear.git",
+        ],
+    );
+    git(&primary, &["add", "--all"]);
+    git(&primary, &["commit", "-qm", "start"]);
+    git(
+        &primary,
+        &["worktree", "add", "-qb", "review", review.to_str().unwrap()],
+    );
+    git(&review, &["commit", "--allow-empty", "-qm", "second"]);
+    std::fs::write(review.join("scratch.txt"), "review").unwrap();
+    let app = workspace(&dir, "app", "consumer", "use_it");
+    let manifest = app.join("Cargo.toml");
+    let root_toml = std::fs::read_to_string(&manifest).unwrap();
+    let with_dep = |dep: &str| {
+        std::fs::write(
+            &manifest,
+            format!("{root_toml}\n[dependencies]\ngear={dep}\n"),
+        )
+        .unwrap()
+    };
+    with_dep("{git='https://example.invalid/team/gear.git',branch='main'}");
+    let cfg = config_of(
+        &dir,
+        &[
+            ("gear/main", &primary, true),
+            ("gear/review", &review, true),
+            ("app", &app, true),
+        ],
+    );
+    let raw = std::fs::read_to_string(&cfg).unwrap();
+    let configured = raw.replace(
+        r#""name":"gear/"#,
+        r#""repository":"local-group-marker","name":"gear/"#,
+    );
+    std::fs::write(&cfg, configured).unwrap();
+    let json = |args: &[&str]| {
+        let output = run(&cfg, None, args);
+        assert!(output.status.success(), "{}", text(&output.stderr));
+        agora_model::agora_json::parse_bytes(&output.stdout).unwrap()
+    };
+    let status = json(&["status", "--json"]);
+    let rows = status.get("repos").and_then(|v| v.as_array()).unwrap();
+    for (index, path) in [&primary, &review].into_iter().enumerate() {
+        let rev = git(path, &["rev-parse", "HEAD"]);
+        assert_eq!(
+            rows[index].get("revision").and_then(|v| v.as_str()),
+            Some(rev.trim())
+        );
+        assert_eq!(
+            rows[index].get("repository").and_then(|v| v.as_str()),
+            Some("local-group-marker")
+        );
+        assert_eq!(
+            rows[index].get("dirty").and_then(|v| v.as_bool()),
+            Some(index == 1)
+        );
+    }
+    let map = json(&["map", "--json"]);
+    let gaps = map
+        .get("unresolved_git")
+        .and_then(|v| v.as_array())
+        .unwrap();
+    assert_eq!(gaps.len(), 1);
+    assert!(text(&run(&cfg, None, &["map", "--plain"]).stdout).contains("1 ambiguous"));
+    assert_eq!(
+        gaps[0].get("reason").and_then(|v| v.as_str()),
+        Some("ambiguous")
+    );
+    assert_eq!(
+        gaps[0].get("candidates"),
+        Some(&agora_model::json!(["repo:gear/main", "repo:gear/review"]))
+    );
+    let edges = map.get("edges").and_then(|v| v.as_array()).unwrap();
+    let edge_to = |from: &str, to: &str, edges: &[agora_model::Value]| {
+        edges.iter().any(|e| {
+            e.get("from").and_then(|v| v.as_str()) == Some(from)
+                && e.get("to").and_then(|v| v.as_str()) == Some(to)
+        })
+    };
+    assert!(!edge_to(
+        "crate:app/consumer",
+        "crate:gear/main/gear",
+        edges
+    ));
+    assert!(!edge_to(
+        "crate:app/consumer",
+        "crate:gear/review/gear",
+        edges
+    ));
+
+    with_dep("{path='../review'}");
+    let map = json(&["map", "--json"]);
+    let edges = map.get("edges").and_then(|v| v.as_array()).unwrap();
+    assert!(edge_to(
+        "crate:app/consumer",
+        "crate:gear/review/gear",
+        edges
+    ));
+    assert!(!edge_to(
+        "crate:app/consumer",
+        "crate:gear/main/gear",
+        edges
+    ));
+    let state = dir.join("state");
+    for args in PUBLIC {
+        let out = run(&cfg, Some(&state), args);
+        assert!(out.status.success(), "{args:?}: {}", text(&out.stderr));
+        let out = text(&out.stdout);
+        assert!(!out.contains("local-group-marker") && !out.contains("git.revision"));
+    }
     std::fs::remove_dir_all(dir).unwrap();
 }

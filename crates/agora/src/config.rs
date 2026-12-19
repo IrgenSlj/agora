@@ -13,6 +13,7 @@ pub struct Config {
     pub plates: Vec<Plate>,
     pub font: Option<PathBuf>,
     pub private: BTreeMap<String, Vec<String>>,
+    pub repositories: BTreeMap<String, String>,
     /// The names of the repositories marked public.
     pub public: Vec<String>,
     /// Folders of agent session records; read only once the user grants each.
@@ -69,6 +70,7 @@ struct Entry {
     name: String,
     path: String,
     public: bool,
+    repository: Option<String>,
     private: Vec<String>,
 }
 
@@ -157,8 +159,19 @@ impl FromJson for Entry {
                 .in_key("private_paths"));
             }
         }
+        let repository = o.opt::<String>("repository")?;
+        if repository
+            .as_ref()
+            .is_some_and(|id| id.trim().is_empty() || id.chars().any(char::is_control))
+        {
+            return Err(
+                FromJsonError::new("expected a nonempty logical repository name")
+                    .in_key("repository"),
+            );
+        }
         Ok(Entry {
             private,
+            repository,
             name: o.req("name")?,
             path: o.req("path")?,
             public: o.opt::<bool>("public")?.unwrap_or(false),
@@ -197,6 +210,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
             repos: vec![repo(name, cwd.to_path_buf())],
             plates: Vec::new(),
             private: BTreeMap::new(),
+            repositories: BTreeMap::new(),
             font: None,
             public: Vec::new(),
             sessions: Vec::new(),
@@ -227,8 +241,19 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
             (e.name.clone(), paths.into_iter().collect())
         })
         .collect();
+    let repositories = file
+        .repos
+        .iter()
+        .filter_map(|entry| {
+            entry
+                .repository
+                .as_ref()
+                .map(|logical| (entry.name.clone(), logical.clone()))
+        })
+        .collect();
     Ok(Config {
         private,
+        repositories,
         repos: file
             .repos
             .into_iter()

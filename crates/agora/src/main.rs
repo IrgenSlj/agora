@@ -258,6 +258,15 @@ fn status_json(graph: &Graph, problems: &[Problem]) -> Value {
             Value::Object(
                 Object::new()
                     .with("name", &r.name)
+                    .with(
+                        "repository",
+                        r.attrs
+                            .get("config.repository")
+                            .and_then(Value::as_str)
+                            .unwrap_or(&r.name),
+                    )
+                    .with("revision", get("git.revision"))
+                    .with("dirty", get("git.dirty"))
                     .with("branch", get("git.branch"))
                     .with("head", get("git.head"))
                     .with("changes", get("git.changes"))
@@ -309,11 +318,30 @@ fn map_json(graph: &Graph, problems: &[Problem]) -> Value {
         .map(|(a, b)| Value::Object(Object::new().with("from", a).with("to", b)))
         .collect();
     let edges: Vec<Value> = graph.edges().iter().map(ToJson::to_json).collect();
+    let unresolved_git = graph
+        .unresolved_git_uses()
+        .iter()
+        .map(|gap| {
+            let reason = match gap.candidates.len() {
+                0 => "unmapped",
+                1 => "package_missing",
+                _ => "ambiguous",
+            };
+            Value::Object(
+                Object::new()
+                    .with("from", &gap.from)
+                    .with("package", &gap.package)
+                    .with("reason", reason)
+                    .with("candidates", &gap.candidates),
+            )
+        })
+        .collect::<Vec<_>>();
     Value::Object(
         Object::new()
             .with("v", 1u8)
             .with("nodes", nodes)
             .with("edges", edges)
+            .with("unresolved_git", unresolved_git)
             .with("violations", violations)
             .with("coverage", coverage(problems))
             .with("stray_plates", stray_json(graph))
@@ -544,6 +572,17 @@ fn run() -> Result<ExitCode, Failure> {
     facts.extend(plates);
     if wants_public {
         scan::redact(&mut problems);
+    } else {
+        let at = now_rfc3339();
+        facts.extend(config.repositories.iter().map(|(checkout, logical)| {
+            Fact::new(
+                &format!("repo:{checkout}"),
+                "config.repository",
+                json!(logical),
+                "config",
+                &at,
+            )
+        }));
     }
     match command {
         Some("diff" | "catalogue") => require_complete(&problems, &names)?,

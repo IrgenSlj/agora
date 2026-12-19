@@ -58,6 +58,7 @@
   ],
   "plate_conflicts": [],
   "stray_plates": [],
+  "unresolved_git": [],
   "v": 1,
   "violations": []
 }

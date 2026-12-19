@@ -30,7 +30,12 @@ come from one report in `agora-check`. Terminal, JSON and brief consume its verd
 check retains relationships to unselected providers. Configuration and manifests share vocabulary
 validation. Live scans and log-only briefs use different inputs to the same graph rules.
 
-Give each collection a stable identity. Separate it from the logical repository, checkout, workspace root, package, target, task and reader. A Git origin can match several checkouts. Preserve ambiguity. Use a full revision and a dirty marker in private evidence. A count of changed files is insufficient to identify tested content.
+The configured name is the checkout id used in package addresses and existing history. The
+optional logical repository label groups related checkouts without changing those addresses.
+Private status records the full Git revision and dirty flag. A count of changed files is
+insufficient to identify tested content. Multiple checkouts of a Git origin produce an
+unresolved declaration in the private map. A path match uses the exact checkout. Collection,
+workspace, target, task and reader identity build on this boundary.
 
 Keep the current house floor for existing users. Add an explicit personal profile with advice for optional conventions, preserving hard failures for invalid input and privacy. Make effective policy and coverage visible. No silent downgrade in automation. Test two checkouts of the same origin, an absent project, namespaced ids, same-named packages, and a single-package home project without CI.
 

@@ -25,7 +25,9 @@ repository and their messages give counts and remedies. They omit matching text 
 
 ## `agora status --json` (v 1)
 
-- `repos`: one per repository: `name`, `branch`, `head`, `changes`, `unpushed`, `last_commit`
+- `repos`: one per configured checkout. `repository` is the logical repository label and
+  defaults to `name`. `revision` and `dirty` are the full Git object id and worktree dirty flag,
+  or `null` when unavailable. The remaining fields are `name`, `branch`, `head`, `changes`, `unpushed`, `last_commit`
   (as git gives them, or `null`), `crates`, `labelled` (crates with a layer), `described`
   (crates with a description), `missing` (the folder is not there).
 - `stray_plates`: ids of configured plates that match no crate.
@@ -36,6 +38,9 @@ repository and their messages give counts and remedies. They omit matching text 
 
 - `nodes`: `id`, `kind`, `name`, `repo`, `layer` (or `null`), `description` (or `null`), `items`.
 - `edges`: `from`, `to`, `kind` (`uses` or `contains`).
+- `unresolved_git`: Git declarations without a single local match. Each has `from`,
+  `package`, `reason` (`unmapped`, `package_missing`, or `ambiguous`), and candidate checkout
+  ids. The URL and local paths are omitted. An unresolved declaration has no `uses` edge.
 - `violations`: `from`, `to`: uses that point up the layers.
 - `stray_plates`, `plate_conflicts`: as in `status`.
 

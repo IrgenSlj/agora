@@ -20,6 +20,18 @@ pub struct Graph {
     depths: Vec<usize>,
     stray: Vec<NodeId>,
     conflicts: Vec<(NodeId, u8, u8)>,
+    unresolved_git: Vec<GitUseGap>,
+}
+
+/// A Git dependency declaration the local graph could not match to one package.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct GitUseGap {
+    /// Package that declared the dependency.
+    pub from: NodeId,
+    /// Requested package as declared in Cargo metadata.
+    pub package: String,
+    /// Configured checkout ids with a matching origin, sorted.
+    pub candidates: Vec<NodeId>,
 }
 
 /// Kinds of target that make a crate a library.
@@ -148,35 +160,57 @@ impl Graph {
                 });
             }
         }
-        for (from, dep) in pending_git {
-            if let Some(to) = g.published(dep) {
-                g.one_less_outside(&from);
-                g.edges.push(Edge {
-                    from,
-                    to,
-                    kind: EdgeKind::Uses,
-                });
-            }
-        }
+        g.resolve_git(pending_git);
         g.index_edges();
         g.depths = g.local_depths();
         g
     }
 
-    /// The mapped crate a Git dependency, `address#crate`, points at. `None` when no mapped
-    /// repository has that address, or more than one has: then it is not known which is meant.
-    fn published(&self, dep: &str) -> Option<NodeId> {
-        let (address, name) = dep.rsplit_once('#')?;
-        let here = |n: &&Node| {
-            let at = n.attrs.get("remote.address").and_then(Value::as_str);
-            n.id.is_repo() && at == Some(address)
-        };
-        let mut homes = self.nodes.iter().filter(here);
-        let (home, None) = (homes.next()?, homes.next()) else {
-            return None;
-        };
-        let id = NodeId(format!("crate:{}/{name}", home.repo));
-        self.index.contains_key(&id).then_some(id)
+    fn resolve_git(&mut self, pending: Vec<(NodeId, &str)>) {
+        let mut by_origin: HashMap<String, Vec<NodeId>> = HashMap::new();
+        for repo in self.repos() {
+            if let Some(origin) = repo.attrs.get("remote.address").and_then(Value::as_str) {
+                by_origin
+                    .entry(origin.to_owned())
+                    .or_default()
+                    .push(repo.id.clone());
+            }
+        }
+        for candidates in by_origin.values_mut() {
+            candidates.sort();
+        }
+        for (from, dep) in pending {
+            let Some((origin, package)) = dep.rsplit_once('#') else {
+                continue;
+            };
+            let candidates = by_origin.get(origin).map_or(&[][..], Vec::as_slice);
+            if let [checkout] = candidates
+                && let Some(name) = checkout.repository()
+            {
+                let to = NodeId(format!("crate:{name}/{package}"));
+                if self.index.contains_key(&to) {
+                    self.one_less_outside(&from);
+                    self.edges.push(Edge {
+                        from,
+                        to,
+                        kind: EdgeKind::Uses,
+                    });
+                    continue;
+                }
+            }
+            self.unresolved_git.push(GitUseGap {
+                from,
+                package: package.to_owned(),
+                candidates: candidates.to_vec(),
+            });
+        }
+        self.unresolved_git.sort();
+        self.unresolved_git.dedup();
+    }
+
+    /// Git declarations whose origin or package could not be matched locally.
+    pub fn unresolved_git_uses(&self) -> &[GitUseGap] {
+        &self.unresolved_git
     }
 
     /// Cargo counts a Git dependency as outside; one that is on the map is not.

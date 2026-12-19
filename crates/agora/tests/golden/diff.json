@@ -273,6 +273,14 @@
     {
       "v": 1,
       "subject": "repo:fx",
+      "key": "git.dirty",
+      "value": "<varies>",
+      "source": "git",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
       "key": "git.head",
       "value": "<varies>",
       "source": "git",
@@ -282,6 +290,14 @@
       "v": 1,
       "subject": "repo:fx",
       "key": "git.last_commit",
+      "value": "<varies>",
+      "source": "git",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "git.revision",
       "value": "<varies>",
       "source": "git",
       "at": "<varies>"

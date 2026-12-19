@@ -91,10 +91,9 @@ first-class outputs. See [the presentation trial](docs/presentations.md#acceptan
 
 ### Engine lane
 
-- **E26. Checkout identity and policy** (gear 3). Start with a logical repository and two
-  linked checkouts. Preserve both in private evidence and keep ambiguous links visible. Keep
-  named home and house policies explicit. Test policy identity and incomplete inputs.
-  The check report and package-label validation are shared. Scan execution lives in its own module.
+- **E26. Policy profiles** (gear 3). With checkout identity in place, keep home and house
+  policies explicit. Test policy identity, scoped checks and incomplete inputs.
+  The check report and package-label validation are shared.
 - **E22. Saved readers** (gear 2). Build on the shipped interval command. First isolate history
   by collection and audience with explicit migration. Then add reader positions, acknowledgements
   and replayable notes. *Done when* two concurrent readers, a clipped note and a restart lose
@@ -234,6 +233,7 @@ dependency.
 One line per step. Git holds the detail.
 
 - **Safety.** Workspace boundaries, explicit configuration, label validation, check ownership.
+- **E26 checkout identity.** Private revisions, dirty flags, logical grouping and unresolved Git links.
 - **E26 foundation.** One scoped check report, shared package-label validation and a scan module.
 - **E23. Privacy.** Tracked path and ignore checks, bounded text checks and a public export gate.
   The privacy contract records what the scan covers.

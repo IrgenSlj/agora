@@ -10,11 +10,14 @@
       "changes": "<varies>",
       "crates": 2,
       "described": 1,
+      "dirty": "<varies>",
       "head": "<varies>",
       "labelled": 1,
       "last_commit": "<varies>",
       "missing": false,
       "name": "fx",
+      "repository": "fx",
+      "revision": "<varies>",
       "unpushed": "<varies>"
     }
   ],
