@@ -1,9 +1,9 @@
 //! `agora check`: runs the checks and prints the findings.
 
-use agora_check::Floor;
+use agora_check::{Floor, Report};
 use agora_graph::Graph;
 use agora_model::agora_json::{self, Object, ToJson};
-use agora_model::{Finding, Level, Value};
+use agora_model::{Finding, Value};
 use agora_term::Style;
 
 /// The names that are not known repositories, as one message that lists the known ones.
@@ -31,30 +31,14 @@ pub fn check(
     style: &Style,
     extra: Vec<Finding>,
 ) -> (String, bool) {
-    let mut all = agora_check::run_all(graph, &Floor::builtin());
-    all.extend(extra);
-    let repos: Vec<&str> = graph
-        .repos()
-        .iter()
-        .map(|r| r.name.as_str())
-        .filter(|r| names.is_empty() || names.iter().any(|n| n == r))
-        .collect();
-    let found: Vec<&Finding> = all
-        .iter()
-        .filter(|f| {
-            f.subject
-                .repository()
-                .is_none_or(|repo| repos.contains(&repo))
-        })
-        .collect();
-    let fail = found.iter().filter(|f| f.level == Level::Fail).count();
-    let warn = found.len() - fail;
+    let report = Report::evaluate(graph, &Floor::builtin(), names, extra);
+    let found: Vec<_> = report.findings.iter().collect();
     let out = if json {
-        render_json(&found, fail, warn)
+        render_json(&found, report.fail, report.warn)
     } else {
-        agora_term::render_check(&found, &repos, style)
+        agora_term::render_check(&found, &report.repos, style)
     };
-    (out, fail > 0)
+    (out, report.fail > 0)
 }
 
 fn render_json(found: &[&Finding], fail: usize, warn: usize) -> String {

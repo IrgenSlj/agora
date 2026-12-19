@@ -25,7 +25,10 @@ Git history and other forms of secrets are outside its coverage.
 
 ## E26 · Identity, coverage and policy
 
-Use one Rust workspace. Introduce modules inside existing crates. Keep wire ids stable and parse their owner in `agora-model`. Move selection, findings, counts and verdicts into one report in `agora-check`. Terminal and JSON consume that report. A scoped check must retain relationships to unselected providers. Validate package kind and layer with one vocabulary function for both configuration and manifests.
+Use one Rust workspace. Introduce modules inside existing crates. Keep wire ids stable and parse their owner in `agora-model`. Selection, findings and counts now
+come from one report in `agora-check`. Terminal, JSON and brief consume its verdict. A scoped
+check retains relationships to unselected providers. Configuration and manifests share vocabulary
+validation. Live scans and log-only briefs use different inputs to the same graph rules.
 
 Give each collection a stable identity. Separate it from the logical repository, checkout, workspace root, package, target, task and reader. A Git origin can match several checkouts. Preserve ambiguity. Use a full revision and a dirty marker in private evidence. A count of changed files is insufficient to identify tested content.
 

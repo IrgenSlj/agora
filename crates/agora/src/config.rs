@@ -174,13 +174,11 @@ fn read_plate(plate: &Value, vocab: &Vocab) -> Result<(u8, Option<String>), From
         }
         other => (other.clone(), None),
     };
-    let layer = layer
-        .as_u64()
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|n| *n <= 7)
+    let layer = vocab
+        .package_layer(&layer)
         .ok_or_else(|| FromJsonError::new("layer must be 0 to 7"))?;
     if let Some(k) = &kind
-        && (k == "repo" || vocab.kind(k).is_none())
+        && !vocab.is_package_kind(k)
     {
         return Err(FromJsonError::new(format!("unknown kind {k}")).in_key("kind"));
     }

@@ -10,6 +10,7 @@ mod dupes_cmd;
 mod find_cmd;
 mod log_cmd;
 mod privacy;
+mod scan;
 mod sessions_cmd;
 mod spend;
 
@@ -17,8 +18,8 @@ use agora_graph::Graph;
 use agora_layout::StackLayout;
 use agora_model::agora_json::{self, Object, ToJson};
 use agora_model::{Fact, NodeId, Value, Vocab, json, now_rfc3339};
-use agora_source::{RepoConfig, Source};
 use agora_term::{ScanSummary, Style};
+use scan::{Problem, Scan, require_complete};
 use std::ffi::OsString;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -224,94 +225,10 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
     Ok(a)
 }
 
-/// Something a scan could not read. The facts it would have given are missing.
-struct Problem {
-    repo: String,
-    /// The source that failed, or `None` when the repository's folder cannot be read.
-    source: Option<&'static str>,
-    /// What to tell the person.
-    line: String,
-}
-
-/// What a scan found, and what it could not read.
-#[derive(Default)]
-struct Scan {
-    facts: Vec<Fact>,
-    problems: Vec<Problem>,
-}
-
 /// The sources public output is made from.
 const PUBLIC_SOURCES: [&str; 1] = ["remote"];
 /// The sources the checks read.
 const CHECK_SOURCES: [&str; 3] = ["cargo", "files", "remote"];
-
-/// Bound concurrent processes while preserving configuration order.
-fn scan(repos: &[RepoConfig], sources: &[Box<dyn Source + Send + Sync>]) -> Scan {
-    let mut all = Scan::default();
-    let limit = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
-    for batch in repos.chunks(limit) {
-        std::thread::scope(|s| {
-            let handles: Vec<_> = batch
-                .iter()
-                .map(|repo| s.spawn(move || scan_repo(sources, repo)))
-                .collect();
-            for handle in handles {
-                let one = handle.join().expect("a scan thread does not panic");
-                all.facts.extend(one.facts);
-                all.problems.extend(one.problems);
-            }
-        });
-    }
-    all
-}
-
-fn scan_repo(sources: &[Box<dyn Source + Send + Sync>], repo: &RepoConfig) -> Scan {
-    let mut out = Scan::default();
-    if let Err(e) = std::fs::read_dir(&repo.path) {
-        out.problems.push(Problem {
-            repo: repo.name.clone(),
-            source: None,
-            line: format!("cannot read {}: {}: {e}", repo.name, repo.path.display()),
-        });
-    }
-    for source in sources {
-        match source.scan(repo) {
-            Ok(f) => out.facts.extend(f),
-            Err(e) => {
-                out.facts.push(Fact::new(
-                    &format!("repo:{}", repo.name),
-                    &format!("{}.error", source.name()),
-                    json!(e.to_string()),
-                    source.name(),
-                    &now_rfc3339(),
-                ));
-                out.problems.push(Problem {
-                    repo: repo.name.clone(),
-                    source: Some(source.name()),
-                    line: format!("{} could not read {}: {e}", source.name(), repo.name),
-                });
-            }
-        }
-    }
-    out
-}
-
-/// Refuses a scan with a problem in a source the command needs. A published page, a log entry
-/// or a verdict made from part of the facts would be wrong without saying so.
-fn require_complete(problems: &[Problem], needs: &[&str]) -> Result<(), Failure> {
-    let lines: Vec<&str> = problems
-        .iter()
-        .filter(|p| p.source.is_none_or(|s| needs.contains(&s)))
-        .map(|p| p.line.as_str())
-        .collect();
-    if lines.is_empty() {
-        return Ok(());
-    }
-    Err(Failure::Error(format!(
-        "the scan is not complete, so there is no result\n  {}",
-        lines.join("\n  ")
-    )))
-}
 
 fn coverage(problems: &[Problem]) -> Value {
     let failures = problems
@@ -622,23 +539,12 @@ fn run() -> Result<ExitCode, Failure> {
     let names: Vec<&str> = sources.iter().map(|s| s.name()).collect();
     let Scan {
         mut facts,
-        problems,
-    } = scan(&repos, &sources);
+        mut problems,
+    } = scan::scan(&repos, &sources);
     facts.extend(plates);
-    let problems = if wants_public {
-        problems
-            .into_iter()
-            .map(|mut p| {
-                p.line = match p.source {
-                    Some(source) => format!("{source} could not read {}", p.repo),
-                    None => format!("cannot read {}", p.repo),
-                };
-                p
-            })
-            .collect()
-    } else {
-        problems
-    };
+    if wants_public {
+        scan::redact(&mut problems);
+    }
     match command {
         Some("diff" | "catalogue") => require_complete(&problems, &names)?,
         Some("draw") if args.public => require_complete(&problems, &names)?,

@@ -1,10 +1,10 @@
 //! Small, repeatable handoffs from a verified log. No scan or shared reader position.
 
 use crate::{Failure, log_cmd, write_out};
-use agora_check::{Floor, run_all};
+use agora_check::{Floor, Report};
 use agora_graph::Graph;
 use agora_log::Log;
-use agora_model::{Level, NodeId};
+use agora_model::NodeId;
 use agora_source::RepoConfig;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -132,17 +132,12 @@ pub(crate) fn run(
             }
         }
     }
-    let findings = run_all(&current, &Floor::builtin());
-    let mine: Vec<_> = findings
-        .iter()
-        .filter(|f| f.subject.repository() == Some(name.as_str()))
-        .collect();
-    let failures = mine.iter().filter(|f| f.level == Level::Fail).count();
+    let report = Report::evaluate(&current, &Floor::builtin(), names, vec![]);
     let mut rows = vec![format!(
         "packages {} · current rules on recorded facts · {} fail · {} warn",
         current.crates_in(name).len(),
-        failures,
-        mine.len() - failures
+        report.fail,
+        report.warn
     )];
     let paths = addresses(&repo.path);
     if !paths.is_empty() {

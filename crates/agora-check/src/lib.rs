@@ -33,13 +33,74 @@ pub fn all() -> Vec<Box<dyn Check>> {
     ]
 }
 
-/// Runs every check. Findings are sorted by subject, then check, then message.
+/// Runs every graph check in deterministic order.
 pub fn run_all(graph: &Graph, floor: &Floor) -> Vec<Finding> {
-    let mut found: Vec<Finding> = all().iter().flat_map(|c| c.run(graph, floor)).collect();
-    found.sort_by(|a, b| {
+    let mut findings = evaluate(graph, floor);
+    sort_findings(&mut findings);
+    findings
+}
+
+fn evaluate(graph: &Graph, floor: &Floor) -> Vec<Finding> {
+    all()
+        .iter()
+        .flat_map(|check| check.run(graph, floor))
+        .collect()
+}
+
+fn sort_findings(findings: &mut [Finding]) {
+    findings.sort_by(|a, b| {
         (&a.subject, &a.check, &a.message).cmp(&(&b.subject, &b.check, &b.message))
     });
-    found
+}
+
+/// The verdict and findings for one repository selection.
+pub struct Report<'a> {
+    /// Repository names in configured order.
+    pub repos: Vec<&'a str>,
+    /// Findings in deterministic order.
+    pub findings: Vec<Finding>,
+    /// Findings that make the check fail.
+    pub fail: usize,
+    /// Advisory findings.
+    pub warn: usize,
+}
+
+impl<'a> Report<'a> {
+    /// Apply the floor to the full graph, then filter the findings to the selected owners.
+    /// Additional evidence supplies findings from checks that do not use the graph.
+    pub fn evaluate(
+        graph: &'a Graph,
+        floor: &Floor,
+        selection: &[String],
+        extra: Vec<Finding>,
+    ) -> Self {
+        let repos: Vec<_> = graph
+            .repos()
+            .into_iter()
+            .map(|repo| repo.name.as_str())
+            .filter(|repo| selection.is_empty() || selection.iter().any(|name| name == repo))
+            .collect();
+        let mut findings = evaluate(graph, floor);
+        findings.extend(extra);
+        findings.retain(|finding| {
+            finding
+                .subject
+                .repository()
+                .is_none_or(|repo| repos.contains(&repo))
+        });
+        sort_findings(&mut findings);
+        let fail = findings
+            .iter()
+            .filter(|finding| finding.level == Level::Fail)
+            .count();
+        let warn = findings.len() - fail;
+        Self {
+            repos,
+            findings,
+            fail,
+            warn,
+        }
+    }
 }
 
 /// Builds a finding.
@@ -97,6 +158,43 @@ mod tests {
     use super::testing::*;
     use super::*;
     use agora_model::json;
+
+    #[test]
+    fn report_filters_findings_after_cross_repository_evaluation() {
+        let facts = [
+            fact("crate:team/app/use", "cargo.layer", json!(1)),
+            fact("crate:team/app/use", "cargo.uses", json!("crate:parts/lib")),
+            fact("crate:parts/lib", "cargo.layer", json!(2)),
+        ];
+        let graph = Graph::from_facts(
+            &facts,
+            &[
+                ("team/app".into(), "/app".into()),
+                ("parts".into(), "/parts".into()),
+            ],
+        );
+        let extra = vec![finding(
+            "privacy.fixture",
+            Level::Fail,
+            &NodeId("repo:parts".into()),
+            "path count".into(),
+        )];
+        let report = Report::evaluate(&graph, &Floor::builtin(), &["team/app".into()], extra);
+        assert_eq!(report.repos, ["team/app"]);
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.check == "layer-rule")
+        );
+        assert!(
+            report
+                .findings
+                .iter()
+                .all(|finding| finding.subject.repository() == Some("team/app"))
+        );
+        assert_eq!(report.fail + report.warn, report.findings.len());
+    }
 
     #[test]
     fn run_all_is_sorted_and_clean_input_is_quiet() {

@@ -225,6 +225,17 @@ impl Vocab {
         self.kinds.iter().find(|k| k.id == id)
     }
 
+    /// Validate a package layer from either a manifest or a configured plate.
+    pub fn package_layer(&self, value: &Value) -> Option<u8> {
+        let number = u8::try_from(value.as_u64()?).ok()?;
+        self.layer(number).map(|layer| layer.n)
+    }
+
+    /// Repository is a structural kind and is reserved for repository nodes.
+    pub fn is_package_kind(&self, id: &str) -> bool {
+        id != "repo" && self.kind(id).is_some()
+    }
+
     /// Finds a layer by number.
     pub fn layer(&self, n: u8) -> Option<&LayerDef> {
         self.layers.iter().find(|l| l.n == n)

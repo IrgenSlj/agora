@@ -142,12 +142,7 @@ impl Cargo {
             }
             let plate = field(field(p, "metadata"), "agora");
             if let Some(value) = plate.get("layer") {
-                if value
-                    .as_u64()
-                    .and_then(|n| u8::try_from(n).ok())
-                    .and_then(|n| vocab.layer(n))
-                    .is_none()
-                {
+                if vocab.package_layer(value).is_none() {
                     return Err(SourceError::Parse(format!(
                         "{name} has an invalid Agora layer"
                     )));
@@ -155,10 +150,7 @@ impl Cargo {
                 put("cargo.layer", value.clone());
             }
             if let Some(value) = plate.get("kind") {
-                if value
-                    .as_str()
-                    .is_none_or(|k| k == "repo" || vocab.kind(k).is_none())
-                {
+                if value.as_str().is_none_or(|k| !vocab.is_package_kind(k)) {
                     return Err(SourceError::Parse(format!(
                         "{name} has an invalid Agora kind"
                     )));
