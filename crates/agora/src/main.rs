@@ -1,6 +1,7 @@
 //! The agora command.
 #![forbid(unsafe_code)]
 
+mod brief;
 mod catalogue_cmd;
 mod check_cmd;
 mod config;
@@ -43,6 +44,8 @@ commands:
                    scan, show what changed since the last entry, append one;
                    --public logs only what the catalogue may publish, in a
                    log of its own
+  brief <repo> [--since N] [--through N] [--full]
+                   private handoff from the verified log, latest entry by default
   log [--json] [--verify] [--public]
                    list the log entries; --verify checks the hash chain;
                    --public reads the public log
@@ -69,7 +72,8 @@ An unknown command runs `agora-<command>` from PATH, if there is one.";
 
 /// The commands built in; any other name runs `agora-<name>` from PATH. `draft`
 /// is hidden: it holds work in the develop gear and is left out of the help.
-const BUILTIN: [&str; 12] = [
+const BUILTIN: [&str; 13] = [
+    "brief",
     "status",
     "map",
     "show",
@@ -100,6 +104,7 @@ struct Args {
     allow: Vec<PathBuf>,
     spend: bool,
     waits: bool,
+    brief: brief::Options,
     matrix: bool,
     tokens: Option<usize>,
     version: bool,
@@ -130,6 +135,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         allow: Vec::new(),
         spend: false,
         waits: false,
+        brief: brief::Options::default(),
         matrix: false,
         tokens: None,
         version: false,
@@ -169,6 +175,20 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
                         .map_err(|_| Failure::Usage("--tokens needs a number".into()))?,
                 );
             }
+            Long("full") if a.command.as_deref() == Some("brief") => a.brief.full = true,
+            Long(key @ ("since" | "through")) if a.command.as_deref() == Some("brief") => {
+                let key = key.to_owned();
+                let seq = p
+                    .value()
+                    .map_err(usage)?
+                    .parse()
+                    .map_err(|_| Failure::Usage(format!("--{key} needs an entry number")))?;
+                if key == "since" {
+                    a.brief.since = Some(seq);
+                } else {
+                    a.brief.through = Some(seq);
+                }
+            }
             Long("waits") if a.command.as_deref() == Some("sessions") => a.waits = true,
             Long("allow") if a.command.as_deref() == Some("sessions") => {
                 a.allow.push(PathBuf::from(p.value().map_err(usage)?));
@@ -185,7 +205,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
             Value(v)
                 if matches!(
                     a.command.as_deref(),
-                    Some("show" | "check" | "dupes" | "find" | "sessions" | "draft")
+                    Some("brief" | "show" | "check" | "dupes" | "find" | "sessions" | "draft")
                 ) =>
             {
                 a.names.push(v.string().map_err(usage)?);
@@ -500,7 +520,7 @@ fn run() -> Result<ExitCode, Failure> {
             "--public belongs to the draw, diff and log commands".into(),
         ));
     }
-    if args.json && matches!(command, None | Some("draw")) {
+    if args.json && matches!(command, None | Some("draw" | "brief")) {
         return Err(Failure::Usage(
             "--json has no shape here: see docs/json.md for the commands that take it".into(),
         ));
@@ -537,6 +557,9 @@ fn run() -> Result<ExitCode, Failure> {
     let config =
         config::load(config_path.as_deref(), home.as_deref(), &cwd).map_err(Failure::Error)?;
     let mut repos = config.repos;
+    if command == Some("brief") {
+        return brief::run(&repos, &args.names, &args.brief);
+    }
     if command == Some("sessions") {
         let home = home.as_deref();
         let allow: Vec<PathBuf> = args

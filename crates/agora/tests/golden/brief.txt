@@ -1,0 +1,6 @@
+PRIVATE · log (1, 2]
+Repository  org/app
+packages 1 · current rules on recorded facts · 10 fail · 3 warn
+Local now  lab/research/INDEX.md
+Uses  crate:kit/kit  rust.items rust.lines
+Here  crate:org/app/app  cargo.uses_path

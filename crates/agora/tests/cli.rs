@@ -1373,3 +1373,60 @@ fn public_preview_is_structural_and_local_is_explicit_or_default() {
         Some(2)
     );
 }
+
+#[test]
+fn briefs_replay_removed_providers_without_scanning_or_consuming_changes() {
+    let dir = scratch("handoff");
+    let app = workspace(&dir, "app", "app", "run");
+    let kit = workspace(&dir, "kit", "kit", "first");
+    let extra = workspace(&dir, "extra", "unrelated", "elsewhere");
+    let config = config_of(
+        &dir,
+        &[
+            ("org/app", &app, false),
+            ("kit", &kit, false),
+            ("extra", &extra, false),
+        ],
+    );
+    let state = dir.join("state");
+    let run_args = |args: &[&str]| run(&config, Some(&state), args);
+    let diff = || assert!(run_args(&["diff", "--json"]).status.success());
+    let index = app.join("lab/research/INDEX.md");
+    std::fs::create_dir_all(index.parent().unwrap()).unwrap();
+    std::fs::write(&index, "private-marker").unwrap();
+    let manifest = app.join("Cargo.toml");
+    let plain = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        &manifest,
+        format!("{plain}\n[dependencies]\nkit={{path='../kit'}}\n"),
+    )
+    .unwrap();
+    diff();
+    std::fs::write(&manifest, plain).unwrap();
+    std::fs::write(kit.join("src/lib.rs"), "pub fn next() {}").unwrap();
+    std::fs::write(extra.join("src/lib.rs"), "pub fn invisible() {}").unwrap();
+    diff();
+    let args = ["brief", "org/app", "--since", "1", "--through", "2"];
+    let result = run_args(&args);
+    assert!(result.status.success(), "{}", text(&result.stderr));
+    let out = text(&result.stdout);
+    assert!(
+        out.contains("Uses  crate:kit/kit") && out.contains("lab/research/INDEX.md"),
+        "{out}"
+    );
+    assert!(!out.contains("private-marker") && !out.contains("unrelated"));
+    golden("brief.txt", &out);
+    std::fs::write(kit.join("src/lib.rs"), "pub fn newest() {}").unwrap();
+    diff();
+    std::fs::write(&manifest, "broken").unwrap();
+    let bytes = || std::fs::read(state.join("log.jsonl")).unwrap();
+    let before = bytes();
+    assert_eq!(text(&run_args(&args).stdout), out);
+    assert_eq!(text(&run_args(&args).stdout), out);
+    assert!(
+        !run_args(&["brief", "org/app", "--since", "4"])
+            .status
+            .success()
+    );
+    assert_eq!(bytes(), before);
+}

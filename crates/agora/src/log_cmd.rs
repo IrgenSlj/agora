@@ -26,7 +26,7 @@ pub(crate) fn state_dir() -> Result<PathBuf, String> {
 
 /// The log of scans, or with `public` the log of the catalogue: a separate file, so the public
 /// history never holds a private fact.
-fn log_path(public: bool) -> Result<PathBuf, String> {
+pub(crate) fn log_path(public: bool) -> Result<PathBuf, String> {
     let name = if public {
         "public-log.jsonl"
     } else {

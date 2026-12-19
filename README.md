@@ -14,8 +14,8 @@ do it. Agora sits between them, in modes the user turns on:
 
 - **watch** (today): it maps, checks and draws Rust workspaces across several repositories, from
   the terminal. It reads repositories and never changes them.
-- **brief** (next): a session starts by pulling what changed for it, the shared rules if they
-  changed, and the notes left for it.
+- **brief** (today) gives a small private summary of changes from verified history. Each
+  reader selects its own range. Automatic positions and notes are planned.
 - **steer** (later): messages to running sessions.
 
 ```
@@ -25,6 +25,7 @@ agora map        the stack: every crate by layer and repository; `--matrix` for 
 agora show       one card per named crate; `--spend` adds what agents read and edited there
 agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)
 agora diff       scan, show what changed since the last scan, and log it; `--public` logs the catalogue
+agora brief REPO changed subjects, check counts and local guidance addresses from the log
 agora log        list the log of scans; `--verify` checks its hash chain; `--public` for the public log
 agora check      run the checks over the map; exit 1 when one fails; `agora check <repo>` for one
 agora catalogue  write the public crates as JSON (`-o FILE`); needs `"public": true` on a repository
@@ -49,6 +50,15 @@ other commands show what they could read and print a warning.
 `agora diff --public` keeps a second log, `public-log.jsonl`, of only what the catalogue may
 publish, including relative source filenames. Local roots, branches and heads stay private.
 `agora log --public` reads it. The preview workflow updates the `watch` branch only with detailed publication enabled.
+
+For a short handoff, run `agora diff > /dev/null && agora brief example` with the configured
+repository name. The brief reads the latest private entry even when the new scan had no changes.
+Use `agora brief example --since 7 --through 12` for entries 8 to 12. Each reader can retain
+its own last entry number. Add `--full` to reopen a clipped interval. No cursor is consumed.
+The default limit is 1,500 characters. A brief reports changed fact keys, including direct
+providers at either endpoint. It applies today's rules to the recorded facts using the current
+repository configuration. The listed guidance and lab indexes are present now. It reads no
+lab contents or session transcripts. Run `agora check` for a live verdict.
 
 Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 

@@ -8,7 +8,7 @@ agents do it. Agora runs in modes the user turns on, all on one spine:
 | Mode | What it does | State |
 |---|---|---|
 | watch | maps, checks and draws; reads repositories, never writes them | built |
-| brief | a session pulls what changed for it, the shared rules if they changed, and the notes left for it | next (E22) |
+| brief | reader-selected intervals, changed fact keys, current policy counts and local index addresses | built, saved readers next (E22) |
 | steer | messages to running sessions | later |
 
 In every mode Agora writes only its state folder and the files it is told to write. A change in
@@ -122,6 +122,15 @@ A repository whose folder cannot be read stops all of them. Rust entries must na
 roots. Before indexing source text the scanner checks each manifest, source directory and target
 against the canonical root. Invalid labels also fail the Cargo source. Every other command warns and shows
 the rest. A `.rs` file that is not UTF-8 is not Rust, so it is skipped.
+
+## Private handoffs
+
+`brief` opens the verified private log, never a partial live scan. The interval is exclusive
+at the start and inclusive at the end. `Log::facts_at` undoes the suffix for endpoint graphs.
+Direct upstream packages at either endpoint matter, including a removed provider. A dependency
+present only between those endpoints is outside this scope. An address check uses file metadata
+for known local indexes and skips symbolic links. Index contents stay out of the log. No saved
+position is changed by a reader. A replay uses current rules, roots and local index availability.
 
 ## Log format
 

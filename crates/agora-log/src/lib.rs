@@ -362,6 +362,25 @@ impl Log {
         sorted_by_identity(self.state.clone())
     }
 
+    /// Facts after a verified sequence, with zero denoting the initial empty state.
+    /// Undo only the suffix, so a recent reader need not replay the whole history again.
+    pub fn facts_at(&self, sequence: usize) -> Option<Vec<Fact>> {
+        let suffix = self.entries.get(sequence..)?;
+        if sequence == 0 {
+            return Some(Vec::new());
+        }
+        let mut state = self.state.clone();
+        for entry in suffix.iter().rev() {
+            for fact in &entry.added {
+                state.remove(&identity(fact));
+            }
+            for fact in &entry.removed {
+                state.insert(identity(fact), fact.clone());
+            }
+        }
+        Some(sorted_by_identity(state))
+    }
+
     /// What differs between the log's state and a scan.
     pub fn changes(&self, current: &[Fact]) -> Change {
         let mut now: BTreeMap<Identity, Fact> = BTreeMap::new();
