@@ -80,6 +80,9 @@ Engine lane:
   written: up when the owner stops repeating the style and the brief stays under its cap; drop
   when sessions ignore it or it grows into an overview. Open: a position per session or per
   repository, since a session has no stable name across tools.
+  *Running since 2026-12-19:* the sketch keeps one position per repository, shows each crate's
+  items, modules, uses and lines that changed (most first, cut to fit), and runs from this
+  repository's start hook. Notes are left with `--note REPO|all TEXT`.
 - **E14. Formats on the map** (gear 3). The configuration declares formats as it declares plates:
   `formats`, each with an `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids).
   They become parts of kind `format` with `writes` and `reads` edges; `show`, `map --json` and
