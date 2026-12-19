@@ -19,7 +19,7 @@ pub use screens::{
 /// How to draw: colour on or off, ASCII only, and the line width.
 #[derive(Clone, Copy, Debug)]
 pub struct Style {
-    /// Emit 24-bit colour codes.
+    /// Use the terminal's own colour palette.
     pub colour: bool,
     /// Use `+ - |` and ASCII glyphs.
     pub ascii: bool,
@@ -49,7 +49,7 @@ pub const LOGO: [&str; 6] = [
     "▀▀▀▀▀▀▀▀▀▀    ▀▀▀▀        ▀▀▀▀    ▀▀▀▀▀▀▀▀▀▀ ▀▀▀▀▀▀▀▀▀▀",
 ];
 
-/// The green phosphor palette.
+/// Semantic roles in the terminal palette.
 #[derive(Clone, Copy)]
 enum Tone {
     Bright,
@@ -61,15 +61,19 @@ enum Tone {
 }
 
 impl Tone {
-    fn rgb(self) -> (u8, u8, u8) {
-        match self {
-            Tone::Bright => (0x33, 0xFF, 0x99),
-            Tone::Normal => (0x1F, 0xCC, 0x77),
-            Tone::Muted => (0x2A, 0x99, 0x60),
-            Tone::Dim => (0x0F, 0x6B, 0x40),
-            Tone::Amber => (0xFF, 0xB0, 0x00),
-            Tone::Alert => (0xFF, 0x5A, 0x3C),
-        }
+    fn ansi(self) -> u64 {
+        let role = match self {
+            Tone::Bright => "accent",
+            Tone::Normal => "text",
+            Tone::Muted => "muted",
+            Tone::Dim => "dim",
+            Tone::Amber => "warn",
+            Tone::Alert => "fail",
+        };
+        agora_model::theme("terminal")
+            .get(role)
+            .and_then(|v| v.as_u64())
+            .expect("terminal role")
     }
 }
 
@@ -78,8 +82,7 @@ impl Style {
         if !self.colour || text.is_empty() {
             return text.to_string();
         }
-        let (r, g, b) = tone.rgb();
-        format!("\x1b[38;2;{r};{g};{b}m{text}\x1b[0m")
+        format!("\x1b[{}m{text}\x1b[0m", tone.ansi())
     }
 
     fn sep(&self) -> &'static str {
@@ -1383,7 +1386,7 @@ pub(crate) mod tests {
             colour: true,
             ..style()
         };
-        assert!(render_status(&g, NOW, &on).contains("\x1b[38;2;255;176;0m"));
+        assert!(render_status(&g, NOW, &on).contains(&format!("\x1b[{}m", Tone::Amber.ansi())));
     }
 
     #[test]

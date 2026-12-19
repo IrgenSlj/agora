@@ -34,9 +34,9 @@ commands:
                    both axes, a use that points up a layer above the diagonal
   show [--json] [--spend] <crate>...
                    one card per crate: kind, layer, uses, used by
-  draw [--public | --spend] [-o FILE]
+  draw [--local | --public] [--spend] [-o FILE]
                    the stack and a card for every crate, as one HTML page;
-                   --public draws the public crates only
+                   --local is the private default, --public shares structure only
   --spend          with show or draw: the reads and edits agents made in
                    each crate, from granted session folders; never logged
   diff [--json] [--public]
@@ -91,6 +91,7 @@ struct Args {
     json: bool,
     verify: bool,
     public: bool,
+    local: bool,
     plain: bool,
     ascii: bool,
     width: Option<usize>,
@@ -120,6 +121,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         json: false,
         verify: false,
         public: false,
+        local: false,
         plain: false,
         ascii: false,
         width: None,
@@ -137,6 +139,7 @@ fn parse(args: Vec<OsString>) -> Result<Args, Failure> {
         match arg {
             Long("json") => a.json = true,
             Long("verify") => a.verify = true,
+            Long("local") if a.command.as_deref() == Some("draw") => a.local = true,
             Long("public") => a.public = true,
             Long("plain") => a.plain = true,
             Long("ascii") => a.ascii = true,
@@ -507,6 +510,9 @@ fn run() -> Result<ExitCode, Failure> {
             "--matrix has no JSON shape: map --json carries every use".into(),
         ));
     }
+    if args.local && args.public {
+        return Err(Failure::Usage("choose either --local or --public".into()));
+    }
     if args.spend && args.public {
         return Err(Failure::Usage(
             "--spend is private: it cannot go with --public".into(),
@@ -739,12 +745,12 @@ fn draw(
     font: Option<&Path>,
     output: Option<&Path>,
 ) -> Result<ExitCode, Failure> {
-    let face = font.and_then(heading_font);
+    let face = font.filter(|_| public.is_none()).and_then(heading_font);
     let (html, crates) = match public {
         Some(names) => {
             let cat = agora_graph::catalogue::catalogue(graph, names);
             let crates = cat.repos.iter().map(|r| r.crates.len()).sum::<usize>();
-            let html = agora_draw::render_public(&cat, &Vocab::builtin(), face.as_ref());
+            let html = agora_draw::render_public(&cat, &Vocab::builtin());
             (html, crates)
         }
         None => {

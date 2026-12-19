@@ -70,48 +70,69 @@ impl FontFace {
 
 const BODY_FONT: &str = "ui-monospace, monospace";
 
+fn colours(css: &mut String, mode: &str) {
+    css.push_str(&format!(":root{{color-scheme:{mode};"));
+    for (role, value) in agora_model::theme(mode).iter() {
+        let colour = value.as_str().expect("embedded CSS colour");
+        css.push_str(&format!("--{role}:{colour};"));
+    }
+    css.push_str("}\n");
+}
+
 const CSS: &str = "\
-:root{color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;padding:24px;background:#030806;color:#1FCC77;font:14px/1.5 ui-monospace, monospace}
-a{color:#33FF99}
-h1,h2,h3{font-family:var(--head);font-weight:normal;color:#33FF99;margin:0}
+body{margin:0;padding:24px;background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace, monospace}
+a{color:var(--accent)}
+h1,h2,h3{font-family:var(--head);font-weight:normal;color:var(--accent);margin:0}
 h1{font-size:44px;letter-spacing:.08em}
 h2{font-size:20px;margin:32px 0 8px}
 h3{font-size:18px}
-.counts{margin:4px 0 0;color:#2A9960}
-.counts b,.badge,b{color:#33FF99;font-weight:normal}
-.muted{color:#2A9960}
-.dim{color:#0F6B40}
-.amber{color:#FFB000}
-.alert{color:#FF5A3C}
+.counts{margin:4px 0 0;color:var(--dim)}
+.counts b,.badge,b{color:var(--accent);font-weight:normal}
+.muted{color:var(--dim)}
+.dim{color:var(--faint)}
+.amber{color:var(--warn)}
+.alert{color:var(--fail)}
 .small{font-size:10px}
-.note{color:#FFB000;margin:8px 0 0}
-.legend{color:#2A9960;margin:8px 0 0}
-.scroll{overflow-x:auto;border:1px solid #0F6B40;padding:8px}
-svg text{font:12px ui-monospace, monospace;fill:#1FCC77}
-svg .bright{fill:#33FF99}
-svg .muted{fill:#2A9960}
-svg .amber{fill:#FFB000}
+.note{color:var(--warn);margin:8px 0 0}
+.legend{color:var(--dim);margin:8px 0 0}
+.scroll{overflow-x:auto;border:1px solid var(--line);padding:8px}
+svg#stack{display:block;margin:auto}
+svg text{font:12px ui-monospace, monospace;fill:var(--text)}
+svg .bright{fill:var(--accent)}
+svg .muted{fill:var(--dim)}
+svg .amber{fill:var(--warn)}
 svg .small{font-size:10px}
-svg .rule{stroke:#0F6B40;stroke-width:1}
-svg .box{fill:#06140D;stroke:#1FCC77}
-svg .box.plate{stroke:#FFB000}
-svg a:hover .box{fill:#0B2A1B;stroke:#33FF99}
-svg .bad{stroke:#FF5A3C;stroke-width:1.5}
-svg .head{fill:#FF5A3C}
-.card{border:1px solid #0F6B40;padding:12px 16px;margin:12px 0}
-.card:target{border-color:#33FF99;background:#06140D;box-shadow:0 0 0 1px #33FF99}
+svg .rule{stroke:var(--line);stroke-width:1}
+svg .box{fill:var(--panel);stroke:var(--text)}
+svg .box.plate{stroke:var(--warn)}
+svg a:hover .box{fill:var(--raised);stroke:var(--accent)}
+svg .bad{stroke:var(--fail);stroke-width:1.5}
+svg .head{fill:var(--fail)}
+.card{border:1px solid var(--line);padding:12px 16px;margin:12px 0}
+.card:target{border-color:var(--accent);background:var(--panel);box-shadow:0 0 0 1px var(--accent)}
 .back{margin:0 0 8px;font-size:12px}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 16px;margin:0}
-dt{color:#2A9960}
+dt{color:var(--dim)}
 dd{margin:0;overflow-wrap:anywhere}
 ul{margin:0;padding:0;list-style:none}
-li.ok{color:#33FF99}
-li.alert{color:#FF5A3C}
-li.amber{color:#FFB000}
-.hint{color:#2A9960;margin:8px 0 0}
-code{color:#1FCC77}
+li.ok{color:var(--ok)}
+li.alert{color:var(--fail)}
+li.amber{color:var(--warn)}
+.hint{color:var(--dim);margin:8px 0 0}
+code{color:var(--text)}
+header,main{max-width:1280px;margin:auto}
+header{border-top:3px solid var(--accent);padding-top:18px}
+.scope{display:inline-block;font-size:12px;letter-spacing:.1em;border:1px solid currentColor;padding:3px 9px;margin:6px 0}
+.local{color:var(--warn)}
+.shared{color:var(--ok)}
+.scroll,.card{border-radius:8px;background:var(--panel)}
+.card:target{background:var(--raised)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+svg a:focus .box{stroke:var(--accent);stroke-width:3}
+svg .box{stroke:var(--series)}
+svg .repo{fill:var(--text);font-weight:bold;text-decoration:underline;text-decoration-color:var(--series);text-underline-offset:5px}
+@media print{body{padding:0}.card,header{break-inside:avoid}.scroll{overflow:visible}.scroll svg{max-width:100%;height:auto}.back{display:none}}
 ";
 
 fn counts_line(graph: &Graph, nodes: &[&Node]) -> String {
@@ -190,9 +211,9 @@ pub fn render_html(
 
 /// The page for the catalogue alone. It is built from the catalogue's fields only, so it holds
 /// no path, branch or change count. The same catalogue gives the same page, with no date.
-pub fn render_public(cat: &Catalogue, vocab: &Vocab, font: Option<&FontFace>) -> String {
+pub fn render_public(cat: &Catalogue, vocab: &Vocab) -> String {
     let graph = public_graph(cat);
-    page(&graph, &StackLayout::build(&graph), vocab, font, true)
+    page(&graph, &StackLayout::build(&graph), vocab, None, true)
 }
 
 /// A graph made from the catalogue and nothing else. Every repository root is empty.
@@ -202,7 +223,10 @@ pub fn public_graph(cat: &Catalogue) -> Graph {
         .iter()
         .map(|r| (r.name.clone(), PathBuf::new()))
         .collect();
-    Graph::from_facts(&agora_graph::catalogue::facts(cat), &roots)
+    // Project before layout. Hidden details must not survive in titles, links or print.
+    let mut facts = agora_graph::catalogue::facts(cat);
+    facts.retain(|f| matches!(f.key.as_str(), "cargo.kind" | "cargo.layer" | "cargo.uses"));
+    Graph::from_facts(&facts, &roots)
 }
 
 fn public_line(nodes: &[&Node], graph: &Graph) -> String {
@@ -237,6 +261,10 @@ fn page(
         None => BODY_FONT.to_string(),
     };
     css.push_str(&format!(":root{{--head:{head_stack}}}\n"));
+    colours(&mut css, "dark");
+    css.push_str("@media (prefers-color-scheme:light),print{\n");
+    colours(&mut css, "light");
+    css.push_str("}\n");
     css.push_str(CSS);
 
     let mut out = String::new();
@@ -245,6 +273,11 @@ fn page(
     out.push_str("<title>Agora</title>\n<style>\n");
     out.push_str(&css);
     out.push_str("</style>\n</head>\n<body>\n<header>\n<h1>AGORA</h1>\n");
+    out.push_str(if public {
+        "<p class=\"scope shared\">PUBLIC · ARCHITECTURE</p>\n"
+    } else {
+        "<p class=\"scope local\">LOCAL · PRIVATE PREVIEW</p>\n"
+    });
     if public {
         out.push_str(&format!(
             "<p class=\"counts\">{}</p>\n",
@@ -263,7 +296,7 @@ fn page(
     out.push_str("</div>\n");
     out.push_str(
         "<p class=\"legend\">Parts placed by layer, one column per repository. \
-A red arrow is a use that depends upward. Click a crate for its card.</p>\n</section>\n",
+An arrow marks a dependency on a higher layer. Click a crate for its card.</p>\n</section>\n",
     );
     out.push_str("<section id=\"cards\">\n<h2>PART CARDS</h2>\n");
     out.push_str(&cards::cards(graph, vocab, &nodes, &slugs, public));

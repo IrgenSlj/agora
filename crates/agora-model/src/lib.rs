@@ -191,6 +191,16 @@ pub struct LayerDef {
     pub holds: String,
 }
 
+/// Built-in colours by purpose, shared across every surface. No per-repository names.
+pub fn theme(mode: &str) -> &'static agora_json::Object {
+    static DATA: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
+        agora_json::parse(include_str!("../theme.json")).expect("valid embedded theme")
+    });
+    DATA.get(mode)
+        .and_then(Value::as_object)
+        .expect("known built-in theme mode")
+}
+
 /// The shared vocabulary: kinds and layers. It is data, in `vocab.json`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Vocab {

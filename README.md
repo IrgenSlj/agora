@@ -47,9 +47,8 @@ repository or a file they need cannot be read, they say which, exit 1 and write 
 other commands show what they could read and print a warning.
 
 `agora diff --public` keeps a second log, `public-log.jsonl`, of only what the catalogue may
-publish: names, kinds, layers, stated text and public items, never a path, branch or head.
-`agora log --public` reads it. This repository's preview workflow runs it every day and adds each
-new entry to its `watch` branch, so the map keeps a public history by itself.
+publish, including relative source filenames. Local roots, branches and heads stay private.
+`agora log --public` reads it. The preview workflow updates the `watch` branch only with detailed publication enabled.
 
 Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 
@@ -77,7 +76,20 @@ member with the path of a font file (`woff2`, `woff`, `ttf` or `otf`). Agora rea
 it draws and embeds it in the page. It never stores it. Without it, or if the file cannot be
 read, headings use a monospace face.
 
-`agora draw --public -o public.html` draws only the public crates, built from the catalogue alone. It shows no path, branch or change count, and no date. A font you set is still embedded, so its licence applies to the published page.
+Drawings follow the system light or dark theme. The audience is a separate choice.
+
+- `agora draw --local -o local.html` is the private default. Keep the file local. It can contain
+  every project, source folders, descriptions, checks, an embedded font and opt-in `--spend` counts.
+- `agora draw --public -o public.html` is a structural preview of explicitly public workspaces.
+  Review the repository and package names, layers, kinds and relationships before sharing.
+  Public pages omit free text, module names, release details, checks, font files and session data.
+  Changing the colour theme cannot reveal hidden fields.
+
+The separate `catalogue` and `diff --public` interfaces publish a richer inventory, including
+descriptions, versions, declaration names and relative source filenames. The hosted preview checks the selected projects before publishing. It shares only the structural
+page by default. Setting the repository variable `PREVIEW_INVENTORY=true` additionally publishes
+the catalogue and resumes the append-only `watch` history. Prior history stays visible.
+Only enable this for workspaces whose full inventory may be shared.
 
 ```json
 { "v": 1,

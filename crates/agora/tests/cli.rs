@@ -1337,3 +1337,39 @@ fn session_grants_do_not_enable_command_analysis_or_double_count_records() {
     );
     assert_eq!(once, read());
 }
+
+#[test]
+fn public_preview_is_structural_and_local_is_explicit_or_default() {
+    let (dir, config) = public_config("preview-scope");
+    let font = dir.join("local.woff2");
+    std::fs::write(&font, [1, 2, 3]).unwrap();
+    let raw = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(
+        &config,
+        raw.replacen(
+            '{',
+            &format!(r#"{{"font":{:?},"#, font.to_string_lossy()),
+            1,
+        ),
+    )
+    .unwrap();
+    let draw = |args: &[&str]| run(&config, None, args);
+    let local = draw(&["draw", "--local"]);
+    assert!(local.status.success());
+    assert_eq!(local.stdout, draw(&["draw"]).stdout);
+    let public = draw(&["draw", "--public"]);
+    assert!(public.status.success());
+    for value in [
+        "LOCAL · PRIVATE PREVIEW",
+        "The lowest fixture crate",
+        "@font-face",
+    ] {
+        assert!(text(&local.stdout).contains(value));
+        assert!(!text(&public.stdout).contains(value));
+    }
+    assert!(text(&public.stdout).contains("PUBLIC · ARCHITECTURE"));
+    assert_eq!(
+        draw(&["draw", "--local", "--public"]).status.code(),
+        Some(2)
+    );
+}

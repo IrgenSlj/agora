@@ -679,11 +679,11 @@ pub(crate) mod tests {
             ..style()
         };
         let out = check_with(&on);
-        assert!(out.contains("\x1b[38;2;255;90;60mfail"), "{out}");
-        assert!(out.contains("\x1b[38;2;255;176;0mwarn"), "{out}");
+        assert!(out.contains(&on.paint(Tone::Alert, "fail")), "{out}");
+        assert!(out.contains(&on.paint(Tone::Amber, "warn")), "{out}");
         let diff = render_change(&added(), &removed(), Some(1), &on);
         assert!(
-            diff.contains("\x1b[38;2;15;107;64m  - cargo.layer 1"),
+            diff.contains(&format!("\x1b[{}m  - cargo.layer 1", Tone::Dim.ansi())),
             "{diff}"
         );
     }

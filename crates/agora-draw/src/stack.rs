@@ -166,8 +166,8 @@ markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/>
     // Column heads.
     for (c, name) in layout.columns.iter().enumerate() {
         out.push_str(&format!(
-            "<text x=\"{}\" y=\"18\" class=\"bright\"><title>{}</title>{}</text>\n",
-            col_x[c] + PAD,
+            "<text x=\"{}\" y=\"18\" class=\"repo\" style=\"--series:var(--repo{})\"><title>{}</title>{}</text>\n",
+            col_x[c] + PAD, c % 4,
             esc(name),
             esc(&shorten(name, MAX_CHARS))
         ));
@@ -228,6 +228,7 @@ markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/>
     // The boxes, in band order.
     for band in &bands {
         for (c, cell) in band.cells.iter().enumerate() {
+            let series = c % 4;
             let prefix = layout.prefixes.get(c).and_then(Option::as_ref);
             for id in cell {
                 let (Some(n), Some(spot), Some(slug)) =
@@ -237,7 +238,7 @@ markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/>
                 };
                 let class = if band.plate { "box plate" } else { "box" };
                 out.push_str(&format!(
-                    "<a href=\"#card-{slug}\"><title>{}/{}</title>\
+                    "<a href=\"#card-{slug}\" style=\"--series:var(--repo{series})\"><title>{}/{}</title>\
 <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{BOX_H}\" rx=\"2\" class=\"{class}\"/>\
 <text x=\"{}\" y=\"{}\" class=\"bright\">{}</text></a>\n",
                     esc(&n.repo),

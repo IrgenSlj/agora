@@ -228,7 +228,7 @@ fn public_catalogue() -> agora_graph::catalogue::Catalogue {
 }
 
 fn public_page() -> String {
-    render_public(&public_catalogue(), &Vocab::builtin(), None)
+    render_public(&public_catalogue(), &Vocab::builtin())
 }
 
 #[test]
@@ -264,6 +264,8 @@ fn the_public_page_leaks_nothing_private() {
     use agora_graph::catalogue::catalogue;
     let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
     let facts = vec![
+        f("crate:pub/a", "cargo.description", json!("hidden-blurb")),
+        f("crate:pub/a", "cargo.modules", json!(["hidden-module"])),
         f("crate:pub/a", "cargo.manifest_dir", json!("secret-dir/a")),
         f("crate:pub/a", "cargo.third_party", json!(["hidden-dep"])),
         f("crate:pub/a", "cargo.uses", json!("crate:priv/p")),
@@ -281,12 +283,15 @@ fn the_public_page_leaks_nothing_private() {
     ];
     let graph = Graph::from_facts(&facts, &repos);
     let cat = catalogue(&graph, &["pub".to_string()]);
-    let html = render_public(&cat, &Vocab::builtin(), None);
+    let html = render_public(&cat, &Vocab::builtin());
     for secret in [
         "/home",
         "someone",
         "secret-dir",
         "hidden-dep",
+        "hidden-blurb",
+        "hidden-module",
+        "CHECKS",
         "hidden-branch",
         "deadbeef",
         "priv",

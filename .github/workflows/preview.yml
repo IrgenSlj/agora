@@ -1,15 +1,8 @@
 name: preview
 
-# A draft of the public page, built from main after every push, even when the
-# checks fail. The page says it is work in progress and asks search engines
-# not to index it. The repository variable PREVIEW_REPOS lists the other
-# public repositories to draw, by name; without it, only this one is drawn.
-#
-# Each run also keeps the public history: `agora diff --public` logs what the
-# catalogue may publish, and the record job appends the entry to the `watch`
-# branch. Only the record job may write, and it runs nothing from the other
-# repositories. `agora check` runs over every repository drawn; a finding that
-# fails turns the run red and stops nothing. GitHub stops the schedule after 60 days with no activity.
+# Publish the structural view after checks pass. PREVIEW_REPOS lists other public
+# repositories by name. Detailed catalogue and watch history require a separate
+# PREVIEW_INVENTORY=true opt-in. The record job alone can write the watch branch.
 
 on:
   push:
@@ -29,12 +22,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      check: ${{ steps.check.outputs.code }}
     env:
       REPOS: ${{ vars.PREVIEW_REPOS }}
       OWNER: ${{ github.repository_owner }}
-      SHA: ${{ github.sha }}
+      INVENTORY: ${{ vars.PREVIEW_INVENTORY }}
       AGORA: agora/target/release/agora
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,12 +40,14 @@ jobs:
       # and parallel installs of the same toolchain can fail.
       - name: Fetch the repositories to draw, with their toolchains
         run: |
+          set -f
           for r in $REPOS; do
-            case $r in *[!A-Za-z0-9._-]*) echo "bad repository name: $r"; exit 1;; esac
+            case $r in .|..|-*|*[!A-Za-z0-9._-]*) echo "bad repository name: $r"; exit 1;; esac
             git clone --quiet --depth 1 "https://github.com/$OWNER/$r.git" "$r"
             if [ -f "$r/rust-toolchain.toml" ]; then (cd "$r" && rustup toolchain install); fi
           done
       - name: Fetch the public log from the watch branch
+        if: env.INVENTORY == 'true'
         run: |
           mkdir -p watch
           url="https://github.com/$GITHUB_REPOSITORY.git"
@@ -65,51 +58,38 @@ jobs:
             2) echo "no watch branch yet: the log starts here" ;;
             *) echo "cannot reach $url"; exit 1 ;;
           esac
-      - name: Draw the page
+      - name: Check every repository before drawing
         run: |
+          set -f
           cfg='{"v":1,"repos":[{"name":"agora","path":"agora","public":true}'
           for r in $REPOS; do
             cfg="$cfg"',{"name":"'"$r"'","path":"'"$r"'","public":true}'
           done
           printf '%s]}\n' "$cfg" > agora.json
           export AGORA_CONFIG="$PWD/agora.json"
+          "$AGORA" check --plain
           mkdir -p _site
           "$AGORA" draw --public -o page.html
-          "$AGORA" catalogue -o _site/catalogue.json
-          AGORA_STATE="$PWD/watch" "$AGORA" diff --public
-          AGORA_STATE="$PWD/watch" "$AGORA" log --public --verify
-          note="<p style=\"margin:0 0 16px;padding:4px 8px;border:1px solid #FFB000;color:#FFB000\">WORK IN PROGRESS · draft of main at ${SHA:0:7}, $(date -u +%F) · not ready</p>"
+          note='<p class="note">WORK IN PROGRESS · architecture preview</p>'
           sed -e 's|<head>|<head><meta name="robots" content="noindex">|' \
               -e "s|<body>|<body>$note|" page.html > _site/index.html
-      # A failed check does not stop the page or the log: the check job reports it.
-      - name: Check every repository
-        id: check
-        run: |
-          code=0
-          AGORA_CONFIG="$PWD/agora.json" "$AGORA" check --plain > check.txt 2>&1 || code=$?
-          cat check.txt
-          printf '```\n%s\n```\n' "$(cat check.txt)" >> "$GITHUB_STEP_SUMMARY"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$INVENTORY" = true ]; then
+            "$AGORA" catalogue -o _site/catalogue.json
+            AGORA_STATE="$PWD/watch" "$AGORA" diff --public
+            AGORA_STATE="$PWD/watch" "$AGORA" log --public --verify
+          fi
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.INVENTORY == 'true'
         with:
           name: public-log
           path: watch/public-log.jsonl
           if-no-files-found: error
           retention-days: 1
 
-  check:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions: {}
-    env:
-      CODE: ${{ needs.build.outputs.check }}
-    steps:
-      - name: Fail when a check failed
-        run: test "$CODE" = 0 || { echo "agora check failed; the build job shows the findings"; exit 1; }
-
   record:
     needs: build
+    if: vars.PREVIEW_INVENTORY == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write

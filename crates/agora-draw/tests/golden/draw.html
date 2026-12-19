@@ -6,52 +6,69 @@
 <title>Agora</title>
 <style>
 :root{--head:ui-monospace, monospace}
-:root{color-scheme:dark}
+:root{color-scheme:dark;--bg:#0d0b08;--panel:#16130f;--raised:#201c18;--line:#39342f;--faint:#76706a;--dim:#aaa39b;--text:#f2eee6;--accent:#6bd7ff;--ok:#afec32;--warn:#ffc336;--fail:#ff6648;--agent:#c685ff;--person:#ff81b6;--repo0:#a16ecf;--repo1:#dc593f;--repo2:#1aa1c9;--repo3:#7fa834;}
+@media (prefers-color-scheme:light),print{
+:root{color-scheme:light;--bg:#f4f1ea;--panel:#fffdf6;--raised:#ece7dc;--line:#d8d1c2;--faint:#6e6862;--dim:#5e5a52;--text:#1f1d1a;--accent:#036e8b;--ok:#4f7002;--warn:#7e5d02;--fail:#b42401;--agent:#852ac2;--person:#b20369;--repo0:#8a5fb0;--repo1:#c8553d;--repo2:#067d9f;--repo3:#698f21;}
+}
 *{box-sizing:border-box}
-body{margin:0;padding:24px;background:#030806;color:#1FCC77;font:14px/1.5 ui-monospace, monospace}
-a{color:#33FF99}
-h1,h2,h3{font-family:var(--head);font-weight:normal;color:#33FF99;margin:0}
+body{margin:0;padding:24px;background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace, monospace}
+a{color:var(--accent)}
+h1,h2,h3{font-family:var(--head);font-weight:normal;color:var(--accent);margin:0}
 h1{font-size:44px;letter-spacing:.08em}
 h2{font-size:20px;margin:32px 0 8px}
 h3{font-size:18px}
-.counts{margin:4px 0 0;color:#2A9960}
-.counts b,.badge,b{color:#33FF99;font-weight:normal}
-.muted{color:#2A9960}
-.dim{color:#0F6B40}
-.amber{color:#FFB000}
-.alert{color:#FF5A3C}
+.counts{margin:4px 0 0;color:var(--dim)}
+.counts b,.badge,b{color:var(--accent);font-weight:normal}
+.muted{color:var(--dim)}
+.dim{color:var(--faint)}
+.amber{color:var(--warn)}
+.alert{color:var(--fail)}
 .small{font-size:10px}
-.note{color:#FFB000;margin:8px 0 0}
-.legend{color:#2A9960;margin:8px 0 0}
-.scroll{overflow-x:auto;border:1px solid #0F6B40;padding:8px}
-svg text{font:12px ui-monospace, monospace;fill:#1FCC77}
-svg .bright{fill:#33FF99}
-svg .muted{fill:#2A9960}
-svg .amber{fill:#FFB000}
+.note{color:var(--warn);margin:8px 0 0}
+.legend{color:var(--dim);margin:8px 0 0}
+.scroll{overflow-x:auto;border:1px solid var(--line);padding:8px}
+svg#stack{display:block;margin:auto}
+svg text{font:12px ui-monospace, monospace;fill:var(--text)}
+svg .bright{fill:var(--accent)}
+svg .muted{fill:var(--dim)}
+svg .amber{fill:var(--warn)}
 svg .small{font-size:10px}
-svg .rule{stroke:#0F6B40;stroke-width:1}
-svg .box{fill:#06140D;stroke:#1FCC77}
-svg .box.plate{stroke:#FFB000}
-svg a:hover .box{fill:#0B2A1B;stroke:#33FF99}
-svg .bad{stroke:#FF5A3C;stroke-width:1.5}
-svg .head{fill:#FF5A3C}
-.card{border:1px solid #0F6B40;padding:12px 16px;margin:12px 0}
-.card:target{border-color:#33FF99;background:#06140D;box-shadow:0 0 0 1px #33FF99}
+svg .rule{stroke:var(--line);stroke-width:1}
+svg .box{fill:var(--panel);stroke:var(--text)}
+svg .box.plate{stroke:var(--warn)}
+svg a:hover .box{fill:var(--raised);stroke:var(--accent)}
+svg .bad{stroke:var(--fail);stroke-width:1.5}
+svg .head{fill:var(--fail)}
+.card{border:1px solid var(--line);padding:12px 16px;margin:12px 0}
+.card:target{border-color:var(--accent);background:var(--panel);box-shadow:0 0 0 1px var(--accent)}
 .back{margin:0 0 8px;font-size:12px}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 16px;margin:0}
-dt{color:#2A9960}
+dt{color:var(--dim)}
 dd{margin:0;overflow-wrap:anywhere}
 ul{margin:0;padding:0;list-style:none}
-li.ok{color:#33FF99}
-li.alert{color:#FF5A3C}
-li.amber{color:#FFB000}
-.hint{color:#2A9960;margin:8px 0 0}
-code{color:#1FCC77}
+li.ok{color:var(--ok)}
+li.alert{color:var(--fail)}
+li.amber{color:var(--warn)}
+.hint{color:var(--dim);margin:8px 0 0}
+code{color:var(--text)}
+header,main{max-width:1280px;margin:auto}
+header{border-top:3px solid var(--accent);padding-top:18px}
+.scope{display:inline-block;font-size:12px;letter-spacing:.1em;border:1px solid currentColor;padding:3px 9px;margin:6px 0}
+.local{color:var(--warn)}
+.shared{color:var(--ok)}
+.scroll,.card{border-radius:8px;background:var(--panel)}
+.card:target{background:var(--raised)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+svg a:focus .box{stroke:var(--accent);stroke-width:3}
+svg .box{stroke:var(--series)}
+svg .repo{fill:var(--text);font-weight:bold;text-decoration:underline;text-decoration-color:var(--series);text-underline-offset:5px}
+@media print{body{padding:0}.card,header{break-inside:avoid}.scroll{overflow:visible}.scroll svg{max-width:100%;height:auto}.back{display:none}}
 </style>
 </head>
 <body>
 <header>
 <h1>AGORA</h1>
+<p class="scope local">LOCAL · PRIVATE PREVIEW</p>
 <p class="counts"><b>3</b> repos &middot; <b>6</b> crates &middot; <b>4</b> on layers &middot; <b>2</b> need a plate &middot; <b>2</b> layer violations</p>
 <p class="note">PLATES  1 stray plate: crate:alpha/ghost names no crate. 1 plate conflict: core crate L1, config L5</p>
 </header>
@@ -61,10 +78,10 @@ code{color:#1FCC77}
 <div class="scroll">
 <svg id="stack" viewBox="0 0 629 422" width="629" height="422" role="img" aria-label="The stack: layers down, repositories across">
 <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 z" class="head"/></marker></defs>
-<text x="158" y="18" class="bright"><title>alpha</title>alpha</text>
-<text x="278" y="18" class="bright"><title>beta</title>beta</text>
+<text x="158" y="18" class="repo" style="--series:var(--repo0)"><title>alpha</title>alpha</text>
+<text x="278" y="18" class="repo" style="--series:var(--repo1)"><title>beta</title>beta</text>
 <text x="278" y="34" class="muted small">beta-</text>
-<text x="517" y="18" class="bright"><title>gone</title>gone</text>
+<text x="517" y="18" class="repo" style="--series:var(--repo2)"><title>gone</title>gone</text>
 <text x="517" y="34" class="muted small">git only</text>
 <line x1="0" y1="44" x2="629" y2="44" class="rule"/>
 <text x="4" y="60" class="bright">L7</text>
@@ -97,15 +114,15 @@ code{color:#1FCC77}
 <text x="4" y="386" class="muted small">needs a plate</text>
 <line x1="203" y1="206" x2="203" y2="108" class="bad" marker-end="url(#arrow)"><title>engine uses app</title></line>
 <line x1="382" y1="326" x2="203" y2="312" class="bad" marker-end="url(#arrow)"><title>a-really-quite-long-crate-name-that-must-be-shortened uses core</title></line>
-<a href="#card-alpha-app"><title>alpha/app</title><rect x="158" y="86" width="90" height="22" rx="2" class="box"/><text x="166" y="101" class="bright">app</text></a>
-<a href="#card-alpha-engine"><title>alpha/engine</title><rect x="158" y="206" width="90" height="22" rx="2" class="box"/><text x="166" y="221" class="bright">engine</text></a>
-<a href="#card-alpha-core"><title>alpha/core</title><rect x="158" y="290" width="90" height="22" rx="2" class="box"/><text x="166" y="305" class="bright">core</text></a>
-<a href="#card-beta-a-really-quite-long-crate-name-that-must-be-shortened"><title>beta/a-really-quite-long-crate-name-that-must-be-shortened</title><rect x="278" y="326" width="209" height="22" rx="2" class="box"/><text x="286" y="341" class="bright">a-really-quite-long-crate…</text></a>
-<a href="#card-beta-beta-one"><title>beta/beta-one</title><rect x="278" y="362" width="209" height="22" rx="2" class="box plate"/><text x="286" y="377" class="bright">one</text></a>
-<a href="#card-beta-beta-two"><title>beta/beta-two</title><rect x="278" y="390" width="209" height="22" rx="2" class="box plate"/><text x="286" y="405" class="bright">two</text></a>
+<a href="#card-alpha-app" style="--series:var(--repo0)"><title>alpha/app</title><rect x="158" y="86" width="90" height="22" rx="2" class="box"/><text x="166" y="101" class="bright">app</text></a>
+<a href="#card-alpha-engine" style="--series:var(--repo0)"><title>alpha/engine</title><rect x="158" y="206" width="90" height="22" rx="2" class="box"/><text x="166" y="221" class="bright">engine</text></a>
+<a href="#card-alpha-core" style="--series:var(--repo0)"><title>alpha/core</title><rect x="158" y="290" width="90" height="22" rx="2" class="box"/><text x="166" y="305" class="bright">core</text></a>
+<a href="#card-beta-a-really-quite-long-crate-name-that-must-be-shortened" style="--series:var(--repo1)"><title>beta/a-really-quite-long-crate-name-that-must-be-shortened</title><rect x="278" y="326" width="209" height="22" rx="2" class="box"/><text x="286" y="341" class="bright">a-really-quite-long-crate…</text></a>
+<a href="#card-beta-beta-one" style="--series:var(--repo1)"><title>beta/beta-one</title><rect x="278" y="362" width="209" height="22" rx="2" class="box plate"/><text x="286" y="377" class="bright">one</text></a>
+<a href="#card-beta-beta-two" style="--series:var(--repo1)"><title>beta/beta-two</title><rect x="278" y="390" width="209" height="22" rx="2" class="box plate"/><text x="286" y="405" class="bright">two</text></a>
 </svg>
 </div>
-<p class="legend">Parts placed by layer, one column per repository. A red arrow is a use that depends upward. Click a crate for its card.</p>
+<p class="legend">Parts placed by layer, one column per repository. An arrow marks a dependency on a higher layer. Click a crate for its card.</p>
 </section>
 <section id="cards">
 <h2>PART CARDS</h2>

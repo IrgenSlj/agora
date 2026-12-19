@@ -284,7 +284,9 @@ impl Ctx<'_> {
         {
             row(&mut out, "SPEND", &spend);
         }
-        if let Some(layer) = plated(n) {
+        if !self.public
+            && let Some(layer) = plated(n)
+        {
             let items: String = self
                 .checks(n, layer)
                 .into_iter()

@@ -92,6 +92,20 @@ uses; the address carries the whole view, so a link shares it. It is the one `dr
 script: inline, small, no network request, and the page still shows the whole cube without it.
 Every other `draw` page keeps no script. 2D architecture diagrams and flow charts come later.
 
+### Presentation scope
+
+The private default and explicit `draw --local` use the local graph. Public drawings project
+the catalogue onto names, kinds, layers and public relationships before layout. Public pages
+carry no private fonts or detail payload. Both pages use `crates/agora-model/theme.json`,
+with light and dark colours by purpose, print styles and a visible audience label.
+The terminal uses the corresponding standard colour slots. Pipes remain plain.
+
+A single dependency pair produces one graph edge even if declared more than once. Forward and
+reverse adjacency lists support queries. Two iterative passes group mutually dependent packages
+within each repository. Each group shares the deepest external dependency level plus one step
+per member. A group with no dependencies starts at its size minus one. Cross-repository edges
+remain visible but do not change these local depths.
+
 ## Complete scans
 
 A source gives fewer facts when something is rightly absent: no `Cargo.toml`, no commit yet, no
@@ -104,7 +118,9 @@ publishes its result refuses a scan with such an error:
 | `agora check` | `cargo`, `files` and `remote`, every repository |
 | `agora catalogue`, `draw --public`, `diff --public` | `cargo` and `remote`, the public repositories; it reads no others |
 
-A repository whose folder cannot be read stops all of them. Every other command warns and shows
+A repository whose folder cannot be read stops all of them. Rust entries must name workspace
+roots. Before indexing source text the scanner checks each manifest, source directory and target
+against the canonical root. Invalid labels also fail the Cargo source. Every other command warns and shows
 the rest. A `.rs` file that is not UTF-8 is not Rust, so it is skipped.
 
 ## Log format
