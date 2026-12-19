@@ -112,6 +112,7 @@ Proposals, each one session at gear 1. The owner picks; nothing here is promised
 | `rules` | Do the shared rules differ between repositories? Compare the section on top of every `AGENTS.md` | Run on the mapped repositories: each real difference found, none invented | They never drift |
 | `stale` | Is a crate's stated meaning out of date? A plate is stale when its crate's code has changed since the plate was last touched; Git answers it | Run on the mapped repositories: a person agrees with each plate it names | One plate in three that it names is still right |
 | `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
+| `efficiency` (running) | Where do agents and people lose time in each repository (check, tests, builds, waiting on CI), and which small central change saves the most? Read from session records and CI, running nothing | It finds what was measured by hand: a check that grew from about 24 s to about 200 s, and the test programs that take most of it | The records are too thin to time a check, or the suggestions are obvious |
 
 ## Later
 
