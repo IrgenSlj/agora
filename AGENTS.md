@@ -45,14 +45,11 @@ across repositories. It only reads the repositories it maps.
 - The vocabulary (kinds, layers, glyphs) is data in `vocab.json`, not code.
 
 ## House rules
-- Start a session with `agora diff`: what changed in every mapped repository since the last scan.
-  Default to `agora diff > /dev/null && agora brief agora`. Add `--since N` to the
-  brief for this reader's last reviewed entry. A failed refresh means stop using the old brief
-  as current evidence. Keep the last reviewed number until omissions are understood.
-- Open `PLAN.md` at `## Next`. Pick one lane and read its named contract by heading. Use
-  `docs/prompts/README.md` for the hierarchy and one role file as needed. Check the relevant
-  local research index before research. Prefer `show REPO/CRATE` and `find WORD` to a whole map.
-  Keep labs, agent records and handoffs private. Follow `CONTRIBUTING.md` for outside proposals.
+- Start a session with `agora diff > /dev/null && agora brief agora`: a scan, then what changed
+  since the last reviewed entry (`--since N`). If the scan fails, the brief is not current.
+- Open `PLAN.md` at `## Next`, pick one lane and read only its linked contract. Prefer
+  `show REPO/CRATE` and `find WORD` to a whole map. Keep labs, agent records and handoffs
+  private. Outside proposals follow `CONTRIBUTING.md`.
 - Reinstall after a step that changes the tool: `cargo install --path crates/agora --locked`.
 - Keep each crate's plate true (`[package.metadata.agora]`: description, layer, kind) when its
   purpose changes. Agora computes the rest; never hand-keep a list it can compute.
