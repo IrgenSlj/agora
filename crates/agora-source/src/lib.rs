@@ -4,6 +4,7 @@
 pub mod cargo;
 pub mod files;
 pub mod git;
+pub mod privacy;
 pub mod remote;
 pub mod rust;
 pub mod sessions;

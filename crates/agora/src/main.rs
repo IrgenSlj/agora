@@ -9,6 +9,7 @@ mod draft_view;
 mod dupes_cmd;
 mod find_cmd;
 mod log_cmd;
+mod privacy;
 mod sessions_cmd;
 mod spend;
 
@@ -240,7 +241,7 @@ struct Scan {
 }
 
 /// The sources public output is made from.
-const PUBLIC_SOURCES: [&str; 2] = ["cargo", "remote"];
+const PUBLIC_SOURCES: [&str; 1] = ["remote"];
 /// The sources the checks read.
 const CHECK_SOURCES: [&str; 3] = ["cargo", "files", "remote"];
 
@@ -593,7 +594,24 @@ fn run() -> Result<ExitCode, Failure> {
     let mut plates = config::plate_facts(&config.plates);
     if wants_public {
         repos.retain(|r| config.public.contains(&r.name));
+        let findings = privacy::inspect(&repos, &[], &config.private);
+        if !findings.is_empty() {
+            let issues = findings
+                .iter()
+                .map(|f| format!("{} · {} · {}", f.subject, f.check, f.message))
+                .collect::<Vec<_>>();
+            return Err(Failure::Error(format!(
+                "publication blocked by privacy checks\n  {}",
+                issues.join("\n  ")
+            )));
+        }
         sources.retain(|s| PUBLIC_SOURCES.contains(&s.name()));
+        sources.insert(
+            0,
+            Box::new(privacy::PublicCargo {
+                private: config.private.clone(),
+            }),
+        );
         let of_public = |f: &Fact| {
             let id = f.subject.strip_prefix("crate:").unwrap_or_default();
             id.rsplit_once('/')
@@ -607,6 +625,20 @@ fn run() -> Result<ExitCode, Failure> {
         problems,
     } = scan(&repos, &sources);
     facts.extend(plates);
+    let problems = if wants_public {
+        problems
+            .into_iter()
+            .map(|mut p| {
+                p.line = match p.source {
+                    Some(source) => format!("{source} could not read {}", p.repo),
+                    None => format!("cannot read {}", p.repo),
+                };
+                p
+            })
+            .collect()
+    } else {
+        problems
+    };
     match command {
         Some("diff" | "catalogue") => require_complete(&problems, &names)?,
         Some("draw") if args.public => require_complete(&problems, &names)?,
@@ -670,7 +702,8 @@ fn run() -> Result<ExitCode, Failure> {
         return Ok(ExitCode::SUCCESS);
     }
     if command == Some("check") {
-        let (out, failed) = check_cmd::check(&graph, &args.names, args.json, &style);
+        let findings = privacy::inspect(&repos, &args.names, &config.private);
+        let (out, failed) = check_cmd::check(&graph, &args.names, args.json, &style, findings);
         write_out(&out).map_err(Failure::Error)?;
         return Ok(ExitCode::from(u8::from(failed)));
     }

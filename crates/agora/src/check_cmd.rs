@@ -24,8 +24,15 @@ pub fn unknown_repos(names: &[String], known: &[String]) -> Option<String> {
 }
 
 /// Runs every check. Returns the text to print and whether any finding fails.
-pub fn check(graph: &Graph, names: &[String], json: bool, style: &Style) -> (String, bool) {
-    let all = agora_check::run_all(graph, &Floor::builtin());
+pub fn check(
+    graph: &Graph,
+    names: &[String],
+    json: bool,
+    style: &Style,
+    extra: Vec<Finding>,
+) -> (String, bool) {
+    let mut all = agora_check::run_all(graph, &Floor::builtin());
+    all.extend(extra);
     let repos: Vec<&str> = graph
         .repos()
         .iter()
@@ -97,7 +104,7 @@ mod tests {
 
     #[test]
     fn text_groups_by_repository() {
-        let (out, failed) = check(&graph(), &[], false, &style());
+        let (out, failed) = check(&graph(), &[], false, &style(), vec![]);
         assert!(!failed);
         assert!(out.contains("\na\n  x\n    warn  "), "{out}");
         assert!(out.contains("\nb\n  y\n    warn  description  "), "{out}");
@@ -106,14 +113,14 @@ mod tests {
 
     #[test]
     fn names_keep_only_those_repositories() {
-        let (out, _) = check(&graph(), &["b".to_string()], false, &style());
+        let (out, _) = check(&graph(), &["b".to_string()], false, &style(), vec![]);
         assert!(!out.contains("\na\n"), "{out}");
         assert!(out.contains("CHECK 0 fail  1 warn"), "{out}");
     }
 
     #[test]
     fn json_keeps_member_order() {
-        let (out, _) = check(&graph(), &["b".to_string()], true, &style());
+        let (out, _) = check(&graph(), &["b".to_string()], true, &style(), vec![]);
         assert!(
             out.starts_with("{\n  \"v\": 1,\n  \"findings\": ["),
             "{out}"

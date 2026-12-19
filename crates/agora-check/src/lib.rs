@@ -7,6 +7,8 @@ mod layer_rule;
 mod licence;
 mod plate;
 
+pub mod privacy;
+
 pub use floor::{Floor, FloorError};
 
 use agora_graph::Graph;

@@ -1,0 +1,7 @@
+{
+  "environment_prefix": [".env."],
+  "environment_name": [".env"],
+  "environment_examples": [".env.example", ".env.sample", ".env.template"],
+  "credential_names": ["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"],
+  "credential_suffixes": [".key", ".pem", ".p12", ".pfx", ".ppk"]
+}

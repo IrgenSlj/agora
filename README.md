@@ -53,6 +53,13 @@ other commands show what they could read and print a warning.
 publish, including relative source filenames. Local roots, branches and heads stay private.
 `agora log --public` reads it. The preview workflow updates the `watch` branch only with detailed publication enabled.
 
+Privacy checks inspect the Git index of each selected repository. They flag tracked labs, private
+paths, environment files and credential-shaped filenames, plus missing ignore rules for local
+private paths. Use each repository entry's optional `"private_paths": ["notes", "src/local"]`
+to name paths relative to its root. Public exports stop on privacy failures and omit those paths
+from the Rust index even when ignored or untracked. This check covers path policy. A directory
+without its own Git index has no tracked-path scan.
+
 For a short handoff, run `agora diff > /dev/null && agora brief example` with the configured
 repository name. The brief reads the latest private entry even when the new scan had no changes.
 Use `agora brief example --since 7 --through 12` for entries 8 to 12. Each reader can retain

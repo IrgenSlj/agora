@@ -1472,3 +1472,109 @@ fn concurrent_revocations_preserve_both_answers() {
     let text = std::fs::read_to_string(file).unwrap();
     assert!(!text.contains("today"));
 }
+
+#[test]
+fn privacy_scan_redacts_paths_and_blocks_exports_without_touching_history() {
+    let dir = scratch("privacy-paths");
+    let root = workspace(&dir, "repo", "sample", "visible");
+    let state = dir.join("state");
+    let config = config_of(&dir, &[("org/sample", &root, true)]);
+    let raw = std::fs::read_to_string(&config).unwrap();
+    let raw = raw.replace(
+        "\"public\":true",
+        "\"public\":true,\"private_paths\":[\"src/private-marker\"]",
+    );
+    std::fs::write(&config, raw).unwrap();
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(&root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", text(&out.stderr));
+    };
+    git(&["init", "-q"]);
+    std::fs::create_dir(root.join("lab")).unwrap();
+    std::fs::create_dir(root.join("src/private-marker")).unwrap();
+    std::fs::write(root.join(".gitignore"), "/lab/\n/src/private-marker/\n").unwrap();
+    std::fs::write(root.join(".env.example"), "PORT=8123").unwrap();
+    std::fs::write(
+        root.join("src/private-marker/hidden.rs"),
+        "pub fn private_item_marker() {}",
+    )
+    .unwrap();
+    git(&[
+        "add",
+        "--",
+        ".gitignore",
+        ".env.example",
+        "Cargo.toml",
+        "Cargo.lock",
+        "src/lib.rs",
+    ]);
+    let run_args = |args: &[&str]| run(&config, Some(&state), args);
+    for args in PUBLIC {
+        let output = run_args(args);
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            text(&output.stderr)
+        );
+        let out = text(&output.stdout);
+        assert!(out.contains("sample"), "{out}");
+        assert!(!out.contains("private-marker") && !out.contains("private_item_marker"));
+    }
+    let log = state.join("public-log.jsonl");
+    let before = std::fs::read(&log).unwrap();
+    std::fs::write(root.join("lab/item-marker"), "fixture").unwrap();
+    std::fs::write(root.join(".env.value-marker"), "fixture").unwrap();
+    std::fs::write(root.join("credential-marker.pem"), "fixture").unwrap();
+    git(&[
+        "add",
+        "-f",
+        "--",
+        "lab/item-marker",
+        ".env.value-marker",
+        "credential-marker.pem",
+    ]);
+    std::fs::write(root.join(".gitignore"), "/lab/\n").unwrap();
+    let check = run_args(&["check", "org/sample", "--json"]);
+    let report = text(&check.stdout);
+    for rule in [
+        "private-path",
+        "environment-file",
+        "credential-file",
+        "ignore",
+    ] {
+        assert!(report.contains(&format!("privacy.{rule}")), "{report}");
+    }
+    let target = dir.join("export.html");
+    std::fs::write(&target, "original").unwrap();
+    for args in PUBLIC.into_iter().chain([
+        &["draw", "--public", "-o", target.to_str().unwrap()][..],
+        &["catalogue", "-o", target.to_str().unwrap()],
+    ]) {
+        let out = run_args(args);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        let err = text(&out.stderr);
+        assert!(err.contains("publication blocked"), "{err}");
+        for hidden in [
+            "item-marker",
+            "value-marker",
+            "credential-marker",
+            "private-marker",
+            "private_item_marker",
+        ] {
+            assert!(!err.contains(hidden) && !report.contains(hidden));
+        }
+    }
+    assert_eq!(std::fs::read(&log).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "original");
+    assert!(
+        run_args(&["diff"]).status.success(),
+        "private history remains usable"
+    );
+    assert!(!text(&std::fs::read(state.join("log.jsonl")).unwrap()).contains("privacy."));
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -160,6 +160,14 @@ An entry is checked before it is written, and the file must still end with the e
 last read, so a refused entry leaves the file as it was. A write the system cuts short can leave
 part of a line: the next open reports it as torn.
 
+## Privacy paths
+
+Checks and public exports read an ephemeral Git index inventory. The source supplies paths and
+ignore coverage. The privacy policy returns redacted category counts. Public Cargo scans use
+the same private-root predicate before indexing. A public manifest or target outside the selected
+source scope aborts publication. The public gate runs before file output or history append.
+Private history and ordinary views do not run the privacy inventory.
+
 ## Checks
 
 `agora check` runs five checks over the graph. Each finding is `fail` or `warn`. Any `fail`

@@ -91,19 +91,10 @@ first-class outputs. See [the presentation trial](docs/presentations.md#acceptan
 
 ### Engine lane
 
-- **E23. Privacy check** (gear 3). The owner's standard (2026-12-19), the same for every user:
-  what is private stays on the machine. `agora check` gains `privacy`, over each mapped
-  repository's tracked files: the user's home path, the user's Git email, text shaped like a key
-  (the patterns are data in `vocab.json`), key files and `.env` files, and anything inside the
-  private folders the configuration names, which must also be ignored by Git. A finding gives the
-  file, the line and the kind, never the text it matched, so the output is safe in public CI. The
-  `git` source reads; the check judges. A sketch scan of the five mapped repositories found
-  nothing and caught all six kinds planted in a throwaway repository. *Done when* a fixture with
-  one planted leak of each kind gives one finding each, a clean fixture gives none, and no
-  finding's text holds a planted value.
-  First slice: tracked private paths and ignore coverage in a clean clone. See
-  [E23](docs/factory.md#e23--privacy-checks). Do not put the inventory in scan history.
-  The publication gate must fail before writing either output or recording public history.
+- **E23. Privacy content** (gear 3). The path gate is built. Add bounded inspections of tracked
+  regular text for the configured home path, Git contact email and private-key markers. Report
+  categories and coverage without matched text. Keep evidence out of history. Test the six
+  privacy categories together. See [E23](docs/factory.md#e23--privacy-checks).
 - **E26. Identity and policy** (gear 3). Unify report scope and selection in the check layer.
   Keep named home and house policies explicit. Test duplicate checkouts, namespaced ids,
   policy identity and incomplete inputs. Split command parsing and output from scan planning.
@@ -246,6 +237,7 @@ dependency.
 One line per step. Git holds the detail.
 
 - **Safety.** Workspace boundaries, explicit configuration, label validation, check ownership.
+- **E23 paths.** Tracked private and credential paths, Git ignore coverage and a public export gate.
 - **Graph.** Unique indexed edges, cycle grouping, bounded concurrency and JSON coverage.
 - **S17. Theme and audiences.** Neon, paper, terminal roles, structural public pages, gated previews.
 - **E22 foundation.** Stateless bounded log intervals, direct provider changes and lab index addresses.

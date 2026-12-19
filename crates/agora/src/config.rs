@@ -3,6 +3,7 @@
 use agora_model::agora_json::{self, FromJson, FromJsonError, Value, obj};
 use agora_model::{Fact, Vocab, now_rfc3339};
 use agora_source::RepoConfig;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// What the configuration holds: the repositories and where crates sit.
@@ -11,6 +12,7 @@ pub struct Config {
     pub repos: Vec<RepoConfig>,
     pub plates: Vec<Plate>,
     pub font: Option<PathBuf>,
+    pub private: BTreeMap<String, Vec<String>>,
     /// The names of the repositories marked public.
     pub public: Vec<String>,
     /// Folders of agent session records; read only once the user grants each.
@@ -67,6 +69,7 @@ struct Entry {
     name: String,
     path: String,
     public: bool,
+    private: Vec<String>,
 }
 
 impl FromJson for File {
@@ -141,7 +144,21 @@ fn read_plates(v: &Value, repos: &[Entry]) -> Result<Vec<Plate>, FromJsonError> 
 impl FromJson for Entry {
     fn from_json(v: &Value) -> Result<Self, FromJsonError> {
         let o = obj(v)?;
+        let private = o.opt::<Vec<String>>("private_paths")?.unwrap_or_default();
+        for (index, path) in private.iter().enumerate() {
+            if path.split('/').any(|part| matches!(part, "" | "." | ".."))
+                || path.contains(['\\', ':'])
+                || path.chars().any(char::is_control)
+            {
+                return Err(FromJsonError::new(
+                    "expected a repository-relative path using slashes",
+                )
+                .in_index(index)
+                .in_key("private_paths"));
+            }
+        }
         Ok(Entry {
+            private,
             name: o.req("name")?,
             path: o.req("path")?,
             public: o.opt::<bool>("public")?.unwrap_or(false),
@@ -181,6 +198,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
         return Ok(Config {
             repos: vec![repo(name, cwd.to_path_buf())],
             plates: Vec::new(),
+            private: BTreeMap::new(),
             font: None,
             public: Vec::new(),
             sessions: Vec::new(),
@@ -198,7 +216,21 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
         .filter(|e| e.public)
         .map(|e| e.name.clone())
         .collect();
+    let private = file
+        .repos
+        .iter()
+        .filter(|e| !e.private.is_empty())
+        .map(|e| {
+            let paths = e
+                .private
+                .iter()
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>();
+            (e.name.clone(), paths.into_iter().collect())
+        })
+        .collect();
     Ok(Config {
+        private,
         repos: file
             .repos
             .into_iter()

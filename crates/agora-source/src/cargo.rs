@@ -26,12 +26,25 @@ impl Source for Cargo {
     }
 
     fn scan(&self, repo: &RepoConfig) -> Result<Vec<Fact>, SourceError> {
+        self.scan_paths(repo, &|_| true)
+    }
+}
+
+impl Cargo {
+    /// Read the workspace with a predicate on repository-relative source paths.
+    /// Callers may exclude files from the item and module inventory. A manifest or
+    /// target excluded by the predicate invalidates the package scope.
+    pub fn scan_paths(
+        &self,
+        repo: &RepoConfig,
+        allow: &dyn Fn(&Path) -> bool,
+    ) -> Result<Vec<Fact>, SourceError> {
         let manifest = repo.path.join("Cargo.toml");
         if present(&manifest, std::fs::symlink_metadata(&manifest))?.is_none() {
             return Ok(Vec::new());
         }
         let root = canonical(&repo.path)?;
-        inside(&root, &manifest)?;
+        verify_path(&root, &manifest, allow)?;
         let at = now_rfc3339();
         let repo_subject = format!("repo:{}", repo.name);
         let ran = run(
@@ -72,7 +85,7 @@ impl Source for Cargo {
                 .ok_or_else(|| missing("package name"))?;
             let dir = manifest_dir(p).ok_or_else(|| missing("manifest path"))?;
             // Check every package before collecting module names or reading source text.
-            inside(&root, &dir.join("Cargo.toml"))?;
+            verify_path(&root, &dir.join("Cargo.toml"), allow)?;
             let src = dir.join("src");
             if present(&src, std::fs::symlink_metadata(&src))?.is_some() {
                 inside(&root, &src)?;
@@ -81,7 +94,7 @@ impl Source for Cargo {
                 let path = field(target, "src_path")
                     .as_str()
                     .ok_or_else(|| missing("target path"))?;
-                inside(&root, Path::new(path))?;
+                verify_path(&root, Path::new(path), allow)?;
             }
             dirs.insert(dir, name.to_string());
         }
@@ -124,7 +137,7 @@ impl Source for Cargo {
             targets.sort_unstable();
             targets.dedup();
             put("cargo.targets", json!(targets));
-            if let Some(modules) = modules(p)? {
+            if let Some(modules) = modules(p, &root, allow)? {
                 put("cargo.modules", json!(modules));
             }
             let plate = field(field(p, "metadata"), "agora");
@@ -179,7 +192,7 @@ impl Source for Cargo {
                 "cargo.manifest_dir",
                 json!(rel.to_string_lossy().into_owned()),
             );
-            if let Some((items, lines)) = read_items(&dir)? {
+            if let Some((items, lines)) = read_items(&dir, &root, allow)? {
                 put("rust.items", items);
                 put("rust.lines", json!(lines));
             }
@@ -211,14 +224,25 @@ impl Source for Cargo {
 
 /// The public items of every file under a crate's `src/` folder, and the lines in those files.
 /// `None` when the crate has no `src/` folder.
-fn read_items(dir: &Path) -> Result<Option<(Value, usize)>, SourceError> {
+fn read_items(
+    dir: &Path,
+    root: &Path,
+    allow: &dyn Fn(&Path) -> bool,
+) -> Result<Option<(Value, usize)>, SourceError> {
     let src = dir.join("src");
     if !src.is_dir() {
         return Ok(None);
     }
+    let approved_src = canonical(&src)?;
+    if !allowed(root, &src, allow) || !allowed(root, &approved_src, allow) {
+        return Ok(None);
+    }
     let mut found: Vec<(String, u32, String, &'static str)> = Vec::new();
     let mut lines = 0;
-    for rel in rust::files(&src)? {
+    let include = |rel: &Path| {
+        allowed(root, &src.join(rel), allow) && allowed(root, &approved_src.join(rel), allow)
+    };
+    for rel in rust::files_matching(&src, &include)? {
         let Some(text) = source_text(&src.join(&rel))? else {
             continue;
         };
@@ -261,6 +285,25 @@ fn inside(root: &Path, path: &Path) -> Result<(), SourceError> {
     Ok(())
 }
 
+fn allowed(root: &Path, path: &Path, allow: &dyn Fn(&Path) -> bool) -> bool {
+    path.strip_prefix(root).is_ok_and(allow)
+}
+
+fn verify_path(root: &Path, path: &Path, allow: &dyn Fn(&Path) -> bool) -> Result<(), SourceError> {
+    let path_on_disk = canonical(path)?;
+    if !path_on_disk.starts_with(root) {
+        return Err(outside());
+    }
+    if (path.starts_with(root) && !allowed(root, path, allow))
+        || !allowed(root, &path_on_disk, allow)
+    {
+        return Err(SourceError::Parse(
+            "workspace manifest or target outside the selected source scope".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// The canonical directory holding a package's manifest.
 fn manifest_dir(package: &Value) -> Option<PathBuf> {
     let manifest = Path::new(field(package, "manifest_path").as_str()?);
@@ -272,7 +315,11 @@ const LIB_KINDS: [&str; 6] = ["lib", "rlib", "dylib", "cdylib", "staticlib", "pr
 
 /// The module names beside the root of a package's library, or of its first
 /// binary when it has no library. `None` when it has neither.
-fn modules(package: &Value) -> Result<Option<Vec<String>>, SourceError> {
+fn modules(
+    package: &Value,
+    scope: &Path,
+    allow: &dyn Fn(&Path) -> bool,
+) -> Result<Option<Vec<String>>, SourceError> {
     let Some(targets) = field(package, "targets").as_array() else {
         return Ok(None);
     };
@@ -291,7 +338,7 @@ fn modules(package: &Value) -> Result<Option<Vec<String>>, SourceError> {
         .and_then(|t| field(t, "src_path").as_str())
         .map(Path::new);
     match root.and_then(|r| Some((r.parent()?, r.file_name()?))) {
-        Some((dir, file)) => list_modules(dir, file).map(Some),
+        Some((dir, file)) => list_modules(dir, file, scope, allow).map(Some),
         None => Ok(None),
     }
 }
@@ -302,9 +349,21 @@ const ROOTS: [&str; 2] = ["lib.rs", "main.rs"];
 /// The top-level modules in a source directory: `x.rs` files and folders holding
 /// at least one `.rs` file. Crate roots (`lib.rs`, `main.rs`, the target's own
 /// file) and the `bin` folder hold programs, not modules. Reads names only.
-fn list_modules(dir: &Path, root: &std::ffi::OsStr) -> Result<Vec<String>, SourceError> {
+fn list_modules(
+    dir: &Path,
+    root: &std::ffi::OsStr,
+    scope: &Path,
+    allow: &dyn Fn(&Path) -> bool,
+) -> Result<Vec<String>, SourceError> {
     let mut names = Vec::new();
+    let on_disk = canonical(dir)?;
     for path in paths_in(dir)? {
+        let rel = path.strip_prefix(dir).expect("directory entry");
+        if (path.starts_with(scope) && !allowed(scope, &path, allow))
+            || !allowed(scope, &on_disk.join(rel), allow)
+        {
+            continue;
+        }
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             continue;
         };
@@ -316,7 +375,16 @@ fn list_modules(dir: &Path, root: &std::ffi::OsStr) -> Result<Vec<String>, Sourc
         }
         if path.is_dir() {
             let is_rs = |p: &PathBuf| p.extension().is_some_and(|x| x == "rs");
-            if paths_in(&path)?.iter().any(is_rs) {
+            if paths_in(&path)?.iter().any(|entry| {
+                is_rs(entry)
+                    && !entry.is_symlink()
+                    && (!entry.starts_with(scope) || allowed(scope, entry, allow))
+                    && allowed(
+                        scope,
+                        &on_disk.join(entry.strip_prefix(dir).expect("module entry")),
+                        allow,
+                    )
+            }) {
                 names.push(name);
             }
         } else if path.file_name() != Some(root)
@@ -433,7 +501,13 @@ mod tests {
         std::fs::write(dir.join("lib.rs"), "").expect("write");
         std::fs::write(dir.join("a.rs"), "").expect("write");
         std::fs::write(dir.join("notes.txt"), "").expect("write");
-        let got = list_modules(&dir, std::ffi::OsStr::new("lib.rs")).expect("reads");
+        let got = list_modules(
+            &dir,
+            std::ffi::OsStr::new("lib.rs"),
+            &canonical(&dir).unwrap(),
+            &|_| true,
+        )
+        .expect("reads");
         std::fs::remove_dir_all(&dir).expect("cleanup");
         assert_eq!(got, ["a", "full"]);
     }

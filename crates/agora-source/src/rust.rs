@@ -19,7 +19,20 @@ pub struct Item {
 /// Skips `target` folders, hidden folders and folders of other crates. A folder that
 /// cannot be read is an error, so a list is never silently short.
 pub fn files(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
-    fn walk(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(), SourceError> {
+    files_matching(dir, &|_| true)
+}
+
+/// Walk only the included paths. The predicate receives paths relative to the walk root.
+pub(crate) fn files_matching(
+    dir: &Path,
+    include: &dyn Fn(&Path) -> bool,
+) -> Result<Vec<PathBuf>, SourceError> {
+    fn walk(
+        root: &Path,
+        rel: &Path,
+        out: &mut Vec<PathBuf>,
+        include: &dyn Fn(&Path) -> bool,
+    ) -> Result<(), SourceError> {
         let here = root.join(rel);
         let fail = |e: std::io::Error| SourceError::Read {
             path: here.clone(),
@@ -29,13 +42,16 @@ pub fn files(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
             let entry = entry.map_err(fail)?;
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = rel.join(&name);
+            if !include(&path) {
+                continue;
+            }
             let kind = entry.file_type().map_err(fail)?;
             if kind.is_dir() {
                 if name == "target" || name.starts_with('.') {
                     continue;
                 }
                 if !root.join(&path).join("Cargo.toml").exists() {
-                    walk(root, &path, out)?;
+                    walk(root, &path, out, include)?;
                 }
             } else if kind.is_file() && name.ends_with(".rs") {
                 out.push(path);
@@ -44,7 +60,7 @@ pub fn files(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
         Ok(())
     }
     let mut out = Vec::new();
-    walk(dir, Path::new(""), &mut out)?;
+    walk(dir, Path::new(""), &mut out, include)?;
     out.sort();
     Ok(out)
 }

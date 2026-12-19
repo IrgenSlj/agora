@@ -2,17 +2,27 @@
 
 [Queue and current step](../PLAN.md) · [Current architecture](architecture.md) · [Views](presentations.md) · [Agent roles](prompts/README.md)
 
-The sections below specify queued work. The current CLI supports the verified private brief, two drawing scopes, a declared package graph and five checks. New commands and schemas below are proposals until their acceptance tests land.
+The sections below specify queued work. The current CLI supports the verified private brief, two drawing scopes, a declared package graph, five architecture checks and a privacy path check. New commands and schemas below are proposals until their acceptance tests land.
 
 ## E23 · Privacy checks
 
-**First change.** Add a tracked-file inventory to `agora-source` and a pure rule in `agora-check`. Begin with file names and ignore coverage. Keep the Git process and file I/O in the source. Use the existing check list and report shape. Do not copy the local sketch.
+The path gate is built. Git supplies zero-delimited index names. The rule engine counts tracked
+labs, configured private paths, credential-shaped filenames and environment files. A separate
+rule checks ignore coverage for configured paths and a present root lab. Reports use categories
+and counts. Public Cargo scans also exclude configured private paths and the lab from source
+indexing. A private target or workspace member invalidates public scope.
 
-- For a mapped Git root read tracked names as zero-delimited records. Check the root lab, configured private roots, credential files and environment files against data rules. Treat a missing ignore rule as a separate finding. Test ignore policy from a clean checkout without local exclusions. Distinguish an intentional example file from a real environment file.
-- A later slice inspects bounded text from tracked regular files for the six categories in the plan. Refuse unreadable required inputs. Do not follow links to read their targets. Distinguish binary, omitted and inspected files. No raw bytes, account details, absolute paths or matched strings in facts, stderr, JSON, snapshots, logs or diagnostic examples.
-- Return a rule id, safe location, optional line and remediation. When the path itself is sensitive, use a category and opaque location. The existing source error path can hold raw tool diagnostics. Do not forward them to shared output.
-- Keep the privacy evidence ephemeral and separate from normal scans. Attach it only to privacy and publication decisions. Preserve the existing requirement for complete scans. Gate both public inventory and structural presentation before writing any file. Keep previous files and history unchanged on refusal.
-- Use synthetic temporary fixtures for clean, tracked private, ignored private, missing ignore rule, linked, inaccessible and redacted cases. Assert absence of planted markers in every byte of output. A clean non-Git directory must still support local exploration. Treat publication from unverifiable sources as a separate explicit decision.
+**Next slice.** Inspect bounded text in tracked regular working-tree files for the user's home
+path, Git contact email and private-key markers. Read the local inputs once per check. Do not
+follow symlinks, open their targets or read prohibited paths. Distinguish binary, unavailable
+and inspected files. Add omission counts and a reproducible bound. Never emit matched content,
+absolute paths or raw tool errors. Store no privacy evidence in the scan log.
+
+The privacy gate applies to all public outputs before writing. Synthetic fixtures should cover
+tracked private paths, clean inputs, unignored private paths, links, unreadable files and
+redaction. An explicitly public directory without a Git index still uses path filtering.
+Report the difference between that mode and an inspected Git root. Keep historical and staged
+content outside the worktree check's claim.
 
 ## E26 · Identity, coverage and policy
 
