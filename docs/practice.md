@@ -49,3 +49,29 @@ A rule with nothing to read says `unknown`, never `ok`. Nothing is built or run.
   and count allocations in tests with a counting allocator rather than a new dependency.
 - **The machine.** Where the desktop scans each new program, marking the terminal as a developer
   tool skips the scan for what it starts. It trades a malware check for speed: the owner decides.
+
+## Measuring tools
+
+Programs on the machine, not dependencies: nothing they do links into agora, so they never bind
+its licence. Each is open source under MIT or Apache-2.0 and installs as one prebuilt program.
+Each earned its place by a measurement here (2026-12-20):
+
+| Tool | Measures | Here |
+|---|---|---|
+| hyperfine | a command over many runs: wall and CPU time, instructions, peak memory | `agora status` 198 ms ±3, 1.56 G instructions, 20 MB |
+| samply | where a program spends its time, by sampling its stacks | the scan: 65% reading Rust files, 17% starting 34 helper programs |
+| cargo-nextest | the same tests, run side by side across test binaries | agora's 351 tests 4.8 s → 3.1 s warm |
+
+- `hyperfine -N -w 3 -r 20 'agora status'`. Compare instructions before and after a change: they
+  vary well under 1%, wall time by a few percent.
+- `cargo build --profile profiling -p agora`, then
+  `samply record -s -o prof.json.gz target/profiling/agora status`. The `profiling` profile is
+  release with line tables kept; `-s` saves the profile without opening a viewer. Programs the
+  system protects do not show in the samples: count them with a logging wrapper on `PATH`.
+- `cargo nextest run --workspace --locked --status-level fail --final-status-level fail --hide-progress-bar`
+  is as quiet as `-q` but skips doctests (agora has none). The check command keeps
+  `cargo test`, so nextest stays optional; it pays most where slow tests sit in several binaries.
+
+A crate that links into agora is another matter: it must be open source, light, and under a
+licence `deny.toml` allows, so every licensing choice for agora stays open; the owner approves
+it first.

@@ -61,7 +61,8 @@ across repositories. It only reads the repositories it maps.
 - Reinstall after a step that changes the tool: `cargo install --path crates/agora --locked`.
 - Keep each crate's plate true (`[package.metadata.agora]`: description, layer, kind) when its
   purpose changes. Agora computes the rest; never hand-keep a list it can compute.
-- Allowed dependency today: lexopt.
+- Allowed dependency today: lexopt. A new one must be open source, light and under a licence
+  `deny.toml` allows. Measuring tools that never link in are fine: `docs/practice.md`.
 - Libraries return their own hand-written error enum; panics only on broken invariants.
 - Pure logic below, I/O at the edge. Tests beside the code; golden files for output.
 - Build, test and session habits: `docs/practice.md`. `agora draft practice` reads seven of them

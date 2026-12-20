@@ -139,6 +139,10 @@ the cube, slides and efficiency (the limit of three).
 
 Each starts when a step needs it; the written contracts stay in `docs/factory.md`.
 
+- **Scan cost**, only when 200 ms per command starts to matter: two thirds of the scan's own time
+  lexes every Rust file again, so keep each file's items by size and change time; and one
+  `git status --porcelain=v2 --branch` answers four of the six git calls per repository.
+
 - **E22. Readers and notes** (gear 2): a position per reader and notes for the next one.
 - **E24. Ideas intake** (gear 2): proposals by [the written policy](CONTRIBUTING.md), text
   only, selected and specified by a maintainer, built from scratch.
