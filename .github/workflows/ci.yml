@@ -26,11 +26,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install
       - run: cargo fmt --all --check
+      # Advice on a push, strict on the weekly and manual runs (shared CI rule).
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        continue-on-error: ${{ github.event_name == 'push' }}
       - run: cargo test --workspace --locked
 
   deny:
     runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'push' }}
     env:
       DENY: cargo-deny-0.22.3-x86_64-unknown-linux-musl
     steps:

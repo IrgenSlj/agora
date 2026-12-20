@@ -45,6 +45,10 @@ A rule with nothing to read says `unknown`, never `ok`. Nothing is built or run.
   in one command. Quiet checks. Compact or clear at the end of each step, not at the limit.
 - **CI under ten minutes.** Cache only where dependencies are heavy; run the full suite on
   `main`.
+- **Tolerant CI until a product ships.** Format, build, tests and safety guards block a push.
+  Lints, supply-chain checks and slow suites advise on a push (`continue-on-error: ${{
+  github.event_name == 'push' }}`) and block on the weekly or nightly run, so a lint never
+  stops a feature and nothing rots unseen.
 - **Runtime: avoid work before tuning it.** Pick the measure that fits the program (latency and
   its tail, throughput, memory, disk and network), find the hot path with a sampling profiler,
   and count allocations in tests with a counting allocator rather than a new dependency.
