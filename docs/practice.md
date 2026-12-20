@@ -25,7 +25,7 @@ rule has a reason and, where we have one, a number from our own machines. `agora
 | `dev-debug` | `[profile.dev]` sets `debug = "line-tables-only"` (or lower) | Faster links, smaller target; panics keep lines |
 | `toolchain` | `rust-toolchain.toml` pins the compiler | The same compiler on every machine and in CI |
 | `test-files` | No crate holds more than 3 integration-test files | Each file is a binary: one link and one first-run scan. Fold fast ones into `tests/<name>/main.rs` with modules; keep a slow one apart so it runs beside the others |
-| `quiet-check` | Every `cargo test` in `AGENTS.md` has `-q` | Failures and totals only; the rest is noise to an agent |
+| `quiet-check` | Every `cargo test --workspace` in `AGENTS.md` has `-q` | Failures and totals only; the rest is noise to an agent |
 | `rules-size` | `AGENTS.md` is under 32 KiB | Every request reads it; some tools stop reading past 32 KiB |
 | `ci-cancel` | Each workflow run on a push sets `concurrency` | A newer push replaces the run still going |
 | `ci-pins` | Every `uses:` names a full commit | A tag can move; a commit cannot |

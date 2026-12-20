@@ -233,17 +233,21 @@ fn test_files(tests: &[(String, usize)]) -> Answer {
     )
 }
 
-/// The check command is the instruction line that runs `cargo test`.
+/// The check command is the instruction line that tests the whole workspace; one-crate
+/// examples do not count.
 fn quiet_check(agents: Option<&str>) -> Answer {
     let Some(agents) = agents else {
         return (State::Unknown, "no AGENTS.md".into());
     };
     let runs: Vec<&str> = agents
         .lines()
-        .filter(|l| l.contains("cargo test"))
+        .filter(|l| l.contains("cargo test") && l.contains("--workspace"))
         .collect();
     if runs.is_empty() {
-        return (State::Unknown, "AGENTS.md runs no cargo test".into());
+        return (
+            State::Unknown,
+            "AGENTS.md runs no cargo test --workspace".into(),
+        );
     }
     let quiet = |l: &&str| {
         l.split(|c: char| c.is_whitespace() || c == '`')
@@ -433,6 +437,8 @@ mod tests {
         let quiet = "`cargo clippy -q && cargo test --workspace -q`\n";
         assert_eq!(quiet_check(Some(quiet)).0, State::Ok);
         assert_eq!(quiet_check(Some("`cargo xtask check`")).0, State::Unknown);
+        let example = "cargo test -p one --test loop   # one file\n";
+        assert_eq!(quiet_check(Some(example)).0, State::Unknown);
     }
 
     #[test]
