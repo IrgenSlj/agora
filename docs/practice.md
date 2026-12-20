@@ -32,7 +32,10 @@ rule has a reason and, where we have one, a number from our own machines. `agora
 | `ci-advice` | Each `cargo clippy` or `cargo deny` step in a workflow run on a push sets `continue-on-error` (in the step or its job) | Until a product ships, a lint never stops a push; the scheduled run keeps it strict |
 | `ci-pins` | Every `uses:` names a full commit | A tag can move; a commit cannot |
 
-A rule with nothing to read says `unknown`, never `ok`. Nothing is built or run.
+A rule with nothing to read says `unknown`, never `ok`. Nothing is built or run. Each private
+`agora diff` keeps the answers in the log as `practice.RULE` on the repository (`fix 23` carries
+the count for `test-files` and `file-size`), so the brief names a rule that moved:
+`practice file-size fix 23→fix 21`.
 
 ## Habits
 

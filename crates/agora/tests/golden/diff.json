@@ -324,6 +324,78 @@
       "value": "<varies>",
       "source": "git",
       "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "practice.ci-advice",
+      "value": "ok",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "practice.ci-cancel",
+      "value": "ok",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "practice.ci-pins",
+      "value": "ok",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "practice.dev-debug",
+      "value": "fix",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "practice.file-size",
+      "value": "ok",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "practice.quiet-check",
+      "value": "unknown",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "practice.rules-size",
+      "value": "unknown",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "practice.test-files",
+      "value": "ok",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "practice.toolchain",
+      "value": "ok",
+      "source": "practice",
+      "at": "<varies>"
     }
   ],
   "removed": []

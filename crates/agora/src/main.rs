@@ -6,6 +6,7 @@ mod catalogue_cmd;
 mod check_cmd;
 mod cli;
 mod config;
+mod draft_cmd;
 mod draft_impact;
 mod draft_practice;
 mod draft_view;
@@ -177,9 +178,9 @@ const COMMANDS: [Command<Run>; 15] = [
         "draft",
         &[Flag::Tokens, Flag::Json],
         Words::Any,
-        scan(draft),
+        scan(draft_cmd::draft),
     )
-    .with_check(draft_check),
+    .with_check(draft_cmd::draft_check),
     Command::new("", &[], Words::No, scan(home)),
 ];
 
@@ -669,12 +670,19 @@ fn html_target(args: &Args) -> Result<(), Failure> {
     Ok(())
 }
 
+/// A private entry also keeps each repository's practice answers, so a rule that moved shows.
 fn diff(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     let (facts, repos) = if args.public {
         let public = &s.config.public;
         (catalogue_cmd::facts(&scan.graph, public), public.len())
     } else {
-        (scan.facts, scan.repos.len())
+        let at = now_rfc3339();
+        let answers = draft_cmd::practice(&scan, &[])?;
+        let mut facts = scan.facts;
+        for (repo, findings) in &answers {
+            facts.extend(draft_practice::facts(repo, findings, &at));
+        }
+        (facts, scan.repos.len())
     };
     let path = s.history.path(args.public).map_err(Failure::Error)?;
     log_cmd::diff(&path, &facts, repos, args.json, &s.style).map_err(Failure::Error)
@@ -719,98 +727,6 @@ fn find(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
         agora_term::render_find(&hits, &args.names, &s.style)
     })?;
     Ok(ExitCode::from(u8::from(hits.is_empty())))
-}
-
-fn draft(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
-    if args.names.first().is_some_and(|n| n == "impact") {
-        return draft_impact(args, s, &scan);
-    }
-    if args.names.first().is_some_and(|n| n == "practice") {
-        return draft_practice(args, &scan);
-    }
-    let spec = draft_spec(args)?;
-    let text = draft_view::select(&scan.graph, &spec)
-        .and_then(|rows| draft_view::render(&spec, &rows))
-        .map_err(|e| Failure::Usage(e.to_string()))?;
-    print(&text)
-}
-
-/// The drafts: `view SPEC` (text only), `impact REPO/CRATE` and `practice [REPO...]`.
-fn draft_check(args: &Args) -> Result<(), Failure> {
-    match args.names.first().map(String::as_str) {
-        Some("impact") if args.names.len() == 2 && args.tokens.is_none() => Ok(()),
-        Some("impact") => Err(Failure::Usage(
-            "draft impact takes one crate, REPO/CRATE; its only flag is --json".into(),
-        )),
-        Some("practice") if !args.json && args.tokens.is_none() => Ok(()),
-        Some("practice") => Err(Failure::Usage(
-            "draft practice takes repository names and no flags".into(),
-        )),
-        Some("view") if args.json => Err(Failure::Usage("draft view has no JSON shape".into())),
-        _ => draft_spec(args).map(drop),
-    }
-}
-
-/// A crate gone from the map is looked up in the private log.
-fn draft_impact(args: &Args, s: &Setup, scan: &Scanned) -> Outcome {
-    let id = draft_impact::target(&scan.graph, &args.names[1]).map_err(Failure::Error)?;
-    let log = if scan.graph.node(&id).is_some() {
-        None
-    } else {
-        let path = s.history.path(false).map_err(Failure::Error)?;
-        Some(agora_log::Log::open(&path).map_err(|e| Failure::Error(e.to_string()))?)
-    };
-    let report = draft_impact::report(scan, &id, log.as_ref()).map_err(Failure::Error)?;
-    print(&if args.json {
-        draft_impact::render_json(&report)
-    } else {
-        draft_impact::render(&report)
-    })
-}
-
-/// Each repository's habits, read from its own files; names keep only those repositories.
-fn draft_practice(args: &Args, scan: &Scanned) -> Outcome {
-    let wanted = &args.names[1..];
-    if let Some(name) = wanted
-        .iter()
-        .find(|w| !scan.repos.iter().any(|r| &r.name == *w))
-    {
-        return Err(Failure::Usage(format!("no repository named {name}")));
-    }
-    let all: Vec<_> = scan
-        .repos
-        .iter()
-        .filter(|r| wanted.is_empty() || wanted.contains(&r.name))
-        .map(|r| {
-            let crates: Vec<(String, String)> = scan
-                .graph
-                .nodes()
-                .iter()
-                .filter(|n| !n.id.is_repo() && n.id.repository() == Some(r.name.as_str()))
-                .filter_map(|n| {
-                    let dir = n.attrs.get("cargo.manifest_dir")?.as_str()?;
-                    Some((n.name.clone(), dir.to_string()))
-                })
-                .collect();
-            let files = draft_practice::read(&r.path, &crates);
-            (r.name.clone(), draft_practice::assess(&files))
-        })
-        .collect();
-    print(&draft_practice::render(&all))
-}
-
-/// The spec of `agora draft view`, with `--tokens` folded in.
-fn draft_spec(args: &Args) -> Result<draft_view::Spec, Failure> {
-    let Some(("view", words)) = args.names.split_first().map(|(n, w)| (n.as_str(), w)) else {
-        return Err(Failure::Usage(
-            "draft holds three drafts: view SPEC, impact REPO/CRATE and practice [REPO...]".into(),
-        ));
-    };
-    let mut words = words.to_vec();
-    if let Some(n) = args.tokens {
-        words.push(format!("tokens={n}"));
-    }
-    draft_view::parse(&words).map_err(|e| Failure::Usage(e.to_string()))
 }
 
 /// Prints the text; the command succeeded.

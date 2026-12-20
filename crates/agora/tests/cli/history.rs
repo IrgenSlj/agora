@@ -301,3 +301,25 @@ fn legacy_adoption_verifies_bytes_and_never_replaces_existing_history() {
     assert_eq!(before, std::fs::read(&target).unwrap());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn practice_answers_enter_the_log_and_the_brief_names_a_rule_that_moved() {
+    let dir = scratch("practice-log");
+    let app = workspace(&dir, "app", "app", "run");
+    let config = config_of(&dir, &[("app", &app, false)]);
+    let state = dir.join("state");
+    let run_args = |args: &[&str]| run(&config, Some(&state), args);
+    let out = run_args(&["diff", "--json"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let first = text(&out.stdout);
+    assert!(first.contains("\"practice.dev-debug\""), "{first}");
+    let manifest = app.join("Cargo.toml");
+    let plain = std::fs::read_to_string(&manifest).unwrap();
+    let lean = format!("{plain}\n[profile.dev]\ndebug = \"line-tables-only\"\n");
+    std::fs::write(&manifest, lean).unwrap();
+    let out = text(&run_args(&["diff"]).stdout);
+    assert!(out.contains("practice.dev-debug \"ok\""), "{out}");
+    let brief = run_args(&["brief", "app", "--since", "1", "--through", "2"]);
+    let out = text(&brief.stdout);
+    assert!(out.contains("Here  practice dev-debug fix→ok\n"), "{out}");
+}

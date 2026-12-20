@@ -6,6 +6,7 @@
 //! run, and nothing is followed through a link. A rule with nothing to read says "unknown",
 //! never "ok". The reasons are in `docs/practice.md`.
 
+use agora_model::{Fact, json};
 use std::path::Path;
 
 /// The rules in print order, each with what it keeps.
@@ -79,12 +80,24 @@ pub(crate) enum State {
     Unknown,
 }
 
+impl State {
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            State::Ok => "ok",
+            State::Fix => "fix",
+            State::Unknown => "unknown",
+        }
+    }
+}
+
 /// One rule's answer for one repository.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Finding {
     pub rule: &'static str,
     pub state: State,
     pub note: String,
+    /// What a sweep brings down, for the rules that count: test files in all, files too big.
+    pub count: Option<usize>,
 }
 
 /// Reads what the rules need from one repository. Links, folders that cannot be listed and
@@ -206,10 +219,43 @@ pub(crate) fn assess(f: &Files) -> Vec<Finding> {
         ci_advice(&f.workflows),
         ci_pins(&f.workflows),
     ];
+    let counts = [
+        None,
+        None,
+        Some(f.tests.iter().map(|(_, n)| n).sum()),
+        None,
+        None,
+        Some(f.sizes.iter().filter(too_big).count()),
+        None,
+        None,
+        None,
+    ];
     RULES
         .iter()
         .zip(answers)
-        .map(|(&(rule, _), (state, note))| Finding { rule, state, note })
+        .zip(counts)
+        .map(|((&(rule, _), (state, note)), count)| Finding {
+            rule,
+            state,
+            note,
+            count,
+        })
+        .collect()
+}
+
+/// Each answer as a fact on its repository, so the log keeps it and `diff` and the brief show a
+/// rule that moved. The value is the state, with the count while it is `fix`: `fix 57`.
+pub(crate) fn facts(repo: &str, findings: &[Finding], at: &str) -> Vec<Fact> {
+    findings
+        .iter()
+        .map(|f| {
+            let value = match (f.state, f.count) {
+                (State::Fix, Some(n)) => format!("fix {n}"),
+                (state, _) => state.word().to_owned(),
+            };
+            let key = format!("practice.{}", f.rule);
+            Fact::new(&format!("repo:{repo}"), &key, json!(value), "practice", at)
+        })
         .collect()
 }
 
@@ -347,10 +393,7 @@ fn file_size(sizes: &[(String, usize, u64)]) -> Answer {
     if sizes.is_empty() {
         return (State::Unknown, "no Rust or Markdown files".into());
     }
-    let mut big: Vec<&(String, usize, u64)> = sizes
-        .iter()
-        .filter(|(_, lines, bytes)| *lines > MOST_LINES || *bytes > MOST_FILE_BYTES)
-        .collect();
+    let mut big: Vec<&(String, usize, u64)> = sizes.iter().filter(too_big).collect();
     let limit = format!("{MOST_LINES} lines or {} KiB", MOST_FILE_BYTES / 1024);
     if big.is_empty() {
         return (
@@ -373,6 +416,10 @@ fn file_size(sizes: &[(String, usize, u64)]) -> Answer {
             named.join(", ")
         ),
     )
+}
+
+fn too_big((_, lines, bytes): &&(String, usize, u64)) -> bool {
+    *lines > MOST_LINES || *bytes > MOST_FILE_BYTES
 }
 
 /// A workflow that runs on a push or a pull request.
@@ -574,12 +621,12 @@ pub(crate) fn render(all: &[(String, Vec<Finding>)]) -> String {
         out.push_str(repo);
         out.push('\n');
         for f in findings {
-            let (word, slot) = match f.state {
-                State::Fix => ("fix", 0),
-                State::Unknown => ("unknown", 1),
-                State::Ok => ("ok", 2),
-            };
-            counts[slot] += 1;
+            counts[match f.state {
+                State::Fix => 0,
+                State::Unknown => 1,
+                State::Ok => 2,
+            }] += 1;
+            let word = f.state.word();
             out.push_str(&format!("  {word:7}  {:11}  {}\n", f.rule, f.note));
         }
     }
@@ -599,6 +646,24 @@ mod tests {
 
     fn wf(text: &str) -> Vec<(String, String)> {
         vec![("ci.yml".into(), text.into())]
+    }
+
+    #[test]
+    fn facts_keep_each_state_and_the_count_while_it_is_fix() {
+        let files = Files {
+            tests: vec![("a".into(), 5)],
+            ..Files::default()
+        };
+        let facts = facts("r", &assess(&files), "t");
+        assert_eq!(facts.len(), RULES.len());
+        let value = |rule: &str| {
+            let f = facts.iter().find(|f| f.key == format!("practice.{rule}"));
+            f.and_then(|f| f.value.as_str()).map(str::to_owned)
+        };
+        assert!(facts.iter().all(|f| f.subject == "repo:r"));
+        assert_eq!(value("test-files").as_deref(), Some("fix 5"));
+        assert_eq!(value("dev-debug").as_deref(), Some("unknown"));
+        assert_eq!(value("ci-pins").as_deref(), Some("unknown"));
     }
 
     #[test]

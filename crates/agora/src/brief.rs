@@ -32,6 +32,8 @@ const COUNTED: [&str; 8] = [
     "cargo.manifest_dir",
 ];
 const USES: [&str; 3] = ["cargo.uses", "cargo.uses_git", "cargo.uses_path"];
+/// The repository keys `diff` adds for each practice rule.
+const PRACTICE: &str = "practice.";
 
 #[derive(Default)]
 pub(crate) struct Options {
@@ -248,11 +250,47 @@ fn repo_summary(old: Option<&Keys>, new: Option<&Keys>) -> String {
         .collect();
     for key in keys {
         let running = key.starts_with("git.") || key == "cargo.packages";
-        if !running && members(old, &[key]) != members(new, &[key]) {
+        let own = key.starts_with(PRACTICE);
+        if !running && !own && members(old, &[key]) != members(new, &[key]) {
             parts.push(tail(key));
         }
     }
+    parts.extend(practice(old, new));
     parts.join(", ")
+}
+
+/// The practice answers that moved, `rule fix→ok`; a first reading says only how many to fix.
+fn practice(old: Option<&Keys>, new: Option<&Keys>) -> Option<String> {
+    let answers = |keys: Option<&Keys>| -> BTreeMap<String, String> {
+        keys.into_iter()
+            .flat_map(|k| k.keys())
+            .filter_map(|key| {
+                let rule = key.strip_prefix(PRACTICE)?;
+                let value = members(keys, &[*key]).into_iter().next()?;
+                Some((rule.to_owned(), value))
+            })
+            .collect()
+    };
+    let (a, b) = (answers(old), answers(new));
+    if a == b {
+        return None;
+    }
+    if a.is_empty() {
+        let fix = b.values().filter(|v| v.starts_with("fix")).count();
+        return Some(format!("practice read, {fix} to fix"));
+    }
+    let rules: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+    let moved: Vec<String> = rules
+        .into_iter()
+        .filter(|rule| a.get(*rule) != b.get(*rule))
+        .map(|rule| {
+            let side = |m: &BTreeMap<String, String>| {
+                m.get(rule).map_or("none", String::as_str).to_owned()
+            };
+            format!("{rule} {}→{}", side(&a), side(&b))
+        })
+        .collect();
+    Some(format!("practice {}", moved.join(", ")))
 }
 
 /// One repository's changes: its own summary and its crates, largest change first.
@@ -616,6 +654,28 @@ mod tests {
             changes(&at("a1", false), &at("b2", true))["r"].summary,
             "head a1→b2"
         );
+    }
+
+    #[test]
+    fn practice_names_each_rule_that_moved_and_a_first_reading_once() {
+        let at = |answers: &[(&str, &str)]| {
+            let mut facts = vec![fact("repo:r", "git.head", json!("a1"))];
+            for (rule, value) in answers {
+                facts.push(fact("repo:r", &format!("practice.{rule}"), json!(*value)));
+            }
+            facts
+        };
+        let before = at(&[("dev-debug", "fix"), ("test-files", "fix 57")]);
+        assert_eq!(
+            changes(&at(&[]), &before)["r"].summary,
+            "practice read, 2 to fix"
+        );
+        let after = at(&[("dev-debug", "ok"), ("test-files", "fix 40")]);
+        assert_eq!(
+            changes(&before, &after)["r"].summary,
+            "practice dev-debug fix→ok, test-files fix 57→fix 40"
+        );
+        assert!(changes(&after, &after).is_empty());
     }
 
     #[test]
