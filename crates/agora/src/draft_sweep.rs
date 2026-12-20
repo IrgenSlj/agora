@@ -1,0 +1,153 @@
+//! `agora draft sweep RULE [REPO...]`: one practice rule brought to every repository, as a plan
+//! and one prompt per repository to fix (gear 2).
+//!
+//! Agora writes no repository: the prompts go to agent sessions, which change, check, measure
+//! and commit. The procedure behind them is in `docs/practice.md`, "Sweeps across repositories".
+
+use crate::draft_practice::{Finding, RULES, State};
+use std::path::PathBuf;
+
+/// Rules whose change a clean build and the test runs should measure.
+const MEASURED: [&str; 4] = ["dev-debug", "toolchain", "test-files", "file-size"];
+/// Rules fixed by moving code, which a helper may do and a line check verifies.
+const MOVES: [&str; 2] = ["test-files", "file-size"];
+
+/// One repository's answer to the rule.
+pub(crate) struct Row {
+    pub repo: String,
+    pub path: PathBuf,
+    pub finding: Finding,
+}
+
+/// What the rule keeps, or the refusal that names the rules.
+pub(crate) fn keeps(rule: &str) -> Result<&'static str, String> {
+    RULES
+        .iter()
+        .find(|(name, _)| *name == rule)
+        .map(|(_, keeps)| *keeps)
+        .ok_or_else(|| {
+            let names: Vec<&str> = RULES.iter().map(|(name, _)| *name).collect();
+            format!("no rule named {rule}; the rules: {}", names.join(", "))
+        })
+}
+
+/// The repositories that are not `fix`, then one prompt per repository to fix, smallest first.
+pub(crate) fn render(rule: &str, rows: &[Row]) -> String {
+    let keeps = keeps(rule).unwrap_or_default();
+    let mut fix: Vec<&Row> = rows
+        .iter()
+        .filter(|r| r.finding.state == State::Fix)
+        .collect();
+    fix.sort_by_key(|r| r.finding.count.unwrap_or(0));
+    let plural = if rows.len() == 1 { "y" } else { "ies" };
+    let mut out = format!(
+        "SWEEP  {rule}  {} to fix of {} repositor{plural}\nkeeps  {keeps}\n",
+        fix.len(),
+        rows.len()
+    );
+    for r in rows.iter().filter(|r| r.finding.state != State::Fix) {
+        let word = r.finding.state.word();
+        out.push_str(&format!("  {word:7}  {}  {}\n", r.repo, r.finding.note));
+    }
+    if fix.is_empty() {
+        out.push_str("nothing to fix\n");
+        return out;
+    }
+    out.push_str(
+        "order  smallest first; one repository at a time, one commit each, pushed when green; \
+         each repository's own AGENTS.md comes first\n",
+    );
+    for r in fix {
+        out.push_str(&prompt(rule, keeps, r));
+    }
+    out
+}
+
+/// A prompt an agent session can take as it is.
+fn prompt(rule: &str, keeps: &str, r: &Row) -> String {
+    let path = r.path.display();
+    let measured = MEASURED.contains(&rule);
+    let mut steps = Vec::new();
+    if measured {
+        steps.push(format!(
+            "Measure first, from Agora's checkout: scripts/measure.sh {path} before"
+        ));
+    }
+    if MOVES.contains(&rule) {
+        steps.push(
+            "Move code, never change it. Big moves go to a helper with a written spec; before \
+             committing, compare the sorted lines of the old files and the new ones"
+                .to_owned(),
+        );
+    }
+    steps.push("Make the change, then run the check command its AGENTS.md names".to_owned());
+    if measured {
+        steps.push(format!(
+            "Measure again (scripts/measure.sh {path} after): the test totals stay equal, and \
+             both numbers go in the commit"
+        ));
+    }
+    let partial = r.finding.count.map_or(String::new(), |n| {
+        format!(", or a step of it brings the count below {n}")
+    });
+    steps.push(format!(
+        "Done when `agora draft practice {}` says {rule} ok{partial}, and the check passes",
+        r.repo
+    ));
+    let count = r.finding.count.map_or(String::new(), |n| format!(" {n}"));
+    let mut out = format!(
+        "\n{}  fix{count}\n  In {path}, bring {rule} to ok: {keeps}.\n  Now: {}.\n",
+        r.repo, r.finding.note
+    );
+    for (i, step) in steps.iter().enumerate() {
+        out.push_str(&format!("  {}. {step}.\n", i + 1));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(repo: &str, rule: &'static str, state: State, count: Option<usize>) -> Row {
+        Row {
+            repo: repo.into(),
+            path: PathBuf::from(format!("/r/{repo}")),
+            finding: Finding {
+                rule,
+                state,
+                note: "a note".into(),
+                count,
+            },
+        }
+    }
+
+    #[test]
+    fn the_smallest_fix_comes_first_and_moves_are_measured() {
+        let rows = [
+            row("big", "test-files", State::Fix, Some(57)),
+            row("done", "test-files", State::Ok, None),
+            row("small", "test-files", State::Fix, Some(33)),
+        ];
+        let out = render("test-files", &rows);
+        assert!(out.starts_with("SWEEP  test-files  2 to fix of 3 repositories\n"));
+        assert!(out.contains("\n  ok       done  a note\n"));
+        let (small, big) = (out.find("\nsmall  fix 33\n"), out.find("\nbig  fix 57\n"));
+        assert!(small.is_some() && small < big, "{out}");
+        assert!(out.contains("scripts/measure.sh /r/small before"));
+        assert!(out.contains("compare the sorted lines"));
+        assert!(out.contains("says test-files ok, or a step of it brings the count below 33"));
+    }
+
+    #[test]
+    fn a_ci_rule_is_not_measured_and_an_unknown_rule_names_the_rules() {
+        let out = render("ci-pins", &[row("r", "ci-pins", State::Fix, None)]);
+        assert!(!out.contains("measure.sh"), "{out}");
+        assert!(out.contains("1. Make the change"), "{out}");
+        assert!(
+            keeps("nope")
+                .unwrap_err()
+                .contains("the rules: dev-debug, toolchain")
+        );
+    }
+}

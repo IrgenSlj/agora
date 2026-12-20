@@ -9,6 +9,7 @@ mod config;
 mod draft_cmd;
 mod draft_impact;
 mod draft_practice;
+mod draft_sweep;
 mod draft_view;
 mod dupes_cmd;
 mod find_cmd;

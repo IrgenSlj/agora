@@ -74,7 +74,10 @@ went up as S17 and E23 and are closed.
 - **E32. Practice** (gear 2, step 1 of 3). Build, test and session habits, read from each
   repository's files: hidden `agora draft practice [REPO...]` answers nine rules (dev debug
   info, pinned toolchain, test files per crate, quiet check, instruction size, file size, CI
-  cancel, CI advice, CI pins) with ok, fix or unknown. [Habits and reasons](docs/practice.md). *Next:* `agora
+  cancel, CI advice, CI pins) with ok, fix or unknown. Each private `agora diff` logs the answers,
+  so the brief names a rule that moved (`dev-debug fix→ok`); hidden `agora draft sweep RULE
+  [REPO...]` prints one prompt per repository to fix, for agent sessions to carry out.
+  [Habits and reasons](docs/practice.md). *Next:* `agora
   sessions` adds each session's context per request (first, mean, peak) and the share of
   tool output by kind, so a change to the habits is measured, not guessed; the goal is half the
   tokens per finished step. Gate B then writes the rules as data and a JSON shape.

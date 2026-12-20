@@ -1,7 +1,9 @@
 //! `agora draft`: the hidden drafts, each a command still earning its place (gear 2).
 
 use crate::cli::Args;
-use crate::{Failure, Outcome, Scanned, Setup, draft_impact, draft_practice, draft_view, print};
+use crate::{
+    Failure, Outcome, Scanned, Setup, draft_impact, draft_practice, draft_sweep, draft_view, print,
+};
 
 pub(crate) fn draft(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     if args.names.first().is_some_and(|n| n == "impact") {
@@ -10,6 +12,9 @@ pub(crate) fn draft(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     if args.names.first().is_some_and(|n| n == "practice") {
         return draft_practice(args, &scan);
     }
+    if args.names.first().is_some_and(|n| n == "sweep") {
+        return draft_sweep(args, &scan);
+    }
     let spec = draft_spec(args)?;
     let text = draft_view::select(&scan.graph, &spec)
         .and_then(|rows| draft_view::render(&spec, &rows))
@@ -17,7 +22,8 @@ pub(crate) fn draft(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     print(&text)
 }
 
-/// The drafts: `view SPEC` (text only), `impact REPO/CRATE` and `practice [REPO...]`.
+/// The drafts: `view SPEC` (text only), `impact REPO/CRATE`, `practice [REPO...]` and
+/// `sweep RULE [REPO...]`.
 pub(crate) fn draft_check(args: &Args) -> Result<(), Failure> {
     match args.names.first().map(String::as_str) {
         Some("impact") if args.names.len() == 2 && args.tokens.is_none() => Ok(()),
@@ -28,6 +34,14 @@ pub(crate) fn draft_check(args: &Args) -> Result<(), Failure> {
         Some("practice") => Err(Failure::Usage(
             "draft practice takes repository names and no flags".into(),
         )),
+        Some("sweep") if args.names.len() < 2 || args.json || args.tokens.is_some() => {
+            Err(Failure::Usage(
+                "draft sweep takes one rule, then repository names, and no flags".into(),
+            ))
+        }
+        Some("sweep") => draft_sweep::keeps(&args.names[1])
+            .map(drop)
+            .map_err(Failure::Usage),
         Some("view") if args.json => Err(Failure::Usage("draft view has no JSON shape".into())),
         _ => draft_spec(args).map(drop),
     }
@@ -85,6 +99,24 @@ pub(crate) fn practice(scan: &Scanned, wanted: &[String]) -> Result<Answers, Fai
         .collect())
 }
 
+/// One rule's answer in each wanted repository, with the prompts to fix it.
+fn draft_sweep(args: &Args, scan: &Scanned) -> Outcome {
+    let rule = &args.names[1];
+    let rows: Vec<draft_sweep::Row> = practice(scan, &args.names[2..])?
+        .into_iter()
+        .filter_map(|(repo, findings)| {
+            let path = scan.repos.iter().find(|r| r.name == repo)?.path.clone();
+            let finding = findings.into_iter().find(|f| f.rule == rule)?;
+            Some(draft_sweep::Row {
+                repo,
+                path,
+                finding,
+            })
+        })
+        .collect();
+    print(&draft_sweep::render(rule, &rows))
+}
+
 /// Repository names with their answers.
 pub(crate) type Answers = Vec<(String, Vec<draft_practice::Finding>)>;
 
@@ -92,7 +124,9 @@ pub(crate) type Answers = Vec<(String, Vec<draft_practice::Finding>)>;
 fn draft_spec(args: &Args) -> Result<draft_view::Spec, Failure> {
     let Some(("view", words)) = args.names.split_first().map(|(n, w)| (n.as_str(), w)) else {
         return Err(Failure::Usage(
-            "draft holds three drafts: view SPEC, impact REPO/CRATE and practice [REPO...]".into(),
+            "draft holds four drafts: view SPEC, impact REPO/CRATE, practice [REPO...] and \
+             sweep RULE [REPO...]"
+                .into(),
         ));
     };
     let mut words = words.to_vec();

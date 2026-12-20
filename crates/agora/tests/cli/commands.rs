@@ -25,6 +25,26 @@ fix 1 · unknown 2 · ok 6
 }
 
 #[test]
+fn draft_sweep_writes_one_prompt_per_repository_to_fix() {
+    let out = agora(&["draft", "sweep", "dev-debug"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let got = text(&out.stdout);
+    assert!(
+        got.starts_with("SWEEP  dev-debug  1 to fix of 1 repository\n"),
+        "{got}"
+    );
+    assert!(got.contains("\nfx  fix\n"), "{got}");
+    assert!(got.contains("scripts/measure.sh "), "{got}");
+    assert!(
+        got.contains("Done when `agora draft practice fx` says dev-debug ok"),
+        "{got}"
+    );
+    let got = text(&agora(&["draft", "sweep", "ci-pins"]).stdout);
+    assert!(got.contains("  ok       fx  no actions used\n"), "{got}");
+    assert!(got.ends_with("nothing to fix\n"), "{got}");
+}
+
+#[test]
 fn status_json_has_one_repo_and_two_crates() {
     let out = agora(&["status", "--json"]);
     assert!(out.status.success());
@@ -658,7 +678,13 @@ fn a_draft_refuses_an_unknown_key_a_small_budget_and_a_wrong_shape() {
             "draft view has no JSON shape",
         ),
         (&["draft", "impact"], "draft impact takes one crate"),
-        (&["draft", "nothing"], "draft holds three drafts"),
+        (&["draft", "nothing"], "draft holds four drafts"),
+        (&["draft", "sweep"], "draft sweep takes one rule"),
+        (&["draft", "sweep", "nope"], "no rule named nope"),
+        (
+            &["draft", "sweep", "ci-pins", "nope"],
+            "no repository named nope",
+        ),
         (
             &["draft", "practice", "--json"],
             "draft practice takes repository",

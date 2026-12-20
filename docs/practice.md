@@ -68,6 +68,9 @@ the count for `test-files` and `file-size`), so the brief names a rule that move
 A sweep brings one practice to every repository at once, when the owner asks for it.
 
 1. **Scan.** `agora draft practice` names what each repository lacks; pick the rules to fix.
+   `agora draft sweep RULE` then prints one prompt per repository to fix, smallest first: the
+   finding, the steps below and a done-when test. Agora only reads; agent sessions make the
+   changes.
 2. **General first.** Shared rules change in every `AGENTS.md` at once; then settings every
    repository takes the same way (build profile, CI); last, work particular to one repository
    (splitting files, folding tests).
