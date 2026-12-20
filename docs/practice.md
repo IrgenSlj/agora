@@ -50,6 +50,10 @@ A rule with nothing to read says `unknown`, never `ok`. Nothing is built or run.
   and count allocations in tests with a counting allocator rather than a new dependency.
 - **The machine.** Where the desktop scans each new program, marking the terminal as a developer
   tool skips the scan for what it starts. It trades a malware check for speed: the owner decides.
+- **Clear stale builds.** Old builds stay in `target/` after every change: one workspace's grew
+  to 59 GB (44 GB of debug builds, 12 GB of mutation-test copies) while a clean build of it takes
+  30 s and 2.6 GB. Past 20 GB, delete `target/debug` (and `target/mutants`); clear it too after a
+  profile change, which rebuilds everything anyway.
 
 ## Measuring tools
 
