@@ -2,14 +2,14 @@
 //! own files (gear 2).
 //!
 //! Each rule reads text the repository holds: the workspace manifest, the toolchain file, the
-//! agent instructions, the CI workflows and each crate's `tests/` folder. Nothing is built or
+//! agent instructions, the CI workflows, each crate's Rust files and the Markdown docs. Nothing is built or
 //! run, and nothing is followed through a link. A rule with nothing to read says "unknown",
 //! never "ok". The reasons are in `docs/practice.md`.
 
 use std::path::Path;
 
 /// The rules in print order, each with what it keeps.
-pub(crate) const RULES: [(&str, &str); 7] = [
+pub(crate) const RULES: [(&str, &str); 8] = [
     (
         "dev-debug",
         "dev builds keep line tables only: faster links, smaller target",
@@ -30,6 +30,10 @@ pub(crate) const RULES: [(&str, &str); 7] = [
         "rules-size",
         "agent instructions stay small: every request reads them again",
     ),
+    (
+        "file-size",
+        "files an agent reads whole: under 1000 lines and 40 KiB",
+    ),
     ("ci-cancel", "a newer push replaces a CI run still going"),
     (
         "ci-pins",
@@ -43,6 +47,11 @@ const MOST_TEST_FILES: usize = 3;
 const MOST_RULE_BYTES: usize = 32 * 1024;
 /// Larger files are not read.
 const MOST_BYTES: u64 = 1 << 20;
+/// A hand-written file past either limit is too big for an agent to read whole.
+const MOST_LINES: usize = 1000;
+const MOST_FILE_BYTES: u64 = 40 * 1024;
+/// How deep the walk for source files goes below a crate or `docs/`.
+const MOST_DEPTH: usize = 8;
 
 /// What one repository holds, read at the edge.
 #[derive(Default)]
@@ -54,6 +63,9 @@ pub(crate) struct Files {
     pub workflows: Vec<(String, String)>,
     /// Integration-test files per crate, as Cargo finds them: `tests/*.rs` and `tests/*/main.rs`.
     pub tests: Vec<(String, usize)>,
+    /// Hand-written files: each crate's Rust files and the Markdown at the root and in `docs/`,
+    /// with their lines and bytes.
+    pub sizes: Vec<(String, usize, u64)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -93,13 +105,62 @@ pub(crate) fn read(root: &Path, crates: &[(String, String)]) -> Files {
             (name.clone(), n)
         })
         .collect();
+    let mut sizes = std::collections::BTreeMap::new();
+    for (_, dir) in crates {
+        walk(root, &root.join(dir), "rs", 0, &mut sizes);
+    }
+    for name in list(root).iter().filter(|n| n.ends_with(".md")) {
+        let path = root.join(name);
+        if let Ok(meta) = std::fs::symlink_metadata(&path)
+            && meta.is_file()
+        {
+            measure(root, &path, meta.len(), &mut sizes);
+        }
+    }
+    walk(root, &root.join("docs"), "md", 0, &mut sizes);
     Files {
         manifest: text(&root.join("Cargo.toml")),
         toolchain: plain(&root.join("rust-toolchain.toml")) || plain(&root.join("rust-toolchain")),
         agents: text(&root.join("AGENTS.md")),
         workflows,
         tests,
+        sizes: sizes.into_iter().map(|(p, (l, b))| (p, l, b)).collect(),
     }
+}
+
+type Sizes = std::collections::BTreeMap<String, (usize, u64)>;
+
+/// Adds the files with this extension below `folder`; hidden folders, `target`, `node_modules`
+/// and links are skipped.
+fn walk(root: &Path, folder: &Path, ext: &str, depth: usize, out: &mut Sizes) {
+    if depth > MOST_DEPTH {
+        return;
+    }
+    for name in list(folder) {
+        if name.starts_with('.') || name == "target" || name == "node_modules" {
+            continue;
+        }
+        let path = folder.join(&name);
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            walk(root, &path, ext, depth + 1, out);
+        } else if meta.is_file() && path.extension().is_some_and(|e| e == ext) {
+            measure(root, &path, meta.len(), out);
+        }
+    }
+}
+
+/// One file's lines and bytes, under its path from the repository root. Lines are counted
+/// only up to 1 MiB; past that the bytes alone are over the limit.
+fn measure(root: &Path, path: &Path, bytes: u64, out: &mut Sizes) {
+    let lines = match bytes <= MOST_BYTES {
+        true => std::fs::read(path).map_or(0, |b| b.iter().filter(|&&c| c == b'\n').count()),
+        false => 0,
+    };
+    let name = path.strip_prefix(root).unwrap_or(path);
+    out.insert(name.to_string_lossy().into_owned(), (lines, bytes));
 }
 
 /// A regular file, not reached through a link.
@@ -136,6 +197,7 @@ pub(crate) fn assess(f: &Files) -> Vec<Finding> {
         test_files(&f.tests),
         quiet_check(f.agents.as_deref()),
         rules_size(f.agents.as_deref()),
+        file_size(&f.sizes),
         ci_cancel(&f.workflows),
         ci_pins(&f.workflows),
     ];
@@ -274,6 +336,38 @@ fn rules_size(agents: Option<&str>) -> Answer {
     } else {
         (State::Fix, format!("{note}: keep it under 32 KiB"))
     }
+}
+
+fn file_size(sizes: &[(String, usize, u64)]) -> Answer {
+    if sizes.is_empty() {
+        return (State::Unknown, "no Rust or Markdown files".into());
+    }
+    let mut big: Vec<&(String, usize, u64)> = sizes
+        .iter()
+        .filter(|(_, lines, bytes)| *lines > MOST_LINES || *bytes > MOST_FILE_BYTES)
+        .collect();
+    let limit = format!("{MOST_LINES} lines or {} KiB", MOST_FILE_BYTES / 1024);
+    if big.is_empty() {
+        return (
+            State::Ok,
+            format!("{} read; none over {limit}", sizes.len()),
+        );
+    }
+    big.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+    let named: Vec<String> = big
+        .iter()
+        .take(2)
+        .map(|(path, lines, _)| format!("{path} {lines} lines"))
+        .collect();
+    (
+        State::Fix,
+        format!(
+            "{} of {} over {limit}, largest {}: split by responsibility",
+            big.len(),
+            sizes.len(),
+            named.join(", ")
+        ),
+    )
 }
 
 /// A workflow that runs on a push or a pull request.
@@ -454,6 +548,27 @@ mod tests {
     }
 
     #[test]
+    fn file_size_names_the_largest() {
+        assert_eq!(file_size(&[]).0, State::Unknown);
+        let fits = ("a.rs".to_string(), MOST_LINES, MOST_FILE_BYTES);
+        assert_eq!(
+            file_size(std::slice::from_ref(&fits)),
+            (State::Ok, "1 read; none over 1000 lines or 40 KiB".into())
+        );
+        let long = ("b.rs".to_string(), MOST_LINES + 1, 10);
+        let wide = ("docs/c.md".to_string(), 10, MOST_FILE_BYTES + 1);
+        assert_eq!(
+            file_size(&[fits, long, wide]),
+            (
+                State::Fix,
+                "2 of 3 over 1000 lines or 40 KiB, largest docs/c.md 10 lines, b.rs 1001 lines: \
+                 split by responsibility"
+                    .into()
+            )
+        );
+    }
+
+    #[test]
     fn ci_cancel_asks_only_pushed_workflows() {
         assert_eq!(ci_cancel(&wf("on:\n  schedule:\n")).0, State::Ok);
         assert_eq!(
@@ -488,13 +603,13 @@ mod tests {
         let out = render(&[("r".into(), assess(&f))]);
         assert!(
             out.starts_with(
-                "PRACTICE  1 repository, 7 rules\nr\n  ok       dev-debug    debug = 0\n"
+                "PRACTICE  1 repository, 8 rules\nr\n  ok       dev-debug    debug = 0\n"
             ),
             "{out}"
         );
-        assert!(out.contains("fix 0 · unknown 4 · ok 3\n"), "{out}");
+        assert!(out.contains("fix 0 · unknown 5 · ok 3\n"), "{out}");
         let bare = render(&[("r".into(), assess(&Files::default()))]);
-        assert!(bare.contains("fix 0 · unknown 7 · ok 0\n"), "{bare}");
+        assert!(bare.contains("fix 0 · unknown 8 · ok 0\n"), "{bare}");
         assert!(
             out.ends_with("  ci-pins      CI actions pinned to a commit, never a movable tag\n")
         );

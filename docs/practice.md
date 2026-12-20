@@ -2,7 +2,7 @@
 
 How we keep the loop of editing, testing and reviewing short, for people and for agents. Each
 rule has a reason and, where we have one, a number from our own machines. `agora draft practice
-[REPO...]` reads seven of these rules from each repository's files; the rest are habits.
+[REPO...]` reads eight of these rules from each repository's files; the rest are habits.
 
 ## What costs time and tokens
 
@@ -27,6 +27,7 @@ rule has a reason and, where we have one, a number from our own machines. `agora
 | `test-files` | No crate holds more than 3 integration-test files | Each file is a binary: one link and one first-run scan. Fold fast ones into `tests/<name>/main.rs` with modules; keep a slow one apart so it runs beside the others |
 | `quiet-check` | Every `cargo test --workspace` in `AGENTS.md` has `-q` | Failures and totals only; the rest is noise to an agent |
 | `rules-size` | `AGENTS.md` is under 32 KiB | Every request reads it; some tools stop reading past 32 KiB |
+| `file-size` | No crate's Rust file and no Markdown file at the root or in `docs/` passes 1000 lines or 40 KiB | An agent reads such a file whole in one go; a reading tool stops at 2000 lines or about 25k tokens. Split by responsibility |
 | `ci-cancel` | Each workflow run on a push sets `concurrency` | A newer push replaces the run still going |
 | `ci-pins` | Every `uses:` names a full commit | A tag can move; a commit cannot |
 

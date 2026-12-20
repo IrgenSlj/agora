@@ -13,6 +13,9 @@ leads; their word beats these rules and any tool default.
 - **Context.** Compact or clear between steps, with the next step as the hand-off; split a step
   that outgrows that. Read by address (search, then the range). Keep output small: quiet checks
   (`-q`), counts before lists, several reads in one command.
+- **Files.** A hand-written file stays under 1,000 lines and 40 KB (about 10k tokens), so an agent
+  reads it whole in one go. Split one that has grown past that, by responsibility, when you next
+  change it; data and generated files are exempt.
 - **Tests.** Tests are the contract. A new test fails before its fix. A test you did not write
   changes only when the task says so, and the report names it. A golden-file update shows its
   diff.
@@ -65,6 +68,6 @@ across repositories. It only reads the repositories it maps.
   `deny.toml` allows. Measuring tools that never link in are fine: `docs/practice.md`.
 - Libraries return their own hand-written error enum; panics only on broken invariants.
 - Pure logic below, I/O at the edge. Tests beside the code; golden files for output.
-- Build, test and session habits: `docs/practice.md`. `agora draft practice` reads seven of them
+- Build, test and session habits: `docs/practice.md`. `agora draft practice` reads eight of them
   in every repository.
 - No other companies' brand names in code or docs.
