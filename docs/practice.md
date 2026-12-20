@@ -75,12 +75,14 @@ A sweep brings one practice to every repository at once, when the owner asks for
    the next step starts.
 5. **Big mechanical work goes to a helper** with a written spec: the files, the seams with their
    line numbers, what may change (module lines and visibility, never code), the checks that
-   must pass. Review its diff before committing.
+   must pass. Review its diff before committing: sort the trimmed lines of the old files and
+   of the new ones and compare the two lists. Only module and `use` lines, visibility, paths
+   one folder deeper and format reflows may differ.
 6. **Disk.** Clear builds past 20 GB and unused toolchains. Compress agent session logs older
    than a week into one archive, test it and compare the counts before removing them. Anything
    outside the repositories and the agent tools' own folders (apps, models, virtual machines,
    caches) is listed for the owner, never removed unasked.
-7. **Rescan** with `agora draft practice`; what is still `fix` goes in the plan.
+7. **Rescan** with `agora draft practice`. Keep no list of what is still `fix`: the scan prints it.
 
 ## Measuring tools
 
