@@ -2,7 +2,7 @@
 
 How we keep the loop of editing, testing and reviewing short, for people and for agents. Each
 rule has a reason and, where we have one, a number from our own machines. `agora draft practice
-[REPO...]` reads eight of these rules from each repository's files; the rest are habits.
+[REPO...]` reads nine of these rules from each repository's files; the rest are habits.
 
 ## What costs time and tokens
 
@@ -29,6 +29,7 @@ rule has a reason and, where we have one, a number from our own machines. `agora
 | `rules-size` | `AGENTS.md` is under 32 KiB | Every request reads it; some tools stop reading past 32 KiB |
 | `file-size` | No crate's Rust file and no Markdown file at the root or in `docs/` passes 1000 lines or 40 KiB | An agent reads such a file whole in one go; a reading tool stops at 2000 lines or about 25k tokens. Split by responsibility |
 | `ci-cancel` | Each workflow run on a push sets `concurrency` | A newer push replaces the run still going |
+| `ci-advice` | Each `cargo clippy` or `cargo deny` step in a workflow run on a push sets `continue-on-error` (in the step or its job) | Until a product ships, a lint never stops a push; the scheduled run keeps it strict |
 | `ci-pins` | Every `uses:` names a full commit | A tag can move; a commit cannot |
 
 A rule with nothing to read says `unknown`, never `ok`. Nothing is built or run.
@@ -58,6 +59,28 @@ A rule with nothing to read says `unknown`, never `ok`. Nothing is built or run.
   to 59 GB (44 GB of debug builds, 12 GB of mutation-test copies) while a clean build of it takes
   30 s and 2.6 GB. Past 20 GB, delete `target/debug` (and `target/mutants`); clear it too after a
   profile change, which rebuilds everything anyway.
+
+## Sweeps across repositories
+
+A sweep brings one practice to every repository at once, when the owner asks for it.
+
+1. **Scan.** `agora draft practice` names what each repository lacks; pick the rules to fix.
+2. **General first.** Shared rules change in every `AGENTS.md` at once; then settings every
+   repository takes the same way (build profile, CI); last, work particular to one repository
+   (splitting files, folding tests).
+3. **Measure each change.** `scripts/measure.sh REPO LABEL` before and after: a clean build's time
+   and size, two warm test runs and the totals, which must stay equal. One measurement at a
+   time: a second build on the machine skews both. The numbers go in the commit.
+4. **One commit per repository and step**, pushed when its check is green; read CI once when
+   the next step starts.
+5. **Big mechanical work goes to a helper** with a written spec: the files, the seams with their
+   line numbers, what may change (module lines and visibility, never code), the checks that
+   must pass. Review its diff before committing.
+6. **Disk.** Clear builds past 20 GB and unused toolchains. Compress agent session logs older
+   than a week into one archive, test it and compare the counts before removing them. Anything
+   outside the repositories and the agent tools' own folders (apps, models, virtual machines,
+   caches) is listed for the owner, never removed unasked.
+7. **Rescan** with `agora draft practice`; what is still `fix` goes in the plan.
 
 ## Measuring tools
 

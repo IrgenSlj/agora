@@ -9,7 +9,7 @@
 use std::path::Path;
 
 /// The rules in print order, each with what it keeps.
-pub(crate) const RULES: [(&str, &str); 8] = [
+pub(crate) const RULES: [(&str, &str); 9] = [
     (
         "dev-debug",
         "dev builds keep line tables only: faster links, smaller target",
@@ -35,6 +35,10 @@ pub(crate) const RULES: [(&str, &str); 8] = [
         "files an agent reads whole: under 1000 lines and 40 KiB",
     ),
     ("ci-cancel", "a newer push replaces a CI run still going"),
+    (
+        "ci-advice",
+        "lints and supply-chain checks advise on a push until a product ships",
+    ),
     (
         "ci-pins",
         "CI actions pinned to a commit, never a movable tag",
@@ -199,6 +203,7 @@ pub(crate) fn assess(f: &Files) -> Vec<Finding> {
         rules_size(f.agents.as_deref()),
         file_size(&f.sizes),
         ci_cancel(&f.workflows),
+        ci_advice(&f.workflows),
         ci_pins(&f.workflows),
     ];
     RULES
@@ -402,6 +407,110 @@ fn ci_cancel(workflows: &[(String, String)]) -> Answer {
     }
 }
 
+/// Lint and supply-chain steps in a pushed workflow advise: the step or its job sets
+/// `continue-on-error`. A push then never waits on a lint; the scheduled run stays strict.
+fn ci_advice(workflows: &[(String, String)]) -> Answer {
+    if workflows.is_empty() {
+        return (State::Unknown, "no CI workflows".into());
+    }
+    let pushed: Vec<&(String, String)> = workflows.iter().filter(|(_, t)| on_push(t)).collect();
+    if pushed.is_empty() {
+        return (State::Ok, "no workflow runs on a push".into());
+    }
+    let mut steps = 0;
+    let mut strict = Vec::new();
+    for (name, text) in pushed {
+        let lines: Vec<&str> = text.lines().collect();
+        let mut seen = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            let code = line.split('#').next().unwrap_or("");
+            if !["cargo clippy", "cargo deny", "cargo-deny"]
+                .iter()
+                .any(|w| code.contains(w))
+            {
+                continue;
+            }
+            let Some(start) = step_start(&lines, i) else {
+                continue;
+            };
+            if seen.contains(&start) {
+                continue;
+            }
+            seen.push(start);
+            steps += 1;
+            if !advises(&lines, start) {
+                strict.push(format!("{name}:{}", start + 1));
+            }
+        }
+    }
+    match (steps, strict.len()) {
+        (0, _) => (State::Unknown, "no clippy or deny step on a push".into()),
+        (n, 0) => (State::Ok, format!("{n} of {n} advise on a push")),
+        (n, k) => (
+            State::Fix,
+            format!(
+                "{k} of {n} block a push: {}; add continue-on-error: ${{{{ github.event_name == 'push' }}}}",
+                strict.join(", ")
+            ),
+        ),
+    }
+}
+
+fn indent(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+/// The line that opens the step holding line `at`: the nearest `- ` at or left of its indent.
+fn step_start(lines: &[&str], at: usize) -> Option<usize> {
+    let mut most = indent(lines[at]);
+    for (i, line) in lines[..=at].iter().enumerate().rev() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        if line.trim_start().starts_with("- ") && indent(line) <= most {
+            return Some(i);
+        }
+        if indent(line) < most
+            && !line.trim_start().starts_with('-')
+            && line.trim_end().ends_with(':')
+        {
+            if line.trim() == "steps:" {
+                return None;
+            }
+            most = indent(line);
+        }
+    }
+    None
+}
+
+/// Whether the step opening at `start`, or the job above its `steps:`, sets
+/// `continue-on-error` to anything but false.
+fn advises(lines: &[&str], start: usize) -> bool {
+    let sets = |line: &str| {
+        let line = line.trim_start().trim_start_matches("- ");
+        line.strip_prefix("continue-on-error:")
+            .is_some_and(|v| v.trim() != "false")
+    };
+    let own = indent(lines[start]) + 2;
+    let step = std::iter::once(lines[start]).chain(
+        lines[start + 1..]
+            .iter()
+            .copied()
+            .take_while(|l| l.trim().is_empty() || indent(l) >= own),
+    );
+    if step.filter(|l| indent(l) <= own).any(sets) {
+        return true;
+    }
+    let Some(steps) = (0..start).rev().find(|&i| lines[i].trim() == "steps:") else {
+        return false;
+    };
+    let key = indent(lines[steps]);
+    (0..steps)
+        .rev()
+        .take_while(|&i| lines[i].trim().is_empty() || indent(lines[i]) >= key)
+        .any(|i| indent(lines[i]) == key && sets(lines[i]))
+}
+
 fn ci_pins(workflows: &[(String, String)]) -> Answer {
     if workflows.is_empty() {
         return (State::Unknown, "no CI workflows".into());
@@ -583,6 +692,29 @@ mod tests {
     }
 
     #[test]
+    fn ci_advice_wants_lints_to_advise_on_a_push() {
+        let strict = "on: [push]\njobs:\n  lint:\n    steps:\n      - uses: actions/checkout@v4\n      - name: Clippy\n        run: cargo clippy -- -D warnings\n";
+        assert_eq!(
+            ci_advice(&wf(strict)),
+            (
+                State::Fix,
+                "1 of 1 block a push: ci.yml:6; add continue-on-error: ${{ github.event_name == 'push' }}".into()
+            )
+        );
+        let step = "on: [push]\njobs:\n  lint:\n    steps:\n      - name: Clippy\n        continue-on-error: ${{ github.event_name == 'push' }}\n        run: |\n          cargo clippy\n          # cargo deny later\n";
+        let ok = (State::Ok, "1 of 1 advise on a push".to_string());
+        assert_eq!(ci_advice(&wf(step)), ok);
+        let job = "on:\n  push:\njobs:\n  deny:\n    continue-on-error: true\n    steps:\n      - uses: x/cargo-deny-action@v2\n  test:\n    steps:\n      - run: cargo test\n";
+        assert_eq!(ci_advice(&wf(job)), ok);
+        let off = "on: [push]\njobs:\n  lint:\n    continue-on-error: false\n    steps:\n      - run: cargo deny check\n";
+        assert_eq!(ci_advice(&wf(off)).0, State::Fix);
+        let none = "on: [push]\njobs:\n  t:\n    steps:\n      - run: cargo test\n";
+        assert_eq!(ci_advice(&wf(none)).0, State::Unknown);
+        assert_eq!(ci_advice(&wf("on:\n  schedule:\n")).0, State::Ok);
+        assert_eq!(ci_advice(&[]).0, State::Unknown);
+    }
+
+    #[test]
     fn ci_pins_wants_a_full_commit() {
         let text = "steps:\n  - uses: actions/checkout@v4\n  - uses: a/b@0123456789abcdef0123456789abcdef01234567 # v1\n  - uses: ./local\n";
         assert_eq!(
@@ -603,13 +735,13 @@ mod tests {
         let out = render(&[("r".into(), assess(&f))]);
         assert!(
             out.starts_with(
-                "PRACTICE  1 repository, 8 rules\nr\n  ok       dev-debug    debug = 0\n"
+                "PRACTICE  1 repository, 9 rules\nr\n  ok       dev-debug    debug = 0\n"
             ),
             "{out}"
         );
-        assert!(out.contains("fix 0 · unknown 5 · ok 3\n"), "{out}");
+        assert!(out.contains("fix 0 · unknown 6 · ok 3\n"), "{out}");
         let bare = render(&[("r".into(), assess(&Files::default()))]);
-        assert!(bare.contains("fix 0 · unknown 8 · ok 0\n"), "{bare}");
+        assert!(bare.contains("fix 0 · unknown 9 · ok 0\n"), "{bare}");
         assert!(
             out.ends_with("  ci-pins      CI actions pinned to a commit, never a movable tag\n")
         );

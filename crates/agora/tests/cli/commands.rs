@@ -8,7 +8,7 @@ fn draft_practice_reads_the_fixture_files() {
     let out = agora(&["draft", "practice"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let want = "\
-PRACTICE  1 repository, 8 rules
+PRACTICE  1 repository, 9 rules
 fx
   fix      dev-debug    full debug info: add debug = \"line-tables-only\" under [profile.dev]
   ok       toolchain    rust-toolchain.toml
@@ -17,8 +17,9 @@ fx
   unknown  rules-size   no AGENTS.md
   ok       file-size    5 read; none over 1000 lines or 40 KiB
   ok       ci-cancel    no workflow runs on a push
+  ok       ci-advice    no workflow runs on a push
   ok       ci-pins      no actions used
-fix 1 · unknown 2 · ok 5
+fix 1 · unknown 2 · ok 6
 ";
     assert!(text(&out.stdout).starts_with(want), "{}", text(&out.stdout));
 }
