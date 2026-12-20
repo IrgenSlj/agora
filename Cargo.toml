@@ -47,6 +47,10 @@ agora-source = { path = "crates/agora-source" }
 agora-term = { path = "crates/agora-term" }
 lexopt = "0.3"
 
+# Line tables keep panics' file and line; full debug info only costs build time and disk.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 codegen-units = 1
 lto = true
