@@ -8,10 +8,16 @@ leads; their word beats these rules and any tool default.
 
 - **Work.** One step at a time, each with a done-when test that passes before the step counts.
   Commit to `main` and push each green step, then go on: read CI once when the next step starts,
-  never wait on it. No versions, tags or releases unless the owner asks.
-  Work on through the plan alone; stop when a talk with the owner would serve better than a guess.
+  never wait on it. No versions, tags or releases unless the owner asks. Work on through the plan
+  alone; stop when a talk with the owner would serve better than a guess.
 - **Context.** Compact or clear between steps, with the next step as the hand-off; split a step
-  that outgrows that. Read by address (search, then the range); keep reads and output small.
+  that outgrows that. Read by address (search, then the range). Keep output small: quiet checks
+  (`-q`), counts before lists, several reads in one command.
+- **Tests.** Tests are the contract. A new test fails before its fix. A test you did not write
+  changes only when the task says so, and the report names it. A golden-file update shows its
+  diff.
+- **Speed.** Measure before you tune; the numbers before and after go in the commit. Edit and
+  test one crate; the full check runs once per step.
 - **Effort.** High. One level up only to retry a verified failure, best after a compaction or
   clear: a change mid-session voids the prompt cache.
 - **Thinking.** Research before a choice that is costly to reverse, reusing local notes first. A
@@ -58,4 +64,6 @@ across repositories. It only reads the repositories it maps.
 - Allowed dependency today: lexopt.
 - Libraries return their own hand-written error enum; panics only on broken invariants.
 - Pure logic below, I/O at the edge. Tests beside the code; golden files for output.
+- Build, test and session habits: `docs/practice.md`. `agora draft practice` reads seven of them
+  in every repository.
 - No other companies' brand names in code or docs.

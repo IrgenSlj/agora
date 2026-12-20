@@ -45,6 +45,25 @@ fn agora(args: &[&str]) -> Output {
 }
 
 #[test]
+fn draft_practice_reads_the_fixture_files() {
+    let out = agora(&["draft", "practice"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let want = "\
+PRACTICE  1 repository, 7 rules
+fx
+  fix      dev-debug    full debug info: add debug = \"line-tables-only\" under [profile.dev]
+  ok       toolchain    rust-toolchain.toml
+  ok       test-files   0 in all; none above 3 in one crate
+  unknown  quiet-check  no AGENTS.md
+  unknown  rules-size   no AGENTS.md
+  ok       ci-cancel    no workflow runs on a push
+  ok       ci-pins      no actions used
+fix 1 · unknown 2 · ok 4
+";
+    assert!(text(&out.stdout).starts_with(want), "{}", text(&out.stdout));
+}
+
+#[test]
 fn status_json_has_one_repo_and_two_crates() {
     let out = agora(&["status", "--json"]);
     assert!(out.status.success());
@@ -1154,7 +1173,12 @@ fn a_draft_refuses_an_unknown_key_a_small_budget_and_a_wrong_shape() {
             "draft view has no JSON shape",
         ),
         (&["draft", "impact"], "draft impact takes one crate"),
-        (&["draft", "nothing"], "draft holds two drafts"),
+        (&["draft", "nothing"], "draft holds three drafts"),
+        (
+            &["draft", "practice", "--json"],
+            "draft practice takes repository",
+        ),
+        (&["draft", "practice", "nope"], "no repository named nope"),
     ] {
         let out = agora(args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");

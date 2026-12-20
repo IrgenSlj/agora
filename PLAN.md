@@ -71,6 +71,13 @@ went up as S17 and E23 and are closed.
   [Contract](docs/factory.md#e27--impact-and-dependency-evidence). *Next:* replay ten past
   changes in the lab against plain search (missed users, false alarms, time, input size); gate B
   then writes down the evidence fact, the JSON shape and the catalogue's qualified ids.
+- **E32. Practice** (gear 2, step 1 of 3). Build, test and session habits, read from each
+  repository's files: hidden `agora draft practice [REPO...]` answers seven rules (dev debug
+  info, pinned toolchain, test files per crate, quiet check, instruction size, CI cancel, CI
+  pins) with ok, fix or unknown. [Habits and reasons](docs/practice.md). *Next:* `agora
+  sessions` adds each session's context per request (first, mean, peak) and the share of
+  tool output by kind, so a change to the habits is measured, not guessed; the goal is half the
+  tokens per finished step. Gate B then writes the rules as data and a JSON shape.
 - **E14. Formats on the map** (gear 3). The configuration declares `formats`, each with an
   `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids). They become parts of kind
   `format` with `writes` and `reads` edges in `show`, `map --json` and `draw`; `check` warns on
