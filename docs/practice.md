@@ -40,7 +40,7 @@ keeps no history. See [the JSON fields](json.md#agora-sessions---json-v-1).
 | `rules-size` | `AGENTS.md` is under 32 KiB | Every request reads it; some tools stop reading past 32 KiB |
 | `file-size` | No crate's Rust file and no Markdown file at the root or in `docs/` passes 1000 lines or 40 KiB | An agent reads such a file whole in one go; a reading tool stops at 2000 lines or about 25k tokens. Split by responsibility |
 | `ci-cancel` | Each workflow run on a push sets `concurrency` | A newer push replaces the run still going |
-| `ci-advice` | Each `cargo clippy` or `cargo deny` step in a workflow run on a push sets `continue-on-error` (in the step or its job) | Until a product ships, a lint never stops a push; the scheduled run keeps it strict |
+| `ci-advice` | Each `cargo clippy` or `cargo deny` step on a push sits in `advice.yml`, and neither it nor its job sets `continue-on-error` | A lint never turns the run that must be green red, and its own red still shows |
 | `ci-deploy-path` | The workflow a deploy waits on (`workflow_run`) has no slow step: browsers, `macos` runners, release builds, mutants, kani, miri, loom, fuzzing | The deploy waits on every job, advice or not; slow suites go in their own workflow beside it |
 | `ci-pins` | Every `uses:` names a full commit | A tag can move; a commit cannot |
 
@@ -79,10 +79,10 @@ another repository is needed.
   in one command. Quiet checks. Compact or clear at the end of each step, not at the limit.
 - **CI under ten minutes.** Cache only where dependencies are heavy; run the full suite on
   `main`.
-- **Tolerant CI until a product ships.** Format, build, tests and safety guards block a push.
-  Lints, supply-chain checks and slow suites advise on a push (`continue-on-error: ${{
-  github.event_name == 'push' }}`) and block on the weekly or nightly run, so a lint never
-  stops a feature and nothing rots unseen.
+- **Tolerant CI until a product ships.** Format, build, tests and safety guards make the run
+  that must be green. Lints and supply-chain checks run beside it in `advice.yml`, with no
+  `continue-on-error`, so their red shows without blocking a feature; slow suites run nightly.
+  Nothing rots unseen.
 - **Runtime: avoid work before tuning it.** Pick the measure that fits the program (latency and
   its tail, throughput, memory, disk and network), find the hot path with a sampling profiler,
   and count allocations in tests with a counting allocator rather than a new dependency.

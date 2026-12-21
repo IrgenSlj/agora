@@ -1,7 +1,8 @@
 name: check
 
-# A push runs Linux and Windows; the local check already runs on macOS.
-# Pull requests, the weekly run and a manual run add macOS.
+# The run that must be green: format, build and tests. Lints and cargo-deny run
+# beside it in advice.yml. A push runs Linux and Windows; the local check already
+# runs on macOS. Pull requests, the weekly run and a manual run add macOS.
 on:
   push:
     branches: [main]
@@ -29,23 +30,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install
       - run: cargo fmt --all --check
-      # Advice on a push, strict on the weekly and manual runs (shared CI rule).
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-        continue-on-error: ${{ github.event_name == 'push' }}
       - run: cargo test --workspace --locked --no-fail-fast
 
-  deny:
-    runs-on: ubuntu-latest
-    continue-on-error: ${{ github.event_name == 'push' }}
-    env:
-      DENY: cargo-deny-0.22.3-x86_64-unknown-linux-musl
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install
-      - name: Install cargo-deny 0.22.3
-        run: |
-          curl -sSfLO "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/$DENY.tar.gz"
-          echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  $DENY.tar.gz" | sha256sum -c -
-          tar xzf "$DENY.tar.gz"
-          mv "$DENY/cargo-deny" "$HOME/.cargo/bin/"
-      - run: cargo deny check

@@ -159,7 +159,7 @@ pub(crate) const RULES: &[Rule] = &[
     },
     Rule {
         id: "ci-advice",
-        keeps: "lints and supply-chain checks advise on a push until a product ships",
+        keeps: "lints and supply-chain checks run in their own workflow, where a red shows",
         change: Change::Check,
         check: |f| (ci_advice(&f.workflows), None),
     },

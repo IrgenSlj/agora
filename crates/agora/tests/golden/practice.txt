@@ -22,6 +22,6 @@ fix 1 · unknown 4 · ok 7
   rules-size      agent instructions stay small: every request reads them again
   file-size       files an agent reads whole: under 1000 lines and 40 KiB
   ci-cancel       a newer push replaces a CI run still going
-  ci-advice       lints and supply-chain checks advise on a push until a product ships
+  ci-advice       lints and supply-chain checks run in their own workflow, where a red shows
   ci-deploy-path  a deploy waits on fast checks only; slow suites run beside it
   ci-pins         CI actions pinned to a commit, never a movable tag

@@ -34,8 +34,8 @@ pub(super) fn ci_cancel(workflows: &[(String, String)]) -> Answer {
     }
 }
 
-/// Lint and supply-chain steps in a pushed workflow advise: the step or its job sets
-/// `continue-on-error`. A push then never waits on a lint; the scheduled run stays strict.
+/// Lint and supply-chain steps on a push run in `advice.yml` alone, with no
+/// `continue-on-error`: a red shows there, and the run that must be green holds no lint.
 pub(super) fn ci_advice(workflows: &[(String, String)]) -> Answer {
     if workflows.is_empty() {
         return (State::Unknown, "no CI workflows".into());
@@ -45,8 +45,10 @@ pub(super) fn ci_advice(workflows: &[(String, String)]) -> Answer {
         return (State::Ok, "no workflow runs on a push".into());
     }
     let mut steps = 0;
-    let mut strict = Vec::new();
+    let mut outside = Vec::new();
+    let mut hidden = Vec::new();
     for (name, text) in pushed {
+        let own = matches!(name.as_str(), "advice.yml" | "advice.yaml");
         let lines: Vec<&str> = text.lines().collect();
         let mut seen = Vec::new();
         for (i, line) in lines.iter().enumerate() {
@@ -65,19 +67,29 @@ pub(super) fn ci_advice(workflows: &[(String, String)]) -> Answer {
             }
             seen.push(start);
             steps += 1;
-            if !advises(&lines, start) {
-                strict.push(format!("{name}:{}", start + 1));
+            let at = format!("{name}:{}", start + 1);
+            if !own {
+                outside.push(at);
+            } else if advises(&lines, start) {
+                hidden.push(at);
             }
         }
     }
-    match (steps, strict.len()) {
-        (0, _) => (State::Unknown, "no clippy or deny step on a push".into()),
-        (n, 0) => (State::Ok, format!("{n} of {n} advise on a push")),
-        (n, k) => (
+    match (steps, outside.len(), hidden.len()) {
+        (0, _, _) => (State::Unknown, "no clippy or deny step on a push".into()),
+        (n, 0, 0) => (State::Ok, format!("{n} of {n} in advice.yml")),
+        (n, 0, k) => (
             State::Fix,
             format!(
-                "{k} of {n} block a push: {}; add continue-on-error: ${{{{ github.event_name == 'push' }}}}",
-                strict.join(", ")
+                "{k} of {n} hide a red: {}; drop continue-on-error",
+                hidden.join(", ")
+            ),
+        ),
+        (n, k, _) => (
+            State::Fix,
+            format!(
+                "{k} of {n} run outside advice.yml: {}; move them to a workflow of their own",
+                outside.join(", ")
             ),
         ),
     }
@@ -326,22 +338,33 @@ mod tests {
     }
 
     #[test]
-    fn ci_advice_wants_lints_to_advise_on_a_push() {
-        let strict = "on: [push]\njobs:\n  lint:\n    steps:\n      - uses: actions/checkout@v4\n      - name: Clippy\n        run: cargo clippy -- -D warnings\n";
+    fn ci_advice_wants_lints_in_their_own_workflow_where_a_red_shows() {
+        let advice = |text: &str| vec![("advice.yml".to_string(), text.to_string())];
+        let lint = "on: [push]\njobs:\n  lint:\n    steps:\n      - uses: actions/checkout@v4\n      - name: Clippy\n        run: cargo clippy -- -D warnings\n";
         assert_eq!(
-            ci_advice(&wf(strict)),
+            ci_advice(&wf(lint)),
             (
                 State::Fix,
-                "1 of 1 block a push: ci.yml:6; add continue-on-error: ${{ github.event_name == 'push' }}".into()
+                "1 of 1 run outside advice.yml: ci.yml:6; move them to a workflow of their own"
+                    .into()
             )
         );
+        let ok = (State::Ok, "1 of 1 in advice.yml".to_string());
+        assert_eq!(ci_advice(&advice(lint)), ok);
+        // An advisory flag outside advice.yml no longer passes: the run stays green and hides it.
         let step = "on: [push]\njobs:\n  lint:\n    steps:\n      - name: Clippy\n        continue-on-error: ${{ github.event_name == 'push' }}\n        run: |\n          cargo clippy\n          # cargo deny later\n";
-        let ok = (State::Ok, "1 of 1 advise on a push".to_string());
-        assert_eq!(ci_advice(&wf(step)), ok);
+        assert_eq!(ci_advice(&wf(step)).0, State::Fix);
+        assert_eq!(
+            ci_advice(&advice(step)),
+            (
+                State::Fix,
+                "1 of 1 hide a red: advice.yml:5; drop continue-on-error".into()
+            )
+        );
         let job = "on:\n  push:\njobs:\n  deny:\n    continue-on-error: true\n    steps:\n      - uses: x/cargo-deny-action@v2\n  test:\n    steps:\n      - run: cargo test\n";
-        assert_eq!(ci_advice(&wf(job)), ok);
+        assert_eq!(ci_advice(&advice(job)).0, State::Fix);
         let off = "on: [push]\njobs:\n  lint:\n    continue-on-error: false\n    steps:\n      - run: cargo deny check\n";
-        assert_eq!(ci_advice(&wf(off)).0, State::Fix);
+        assert_eq!(ci_advice(&advice(off)), ok);
         let none = "on: [push]\njobs:\n  t:\n    steps:\n      - run: cargo test\n";
         assert_eq!(ci_advice(&wf(none)).0, State::Unknown);
         assert_eq!(ci_advice(&wf("on:\n  schedule:\n")).0, State::Ok);
