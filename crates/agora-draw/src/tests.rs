@@ -1,6 +1,6 @@
 use super::*;
 use agora_model::{Fact, NodeId, Value, json};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn fixture(description: &str) -> Graph {
     let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
@@ -63,18 +63,7 @@ fn page(graph: &Graph, font: Option<&FontFace>) -> String {
 }
 
 fn golden(name: &str, actual: &str) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden")
-        .join(name);
-    if std::env::var("AGORA_BLESS").is_ok_and(|v| v == "1") {
-        std::fs::write(&path, actual).expect("write golden");
-        return;
-    }
-    let want = std::fs::read_to_string(&path).expect("golden file exists; run with AGORA_BLESS=1");
-    assert_eq!(
-        actual, want,
-        "{name} differs; run with AGORA_BLESS=1 to update"
-    );
+    agora_golden::check(env!("CARGO_MANIFEST_DIR"), name, actual);
 }
 
 #[test]

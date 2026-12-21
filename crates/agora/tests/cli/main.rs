@@ -131,18 +131,7 @@ fn sessions_setup(name: &str) -> (PathBuf, PathBuf, PathBuf) {
 }
 
 fn golden(name: &str, actual: &str) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden")
-        .join(name);
-    if std::env::var("AGORA_BLESS").is_ok_and(|v| v == "1") {
-        std::fs::write(&path, actual).expect("write golden");
-        return;
-    }
-    let want = std::fs::read_to_string(&path).expect("golden file exists; run with AGORA_BLESS=1");
-    assert_eq!(
-        actual, want,
-        "{name} differs; run with AGORA_BLESS=1 to update"
-    );
+    agora_golden::check(env!("CARGO_MANIFEST_DIR"), name, actual);
 }
 
 const MARKERS: [&str; 5] = [

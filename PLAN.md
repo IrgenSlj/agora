@@ -63,8 +63,8 @@ up as S17 and E23 and are closed.
   `check` stays the run that must be green. Every workflow gets `permissions: contents: read`.
   A `repeat` workflow, run by hand, runs the tests 20 times and counts failures per test. The
   three golden helpers (`agora-draw`, `agora-term`, the CLI tests) become one, which refuses to
-  bless when `CI` is set and prints a line diff for each golden it changes (43 of the last 200
-  commits changed a golden). One test fails on a count, not on time. *Done when* both
+  bless when `CI` is set and prints a line diff for each golden it changes (47 of the last 200
+  commits changed a golden, counted 2026-12-21). One test fails on a count, not on time. *Done when* both
   workflows run on a push, the repeat summary is in the commit, and an injected fault fails
   the count test.
 - **E34. Touched tests** (gear 2). The owner chose a printed list, not a block: one agora

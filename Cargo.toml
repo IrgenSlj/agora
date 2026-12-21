@@ -4,6 +4,7 @@ members = [
     "crates/agora-check",
     "crates/agora-draw",
     "crates/agora-dupe",
+    "crates/agora-golden",
     "crates/agora-graph",
     "crates/agora-hash",
     "crates/agora-json",
@@ -36,6 +37,7 @@ undocumented_unsafe_blocks = "warn"
 agora-check = { path = "crates/agora-check" }
 agora-draw = { path = "crates/agora-draw" }
 agora-dupe = { path = "crates/agora-dupe" }
+agora-golden = { path = "crates/agora-golden" }
 agora-graph = { path = "crates/agora-graph" }
 agora-hash = { path = "crates/agora-hash" }
 agora-json = { path = "crates/agora-json" }

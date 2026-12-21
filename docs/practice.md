@@ -73,7 +73,9 @@ another repository is needed.
   again; the numbers before and after go in the commit.
 - **Edit and test one crate** (`cargo test -p NAME`); the full check runs once per step.
 - **Tests are the contract.** A new test fails before its fix. A test you did not write changes
-  only when the task says so, and the report names it. A golden-file update shows its diff.
+  only when the task says so, and the report names it. A golden-file update shows its diff:
+  `agora-golden` prints one for each file that `AGORA_BLESS=1` rewrites, and refuses to bless
+  when `CI` is set.
 - **Cheap oracles first.** Published test vectors and fixed seeds before clever test machinery.
 - **Small context.** Read by address: search, then the range. Counts before lists. Several reads
   in one command. Quiet checks. Compact or clear at the end of each step, not at the limit.

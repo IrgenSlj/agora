@@ -9,6 +9,7 @@ dependencies = [
  "agora-check",
  "agora-draw",
  "agora-dupe",
+ "agora-golden",
  "agora-graph",
  "agora-layout",
  "agora-log",
@@ -30,6 +31,7 @@ dependencies = [
 name = "agora-draw"
 version = "0.1.0"
 dependencies = [
+ "agora-golden",
  "agora-graph",
  "agora-layout",
  "agora-model",
@@ -41,6 +43,10 @@ version = "0.1.0"
 dependencies = [
  "agora-lex",
 ]
+
+[[package]]
+name = "agora-golden"
+version = "0.1.0"
 
 [[package]]
 name = "agora-graph"
@@ -97,6 +103,7 @@ name = "agora-term"
 version = "0.1.0"
 dependencies = [
  "agora-dupe",
+ "agora-golden",
  "agora-graph",
  "agora-layout",
  "agora-model",

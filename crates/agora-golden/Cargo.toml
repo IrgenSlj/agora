@@ -1,0 +1,15 @@
+[package]
+name = "agora-golden"
+description = "Golden files for tests: compare, or bless and print a line diff; a dev-dependency only"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.agora]
+layer = 0
+kind = "component"
+
+[lints]
+workspace = true

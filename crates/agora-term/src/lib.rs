@@ -452,7 +452,7 @@ pub(crate) mod tests {
     use super::*;
     use agora_model::Fact;
     use agora_model::{Value, json};
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     pub(crate) const NOW: u64 = 1_700_000_000;
 
@@ -539,19 +539,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn golden(name: &str, actual: &str) {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/golden")
-            .join(name);
-        if std::env::var("AGORA_BLESS").is_ok_and(|v| v == "1") {
-            std::fs::write(&path, actual).expect("write golden");
-            return;
-        }
-        let want =
-            std::fs::read_to_string(&path).expect("golden file exists; run with AGORA_BLESS=1");
-        assert_eq!(
-            actual, want,
-            "{name} differs; run with AGORA_BLESS=1 to update"
-        );
+        agora_golden::check(env!("CARGO_MANIFEST_DIR"), name, actual);
     }
 
     /// Every screen at 80 columns, in Unicode and in ASCII: no line is longer.

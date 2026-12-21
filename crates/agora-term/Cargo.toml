@@ -19,3 +19,6 @@ agora-model.workspace = true
 agora-graph.workspace = true
 agora-layout.workspace = true
 agora-dupe.workspace = true
+
+[dev-dependencies]
+agora-golden.workspace = true

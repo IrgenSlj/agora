@@ -29,3 +29,6 @@ agora-term.workspace = true
 agora-draw.workspace = true
 agora-dupe.workspace = true
 lexopt.workspace = true
+
+[dev-dependencies]
+agora-golden.workspace = true
