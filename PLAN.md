@@ -52,9 +52,9 @@ Take the first open step in a lane and read only the section it links. Solo use 
 one workspace, no agent records, no service. Contracts: [factory](docs/factory.md),
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
-**Waiting on the owner.** Three verdicts unblock the screen lane and free sketch slots: the cube
-(S11, draft 7), the slides sketch and the efficiency sketch. The `look` and `privacy` sketches
-went up as S17 and E23 and are closed.
+**Verdicts.** The owner (2026-12-21): the cube and the slides are up, both on the deploy;
+S15 and S18 are open. The efficiency sketch still waits. The `look` and `privacy` sketches went
+up as S17 and E23 and are closed.
 
 ### Engine lane
 
@@ -73,9 +73,6 @@ went up as S17 and E23 and are closed.
 The neon theme and both audiences carry through every new view. Project public data before
 computing geometry. See [the presentation trial](docs/presentations.md#acceptance-trial).
 
-- **S11. Cube verdict** (gear 1, waiting on the owner). Can a reader see an upward dependency,
-  and which repository leans on which, faster than in the stack view? Draft 7 fills the screen
-  with its controls around it; a click pins a crate's files and items. Up means S15.
 - **S19. Wordmark** (gear 2, then 3). AGORA in two layers: solid letters, and a curved neon
   outline on top, each outline in the next letter's colour; SOFTWARE FACTORY below. On the home
   screen with truecolor only, and embedded in every `draw` page's header with no network
@@ -83,7 +80,7 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
   it. *Done when* the home screen's golden shows it, plain output gives the name as text, and a
   page with it makes no request. *Draw half built:* `scripts/wordmark.py` draws the SVG from the
   Confu sources; every page's header carries it. Left: the terminal art, from the same script.
-- **S15. Cube in draw** (gear 2, then 3, after S11 is up). `agora draw --cube [--view SPEC]`,
+- **S15. Cube in draw** (gear 2, then 3; S11 up on 2026-12-21). `agora draw --cube [--view SPEC]`,
   rewritten from the sketch: layout and names in Rust from the spec, the viewer as
   `docs/architecture.md` describes it under Views, the theme's variables, a golden for the
   fixture cube, and a test that `--public --cube` holds catalogue crates only. Gear 3 adds
@@ -91,7 +88,7 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
 - **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
   in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done
   when* a diamond, a cycle and a hidden neighbour pass [the view spec](docs/presentations.md).
-- **S18. Slides in draw** (gear 2, after the slides sketch is up). `agora draw --slides`: a
+- **S18. Slides in draw** (gear 2; the sketch up on 2026-12-21). `agora draw --slides`: a
   title, every repository by layer, then one slide per repository, in both modes. *Done when* a
   golden pins the fixture's slides and `--public --slides` holds catalogue crates only.
 - **S12. Formats on screen** (gear 3). Formats drawn as services that run through the floors,
@@ -105,7 +102,7 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
 ## Sketches to pick from
 
 Proposals, each one session at gear 1. The owner picks; nothing here is promised. Running now:
-the cube, slides and efficiency (the limit of three).
+efficiency.
 
 | Sketch | Question | Test | Drop when |
 |---|---|---|---|
