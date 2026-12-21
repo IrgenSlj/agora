@@ -39,9 +39,25 @@ first, then indirect ones with the shortest path and a count of other paths; tie
 removed crate is still found through the older entry. Zero results from an incomplete scan
 says "unknown", never "none". JSON carries coverage, the kind of evidence and checks to run.
 
-**Tests.** A shared kit with two applications, a diamond, a cycle, a crate used both to build
-and to run, a removed dependency and a Git link to an old commit. Then replay ten past changes
-and compare missed users, false alarms, time and input size against plain search.
+**Trial.** For ten past changes in four workspaces, read each parent snapshot in isolation.
+Use workspace membership and a separate walk of the manifests as the reference. For plain
+search, count each other member whose manifest names the package anywhere. Count a user once
+per change. The walk found all 34 direct and 17 indirect normal and build users with no false
+alarms. Search missed 14 indirect users and picked up one extra crate, a real test user.
+Neither method here measures whether a particular change breaks a build.
+
+| First draft, ten changes | Missed checks out of 52 | Extra checks | Median ms (range) | Median text bytes (range) |
+|---|---:|---:|---:|---:|
+| Plain search | 14 | 0 | 7 (7–9) | 312 (46–663) |
+| Impact | 1 | 0 | 84 (58–126) | 347 (111–1,240) |
+
+Time the whole command six times per change after warming both, alternating order. Take the
+median for each change. Input size is the text an agent would read. All samples completed.
+These single-workspace snapshots exercise path dependencies. Check Git and history in fixtures.
+
+**Tests.** Keep the diamond, cycle, build and run, removal and pinned Git cases. Add a crate
+whose tests use a normal user of the target. Include that crate in the checks and stop there.
+Development dependencies must leave the architecture map and the public catalogue unchanged.
 
 ## E14 and E28 · Formats and reuse
 
