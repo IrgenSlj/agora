@@ -62,7 +62,7 @@ went up as S17 and E23 and are closed.
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
   repository whose shared rules differ or changed since its last visit.
-- **E32. Practice** (gear 2, step 2 of 3). Build, test and session habits, read from each
+- **E32. Practice** (gear 3). Build, test and session habits, read from each
   repository's files: hidden `agora draft practice [REPO...]` answers eleven rules (dev debug
   info, pinned toolchain, test files per crate, feature split, quiet check, instruction size,
   file size, CI cancel, CI advice, CI deploy path, CI pins) with ok, fix or unknown. Each
@@ -72,8 +72,9 @@ went up as S17 and E23 and are closed.
   `test-files` in Confustudio (58 files) once its ledger batches land, since ledger rows name
   test files; Ludwig (93) any time. `agora sessions` measures first, mean and peak
   request input and the share of tool text by kind. Compare tokens per finished step on
-  comparable work. The goal is to halve them. *Next:* Keep reads inside each repository,
-  put the rules in one table and write the Gate B contract for private JSON output.
+  comparable work. The goal is to halve them. The rules now share one table. *Next:* Ship
+  [practice and sweep](docs/practice.md#practice-command-contract). Pin both reports and
+  verify selected reads and JSON privacy.
 - **E14. Formats on the map** (gear 3). The configuration declares `formats`, each with an
   `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids). They become parts of kind
   `format` with `writes` and `reads` edges in `show`, `map --json` and `draw`; `check` warns on

@@ -49,6 +49,23 @@ with nothing to read says `unknown`. Nothing is built or run. Each private
 the count for `test-files` and `file-size`), so the brief names a rule that moved:
 `practice file-size fix 23→fix 21`.
 
+## Practice command contract
+
+Gate B passed. The same eleven checks produced identical text across five repositories after
+the rule table replaced separate lists of names, checks, counts and sweep instructions.
+One row owns a stable id, reason, check and choice of instructions. The command layer reads
+files and renders answers. The checks run on the data in memory. Private history keeps its
+existing `practice.RULE` facts. No configuration change or edit to another repository is needed.
+
+- `agora practice [--json] [REPO...]` reads the named repositories in configuration order.
+  With no names it reads all. Reject an unknown name before scanning. Require a complete
+  Cargo scan of the selected repositories. A missing optional input gives an unknown answer.
+- JSON v1 contains `repos`. Each repository has `name` and `findings`. Each finding has
+  `rule`, `state` and `count`. Include counts for test files, feature splits and oversized
+  files only when measured. Use `null` otherwise. Keep paths, notes and file contents out.
+- `agora sweep RULE [REPO...]` prints private instructions only. Neither command grants
+  access to session records or offers public output. Keep the hidden spellings for scripts.
+
 ## Habits
 
 - **Measure before you tune.** Time the loop you mean to change, change one thing, time it

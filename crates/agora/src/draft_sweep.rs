@@ -4,13 +4,8 @@
 //! Agora writes no repository: the prompts go to agent sessions, which change, check, measure
 //! and commit. The procedure behind them is in `docs/practice.md`, "Sweeps across repositories".
 
-use crate::draft_practice::{Finding, RULES, State, one_line};
+use crate::draft_practice::{Change, Finding, RULES, Rule, State, one_line};
 use std::path::PathBuf;
-
-/// Rules whose change a clean build and the test runs should measure.
-const MEASURED: [&str; 4] = ["dev-debug", "toolchain", "test-files", "file-size"];
-/// Rules fixed by moving code, which a helper may do and a line check verifies.
-const MOVES: [&str; 2] = ["test-files", "file-size"];
 
 /// One repository's answer to the rule.
 pub(crate) struct Row {
@@ -21,19 +16,20 @@ pub(crate) struct Row {
 
 /// What the rule keeps, or the refusal that names the rules.
 pub(crate) fn keeps(rule: &str) -> Result<&'static str, String> {
-    RULES
-        .iter()
-        .find(|(name, _)| *name == rule)
-        .map(|(_, keeps)| *keeps)
-        .ok_or_else(|| {
-            let names: Vec<&str> = RULES.iter().map(|(name, _)| *name).collect();
-            format!("no rule named {rule}; the rules: {}", names.join(", "))
-        })
+    lookup(rule).map(|r| r.keeps)
+}
+
+fn lookup(rule: &str) -> Result<&'static Rule, String> {
+    RULES.iter().find(|r| r.id == rule).ok_or_else(|| {
+        let names: Vec<&str> = RULES.iter().map(|r| r.id).collect();
+        format!("no rule named {rule}; the rules: {}", names.join(", "))
+    })
 }
 
 /// The repositories that are not `fix`, then one prompt per repository to fix, smallest first.
 pub(crate) fn render(rule: &str, rows: &[Row]) -> String {
-    let keeps = keeps(rule).unwrap_or_default();
+    let spec = lookup(rule).expect("sweep rule checked before rendering");
+    let keeps = spec.keeps;
     let mut fix: Vec<&Row> = rows
         .iter()
         .filter(|r| r.finding.state == State::Fix)
@@ -62,7 +58,7 @@ pub(crate) fn render(rule: &str, rows: &[Row]) -> String {
          each repository's own AGENTS.md comes first\n",
     );
     for r in fix {
-        out.push_str(&prompt(rule, keeps, r));
+        out.push_str(&prompt(spec, r));
     }
     out
 }
@@ -81,17 +77,19 @@ fn shell_word(value: &str) -> String {
 }
 
 /// Keep repository-supplied findings out of the instructions.
-fn prompt(rule: &str, keeps: &str, r: &Row) -> String {
+fn prompt(spec: &Rule, r: &Row) -> String {
+    let rule = spec.id;
+    let keeps = spec.keeps;
     let path = shell_word(&r.path.to_string_lossy());
     let repo = shell_word(&r.repo);
-    let measured = MEASURED.contains(&rule);
+    let measured = spec.change != Change::Check;
     let mut steps = Vec::new();
     if measured {
         steps.push(format!(
             "Measure first, from Agora's checkout: scripts/measure.sh {path} before"
         ));
     }
-    if MOVES.contains(&rule) {
+    if spec.change == Change::Move {
         steps.push(
             "Move code, never change it. Big moves go to a helper with a written spec; before \
              committing, compare the sorted lines of the old files and the new ones"

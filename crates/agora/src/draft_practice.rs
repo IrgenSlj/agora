@@ -14,49 +14,103 @@ mod features;
 use ci::{ci_advice, ci_cancel, ci_deploy_path, ci_pins};
 use features::feature_split;
 
-/// The rules in print order, each with what it keeps.
-pub(crate) const RULES: [(&str, &str); 11] = [
-    (
-        "dev-debug",
-        "dev builds keep line tables only: faster links, smaller target",
-    ),
-    (
-        "toolchain",
-        "one pinned toolchain: the same compiler on every machine",
-    ),
-    (
-        "test-files",
-        "few test binaries: each links alone and is scanned on first run",
-    ),
-    (
-        "feature-split",
-        "a crate's features turned on in one place: each package set builds it once",
-    ),
-    (
-        "quiet-check",
-        "tests in the check command run quietly: failures and totals only",
-    ),
-    (
-        "rules-size",
-        "agent instructions stay small: every request reads them again",
-    ),
-    (
-        "file-size",
-        "files an agent reads whole: under 1000 lines and 40 KiB",
-    ),
-    ("ci-cancel", "a newer push replaces a CI run still going"),
-    (
-        "ci-advice",
-        "lints and supply-chain checks advise on a push until a product ships",
-    ),
-    (
-        "ci-deploy-path",
-        "a deploy waits on fast checks only; slow suites run beside it",
-    ),
-    (
-        "ci-pins",
-        "CI actions pinned to a commit, never a movable tag",
-    ),
+/// A sweep either runs the usual checks, measures a build change, or also verifies
+/// that a file move preserves the code.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Change {
+    Check,
+    Measure,
+    Move,
+}
+
+/// One row binds the explanation, evidence and sweep instructions to the same id.
+pub(crate) struct Rule {
+    pub id: &'static str,
+    pub keeps: &'static str,
+    pub change: Change,
+    check: fn(&Files) -> (Answer, Option<usize>),
+}
+
+pub(crate) const RULES: &[Rule] = &[
+    Rule {
+        id: "dev-debug",
+        keeps: "dev builds keep line tables only: faster links, smaller target",
+        change: Change::Measure,
+        check: |f| (dev_debug(f.manifest.as_deref()), None),
+    },
+    Rule {
+        id: "toolchain",
+        keeps: "one pinned toolchain: the same compiler on every machine",
+        change: Change::Measure,
+        check: |f| (toolchain(f.manifest.is_some(), f.toolchain), None),
+    },
+    Rule {
+        id: "test-files",
+        keeps: "few test binaries: each links alone and is scanned on first run",
+        change: Change::Move,
+        check: |f| {
+            (
+                test_files(&f.tests),
+                Some(f.tests.iter().map(|(_, n)| n).sum()),
+            )
+        },
+    },
+    Rule {
+        id: "feature-split",
+        keeps: "a crate's features turned on in one place: each package set builds it once",
+        change: Change::Check,
+        check: |f| {
+            let (answer, count) = feature_split(&f.members);
+            (answer, Some(count))
+        },
+    },
+    Rule {
+        id: "quiet-check",
+        keeps: "tests in the check command run quietly: failures and totals only",
+        change: Change::Check,
+        check: |f| (quiet_check(f.agents.as_deref()), None),
+    },
+    Rule {
+        id: "rules-size",
+        keeps: "agent instructions stay small: every request reads them again",
+        change: Change::Check,
+        check: |f| (rules_size(f.agents.as_deref()), None),
+    },
+    Rule {
+        id: "file-size",
+        keeps: "files an agent reads whole: under 1000 lines and 40 KiB",
+        change: Change::Move,
+        check: |f| {
+            (
+                file_size(&f.sizes),
+                Some(f.sizes.iter().filter(too_big).count()),
+            )
+        },
+    },
+    Rule {
+        id: "ci-cancel",
+        keeps: "a newer push replaces a CI run still going",
+        change: Change::Check,
+        check: |f| (ci_cancel(&f.workflows), None),
+    },
+    Rule {
+        id: "ci-advice",
+        keeps: "lints and supply-chain checks advise on a push until a product ships",
+        change: Change::Check,
+        check: |f| (ci_advice(&f.workflows), None),
+    },
+    Rule {
+        id: "ci-deploy-path",
+        keeps: "a deploy waits on fast checks only; slow suites run beside it",
+        change: Change::Check,
+        check: |f| (ci_deploy_path(&f.workflows), None),
+    },
+    Rule {
+        id: "ci-pins",
+        keeps: "CI actions pinned to a commit, never a movable tag",
+        change: Change::Check,
+        check: |f| (ci_pins(&f.workflows), None),
+    },
 ];
 
 /// A crate with more integration-test files than this is named.
@@ -111,7 +165,7 @@ pub(crate) struct Finding {
     pub rule: &'static str,
     pub state: State,
     pub note: String,
-    /// What a sweep brings down, for the rules that count: test files in all, files too big.
+    /// Measured test files, feature splits or oversized files, where available.
     pub count: Option<usize>,
 }
 
@@ -262,42 +316,16 @@ fn list(folder: &Path) -> Vec<String> {
 
 /// Every rule's answer, in the order of `RULES`.
 pub(crate) fn assess(f: &Files) -> Vec<Finding> {
-    let (split, splits) = feature_split(&f.members);
-    let answers = [
-        dev_debug(f.manifest.as_deref()),
-        toolchain(f.manifest.is_some(), f.toolchain),
-        test_files(&f.tests),
-        split,
-        quiet_check(f.agents.as_deref()),
-        rules_size(f.agents.as_deref()),
-        file_size(&f.sizes),
-        ci_cancel(&f.workflows),
-        ci_advice(&f.workflows),
-        ci_deploy_path(&f.workflows),
-        ci_pins(&f.workflows),
-    ];
-    let counts = [
-        None,
-        None,
-        Some(f.tests.iter().map(|(_, n)| n).sum()),
-        Some(splits),
-        None,
-        None,
-        Some(f.sizes.iter().filter(too_big).count()),
-        None,
-        None,
-        None,
-        None,
-    ];
     RULES
         .iter()
-        .zip(answers)
-        .zip(counts)
-        .map(|((&(rule, _), (state, note)), count)| Finding {
-            rule,
-            state,
-            note,
-            count,
+        .map(|rule| {
+            let ((state, note), count) = (rule.check)(f);
+            Finding {
+                rule: rule.id,
+                state,
+                note,
+                count: count.filter(|_| state != State::Unknown),
+            }
         })
         .collect()
 }
@@ -524,8 +552,8 @@ pub(crate) fn render(all: &[(String, Vec<Finding>)]) -> String {
         "fix {} · unknown {} · ok {}\n",
         counts[0], counts[1], counts[2]
     ));
-    for (rule, keeps) in RULES {
-        out.push_str(&format!("  {rule:14}  {keeps}\n"));
+    for rule in RULES {
+        out.push_str(&format!("  {:14}  {}\n", rule.id, rule.keeps));
     }
     out
 }
@@ -542,6 +570,25 @@ mod tests {
         };
         let report = render(&[("r".into(), assess(&f))]);
         assert!(!report.contains("odd\n") && !report.contains('\x1b'));
+    }
+
+    #[test]
+    fn rule_ids_are_unique_and_missing_evidence_has_no_count() {
+        let missing = assess(&Files::default());
+        let names: std::collections::BTreeSet<_> = missing.iter().map(|f| f.rule).collect();
+        assert_eq!(names.len(), RULES.len());
+        assert!(
+            missing
+                .iter()
+                .all(|f| f.state == State::Unknown && f.count.is_none())
+        );
+        let files = Files {
+            tests: vec![("app".into(), 0)],
+            ..Files::default()
+        };
+        let findings = assess(&files);
+        let tests = findings.iter().find(|f| f.rule == "test-files").unwrap();
+        assert_eq!((tests.state, tests.count), (State::Ok, Some(0)));
     }
 
     #[test]
