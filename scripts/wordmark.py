@@ -19,6 +19,7 @@ SUB = "SOFTWARE FACTORY"
 SUB_SCALE = 0.2  # subtitle cap height as a share of the wordmark's
 GAP = 150  # space between the wordmark and the subtitle, in font units
 PAD = 40  # room for the glow around the letters
+INSET = 0.88  # the neon line's size against the solid letter, scaled about its centre
 
 POINT = re.compile(r"<point\s+([^>]*?)/>")
 ATTR = re.compile(r'(\w+)="([^"]*)"')
@@ -47,6 +48,11 @@ def middle(contours):
 
 def num(v):
     return f"{v:.1f}".rstrip("0").rstrip(".")
+
+
+def shrink(contours, k, cx, cy=CAP / 2):
+    """The contours scaled by k about (cx, cy)."""
+    return [[(cx + (x - cx) * k, cy + (y - cy) * k, t) for x, y, t in pts] for pts in contours]
 
 
 def path(contours, dx, scale=1.0, dy=0.0):
@@ -91,8 +97,9 @@ def main():
         w, solid = glyph(bold, ch)
         _, soft = glyph(italic, ch)
         clip = f"wm{ch}"
-        # The line sits centred on the solid letter, as the two styles do when set together.
-        line = path(soft, middle(solid) - middle(soft))
+        # The line sits centred on the solid letter.
+        # Scaled about its centre, it sits inset inside the solid, like a neon tube on a sign.
+        line = path(shrink(soft, INSET, middle(soft)), middle(solid) - middle(soft))
         if not any(d.startswith(f'<clipPath id="{clip}"') for d in defs):
             defs.append(f'<clipPath id="{clip}"><path d="{line}"/></clipPath>')
         letters.append(
