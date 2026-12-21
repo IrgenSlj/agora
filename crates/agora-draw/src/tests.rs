@@ -604,6 +604,37 @@ fn split_script(html: &str) -> (&str, String) {
 }
 
 #[test]
+fn the_stack_page_takes_the_sketch_look_and_the_other_pages_keep_theirs() {
+    let html = page(&fixture("d"), None);
+    let look = [
+        // Sans-serif text; code and drawings stay monospace.
+        "body{font-family:ui-sans-serif,system-ui,sans-serif}",
+        "code{font-family:ui-monospace,monospace}",
+        "svg text{font:12px ui-monospace, monospace;",
+        // Headings in the text colour, each section's with a small glowing square.
+        "h1,h2,h3{color:var(--text)}",
+        "h2::before{content:\"\";width:10px;height:10px;background:var(--accent);box-shadow:0 0 8px var(--accent)}",
+        // A pink glow on the opened card, a glow on the box under the pointer.
+        ".card:target{border-color:var(--person);background:var(--raised);box-shadow:0 0 0 1px var(--person),0 0 22px color-mix(in srgb,var(--person) 30%,transparent)}",
+        "svg a:hover .box{filter:drop-shadow(0 0 6px var(--accent))}",
+    ];
+    for rule in look {
+        assert!(html.contains(rule), "the stack page lacks {rule}");
+    }
+    // Boxes keep their repository colours.
+    assert!(html.contains("svg .box{stroke:var(--series)}"));
+    let graph = fixture("d");
+    let vocab = Vocab::builtin();
+    let others = [
+        render_slides(&graph, &vocab, None),
+        render_cube(&graph, &vocab, None, &CubeView::default()),
+    ];
+    for other in others {
+        assert!(!other.contains("h2::before") && !other.contains("ui-sans-serif"));
+    }
+}
+
+#[test]
 fn the_tab_page_opens_each_view_in_a_frame_and_holds_no_data() {
     let html = render_tabs();
     golden("tabs.html", &html);

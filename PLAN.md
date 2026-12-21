@@ -120,8 +120,8 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
   glow on the opened card, a glow on the box under the pointer; boxes keep their repository
   colours. *Done when* the deploy shows the three tabs, the button switches all three pages,
   and the stack golden shows the new styles. In three parts: (1) the theme script in every
-  page, (2) `agora draw --tabs` and the deploy's four pages, both on 2026-12-21; (3) the
-  stack's look.
+  page, (2) `agora draw --tabs` and the deploy's four pages, (3) the stack's look. Done on
+  2026-12-21.
 - **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
   in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done
   when* a diamond, a cycle and a hidden neighbour pass [the view spec](docs/presentations.md).

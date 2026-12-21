@@ -178,6 +178,19 @@ svg .repo{fill:var(--text);font-weight:bold;text-decoration:underline;text-decor
 @media print{body{padding:0}.card,header{break-inside:avoid}.scroll{overflow:visible}.scroll svg{max-width:100%;height:auto}.back{display:none}}
 ";
 
+/// The stack page's own look, from the owner's sketch: sans-serif text (code and drawings stay
+/// monospace), headings in the text colour with a small glowing square, a pink glow on the
+/// opened card and a glow on the box under the pointer. Boxes keep their repository colours.
+const STACK_CSS: &str = "\
+body{font-family:ui-sans-serif,system-ui,sans-serif}
+code{font-family:ui-monospace,monospace}
+h1,h2,h3{color:var(--text)}
+h2{display:flex;align-items:center;gap:10px}
+h2::before{content:\"\";width:10px;height:10px;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.card:target{border-color:var(--person);background:var(--raised);box-shadow:0 0 0 1px var(--person),0 0 22px color-mix(in srgb,var(--person) 30%,transparent)}
+svg a:hover .box{filter:drop-shadow(0 0 6px var(--accent))}
+";
+
 fn counts_line(graph: &Graph, nodes: &[&Node]) -> String {
     let repos = graph.repos().len();
     let on_layers = nodes
@@ -433,7 +446,7 @@ fn page(
     let nodes: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
     let slugs = text::slugs(&nodes);
 
-    let mut out = head(font, "");
+    let mut out = head(font, STACK_CSS);
     out.push_str(&header(graph, &nodes, public));
     out.push_str("<main>\n<section id=\"map\">\n<h2>STACK MAP</h2>\n");
     out.push_str("<div class=\"scroll\">\n");

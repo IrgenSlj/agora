@@ -84,6 +84,13 @@ svg .repo{fill:var(--text);font-weight:bold;text-decoration:underline;text-decor
 .wordmark .n2{stroke:#ff81b6}
 .wordmark .n3{stroke:#afec32}
 .wordmark .n4{stroke:#6bd7ff}
+body{font-family:ui-sans-serif,system-ui,sans-serif}
+code{font-family:ui-monospace,monospace}
+h1,h2,h3{color:var(--text)}
+h2{display:flex;align-items:center;gap:10px}
+h2::before{content:"";width:10px;height:10px;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.card:target{border-color:var(--person);background:var(--raised);box-shadow:0 0 0 1px var(--person),0 0 22px color-mix(in srgb,var(--person) 30%,transparent)}
+svg a:hover .box{filter:drop-shadow(0 0 6px var(--accent))}
 </style>
 <script>
 // The colour mode: the one a frame around the page asks for, else ?theme= in the address,
