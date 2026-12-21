@@ -6,6 +6,7 @@
 
 mod base64;
 mod cards;
+mod cube;
 mod slides;
 mod stack;
 mod text;
@@ -330,6 +331,53 @@ fn slides_page(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>, public: bo
     out
 }
 
+/// The cube: every crate on a layer as a block on its floor, one strip per repository, in one
+/// still view, then what each crate is for. No script; the same input gives the same page.
+pub fn render_cube(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>) -> String {
+    cube_page(graph, vocab, font, false)
+}
+
+/// The cube for the catalogue alone, from the catalogue's fields only.
+pub fn render_public_cube(cat: &Catalogue, vocab: &Vocab) -> String {
+    cube_page(&public_graph(cat), vocab, None, true)
+}
+
+fn cube_page(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>, public: bool) -> String {
+    let nodes: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
+    let mut out = head(font, &cube::css());
+    out.push_str(&header(graph, &nodes, public));
+    out.push_str("<main>\n");
+    out.push_str(&cube::section(graph, vocab, public));
+    out.push_str("</main>\n</body>\n</html>\n");
+    out
+}
+
+/// The page's header: the wordmark, the audience and the counts.
+fn header(graph: &Graph, nodes: &[&Node], public: bool) -> String {
+    let mut out = String::from("<header>\n");
+    let (notice, svg) = wordmark();
+    out.push_str(&format!("{notice}\n<h1>{svg}</h1>\n"));
+    out.push_str(if public {
+        "<p class=\"scope shared\">PUBLIC · ARCHITECTURE</p>\n"
+    } else {
+        "<p class=\"scope local\">LOCAL · PRIVATE PREVIEW</p>\n"
+    });
+    if public {
+        out.push_str(&format!(
+            "<p class=\"counts\">{}</p>\n",
+            public_line(nodes, graph)
+        ));
+    } else {
+        out.push_str(&format!(
+            "<p class=\"counts\">{}</p>\n",
+            counts_line(graph, nodes)
+        ));
+        out.push_str(&plate_note(graph));
+    }
+    out.push_str("</header>\n");
+    out
+}
+
 fn page(
     graph: &Graph,
     layout: &StackLayout,
@@ -341,27 +389,8 @@ fn page(
     let slugs = text::slugs(&nodes);
 
     let mut out = head(font, "");
-    out.push_str("<header>\n");
-    let (notice, svg) = wordmark();
-    out.push_str(&format!("{notice}\n<h1>{svg}</h1>\n"));
-    out.push_str(if public {
-        "<p class=\"scope shared\">PUBLIC · ARCHITECTURE</p>\n"
-    } else {
-        "<p class=\"scope local\">LOCAL · PRIVATE PREVIEW</p>\n"
-    });
-    if public {
-        out.push_str(&format!(
-            "<p class=\"counts\">{}</p>\n",
-            public_line(&nodes, graph)
-        ));
-    } else {
-        out.push_str(&format!(
-            "<p class=\"counts\">{}</p>\n",
-            counts_line(graph, &nodes)
-        ));
-        out.push_str(&plate_note(graph));
-    }
-    out.push_str("</header>\n<main>\n<section id=\"map\">\n<h2>STACK MAP</h2>\n");
+    out.push_str(&header(graph, &nodes, public));
+    out.push_str("<main>\n<section id=\"map\">\n<h2>STACK MAP</h2>\n");
     out.push_str("<div class=\"scroll\">\n");
     out.push_str(&stack::svg(graph, layout, vocab, &slugs));
     out.push_str("</div>\n");

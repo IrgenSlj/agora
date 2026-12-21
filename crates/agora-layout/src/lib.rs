@@ -8,9 +8,15 @@ use std::collections::BTreeMap;
 mod cube;
 mod cube_view;
 mod matrix;
-pub use cube::{Block, Cube, CubeLayout, FLOORS, Group, MIX, Part, Role, SIDE, Size, floor_gap};
-pub use cube_view::{NAME_PX, NAME_ROOM, Name, Point, Projection, UNIT, View, hull, inside};
+mod treemap;
+pub use cube::{
+    Block, Cube, CubeLayout, FLOORS, File, Group, MIX, Part, Role, SIDE, Size, floor_gap,
+};
+pub use cube_view::{
+    NAME_PX, NAME_ROOM, Name, Point, Projection, STILL_ZOOM, UNIT, View, hull, inside,
+};
 pub use matrix::{Mark, Matrix};
+pub use treemap::{Rect, squarify};
 
 /// One layer across all repositories.
 #[derive(Clone, Debug, PartialEq, Eq)]

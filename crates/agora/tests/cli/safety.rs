@@ -757,3 +757,34 @@ fn public_slides_hold_catalogue_crates_only() {
     assert!(!public.contains("<script"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn public_cube_holds_catalogue_crates_only() {
+    let dir = scratch("public-cube");
+    let open = workspace(&dir, "open", "shown-crate", "visible");
+    let closed = workspace(&dir, "closed", "hidden-crate", "secret");
+    for root in [&open, &closed] {
+        let manifest = root.join("Cargo.toml");
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        let plate = "\n[package.metadata.agora]\nlayer = 1\nkind = \"component\"\n";
+        std::fs::write(&manifest, text + plate).unwrap();
+    }
+    let config = config_of(&dir, &[("open", &open, true), ("closed", &closed, false)]);
+    let draw = |args: &[&str]| run(&config, None, args);
+    let local = draw(&["draw", "--cube"]);
+    let public = draw(&["draw", "--cube", "--public"]);
+    assert!(local.status.success() && public.status.success());
+    let (local, public) = (text(&local.stdout), text(&public.stdout));
+    assert!(local.contains("hidden-crate") && local.contains("shown-crate"));
+    assert!(local.contains("1 item, 2 lines, 1 file"), "{local}");
+    assert!(public.contains("<title>■ shown-crate\nL1 "), "{public}");
+    assert!(!public.contains("hidden-crate") && !public.contains("closed"));
+    for private in ["1 item", " lines", "A crate."] {
+        assert!(!public.contains(private), "public cube shows {private}");
+    }
+    assert!(!public.contains("<script"));
+    let both = draw(&["draw", "--cube", "--slides"]);
+    assert!(!both.status.success());
+    assert!(text(&both.stderr).contains("choose either --slides or --cube"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -22,6 +22,7 @@ pub(crate) enum Flag {
     Local,
     Matrix,
     Slides,
+    Cube,
     Spend,
     Output,
     Min,
@@ -36,7 +37,7 @@ pub(crate) enum Flag {
 }
 
 impl Flag {
-    pub(crate) const ALL: [Flag; 23] = [
+    pub(crate) const ALL: [Flag; 24] = [
         Flag::Plain,
         Flag::Ascii,
         Flag::Width,
@@ -49,6 +50,7 @@ impl Flag {
         Flag::Local,
         Flag::Matrix,
         Flag::Slides,
+        Flag::Cube,
         Flag::Spend,
         Flag::Output,
         Flag::Min,
@@ -76,6 +78,7 @@ impl Flag {
             Flag::Local => "local",
             Flag::Matrix => "matrix",
             Flag::Slides => "slides",
+            Flag::Cube => "cube",
             Flag::Spend => "spend",
             Flag::Output => "output",
             Flag::Min => "min",
@@ -188,6 +191,7 @@ pub(crate) struct Args {
     pub(crate) policy: agora_check::Policy,
     pub(crate) matrix: bool,
     pub(crate) slides: bool,
+    pub(crate) cube: bool,
     pub(crate) tokens: Option<usize>,
     pub(crate) version: bool,
 }
@@ -264,6 +268,7 @@ fn set(a: &mut Args, flag: Flag, p: &mut lexopt::Parser) -> Result<(), Failure> 
         Flag::Local => {}
         Flag::Matrix => a.matrix = true,
         Flag::Slides => a.slides = true,
+        Flag::Cube => a.cube = true,
         Flag::Spend => a.spend = true,
         Flag::Full => a.brief.full = true,
         Flag::Advance => a.brief.advance = true,

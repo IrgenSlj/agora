@@ -3,19 +3,19 @@ use agora_model::agora_json::Object;
 use agora_model::{Fact, json};
 use std::path::PathBuf;
 
-fn item(kind: &str, path: &str) -> Value {
+fn item(kind: &str, path: &str, line: usize) -> Value {
     let mut o = Object::new();
     o.insert("kind", kind);
     o.insert("name", "x");
     o.insert("path", path);
-    o.insert("line", 1i32);
+    o.insert("line", line as i32);
     Value::Object(o)
 }
 
 fn items(list: &[(&str, &str, usize)]) -> Value {
     let all = list
         .iter()
-        .flat_map(|&(kind, path, n)| std::iter::repeat_n(item(kind, path), n))
+        .flat_map(|&(kind, path, n)| (1..=n).map(move |k| item(kind, path, k * 10)))
         .collect();
     Value::Array(all)
 }
@@ -136,10 +136,53 @@ fn parts_follow_the_repositories_then_the_names() {
 fn a_part_counts_its_items_lines_and_files() {
     let cube = Cube::build(&graph());
     let core = part(&cube, "crate:a/core");
-    assert_eq!((core.items, core.lines, core.files), (30, 900, 3));
+    assert_eq!((core.items, core.lines, core.files.len()), (30, 900, 3));
     assert_eq!(core.mix, [10, 15, 5, 0]);
+    let files: Vec<(&str, usize, usize, [usize; 4])> = core
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.items, f.lines, f.mix))
+        .collect();
+    assert_eq!(
+        files,
+        [
+            ("src/graph.rs", 15, 150, [0, 15, 0, 0]),
+            ("src/lib.rs", 10, 100, [10, 0, 0, 0]),
+            ("src/model.rs", 5, 50, [0, 0, 5, 0]),
+        ]
+    );
     let lone = part(&cube, "crate:a/lone");
-    assert_eq!((lone.items, lone.lines, lone.files), (0, 0, 0));
+    assert_eq!((lone.items, lone.lines, lone.files.len()), (0, 0, 0));
+}
+
+#[test]
+fn a_block_is_cut_into_its_files_largest_first() {
+    let cube = Cube::build(&graph());
+    let i = cube
+        .parts
+        .iter()
+        .position(|p| p.id.0 == "crate:a/core")
+        .unwrap();
+    let core = &cube.parts[i];
+    let block = &cube.layout(Size::Items, Group::Repo).blocks[i];
+    let cut = core.cut(Size::Items, block);
+    let order: Vec<usize> = cut.iter().map(|c| c.0).collect();
+    assert_eq!(order, [0, 1, 2], "graph.rs, lib.rs, model.rs");
+    let area: f64 = cut.iter().map(|(_, r)| r.w * r.d).sum();
+    assert!((area - block.side * block.side).abs() < 1e-9);
+    let share = cut[0].1.w * cut[0].1.d / area;
+    assert!((share - 0.5).abs() < 1e-9, "graph.rs holds 15 of 30 items");
+    for (_, r) in &cut {
+        assert!(r.x >= block.x - 1e-9 && r.x + r.w <= block.x + block.side + 1e-9);
+        assert!(r.y >= block.y - 1e-9 && r.y + r.d <= block.y + block.side + 1e-9);
+    }
+    let lone = cube
+        .parts
+        .iter()
+        .position(|p| p.id.0 == "crate:a/lone")
+        .unwrap();
+    let blocks = cube.layout(Size::Items, Group::Repo).blocks;
+    assert!(cube.parts[lone].cut(Size::Items, &blocks[lone]).is_empty());
 }
 
 #[test]

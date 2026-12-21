@@ -4,8 +4,10 @@
 //! A strip is a repository, or a role, and runs the full depth of the cube. On each floor a
 //! strip packs its blocks in columns, largest first. The scale is the largest at which every
 //! strip still fits side by side, so blocks keep their proportions and fill the cube. A block's
-//! footprint follows its size (items or lines), its height its number of files.
+//! footprint follows its size (items or lines), its height its number of files. Its lid and
+//! sides are cut into its files, each cell sized the same way.
 
+use crate::treemap::{Rect, squarify};
 use agora_graph::Graph;
 use agora_model::{Node, NodeId, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,6 +120,29 @@ fn mix_index(kind: &str) -> Option<usize> {
     }
 }
 
+/// One file of a part: the items it declares.
+#[derive(Clone, Debug, PartialEq)]
+pub struct File {
+    /// Its path inside the crate.
+    pub path: String,
+    /// How many items it declares.
+    pub items: usize,
+    /// The line of its last item: about its length.
+    pub lines: usize,
+    /// Its items by kind, as [`MIX`] names them.
+    pub mix: [usize; 4],
+}
+
+impl File {
+    fn size(&self, size: Size) -> f64 {
+        let n = match size {
+            Size::Items => self.items,
+            Size::Lines => self.lines,
+        };
+        n.max(1) as f64
+    }
+}
+
 /// What the cube knows about one crate on a floor.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
@@ -131,8 +156,8 @@ pub struct Part {
     pub items: usize,
     /// How many source lines it has.
     pub lines: usize,
-    /// How many files declare its items.
-    pub files: usize,
+    /// The files that declare its items, by path.
+    pub files: Vec<File>,
     /// Its items by kind, as [`MIX`] names them.
     pub mix: [usize; 4],
     /// Its role.
@@ -148,6 +173,26 @@ impl Part {
             Size::Lines => self.lines,
         };
         n.max(1) as f64
+    }
+
+    /// The block's footprint cut into its files, largest first: each file's index in
+    /// [`Part::files`] and its cell.
+    pub fn cut(&self, size: Size, block: &Block) -> Vec<(usize, Rect)> {
+        let mut order: Vec<usize> = (0..self.files.len()).collect();
+        order.sort_by(|&a, &b| {
+            let (fa, fb) = (&self.files[a], &self.files[b]);
+            fb.size(size)
+                .total_cmp(&fa.size(size))
+                .then_with(|| fa.path.cmp(&fb.path))
+        });
+        let sizes: Vec<f64> = order.iter().map(|&i| self.files[i].size(size)).collect();
+        let face = Rect {
+            x: block.x,
+            y: block.y,
+            w: block.side,
+            d: block.side,
+        };
+        order.into_iter().zip(squarify(&sizes, face)).collect()
     }
 }
 
@@ -214,13 +259,26 @@ impl Cube {
                 };
                 any = true;
                 let mut mix = [0; 4];
-                let mut paths = BTreeSet::new();
+                let mut files: BTreeMap<&str, File> = BTreeMap::new();
                 for item in items(node) {
                     let field = |k: &str| item.get(k).and_then(Value::as_str);
-                    if let Some(k) = field("kind").and_then(mix_index) {
+                    let kind = field("kind").and_then(mix_index);
+                    if let Some(k) = kind {
                         mix[k] += 1;
                     }
-                    paths.extend(field("path"));
+                    let Some(path) = field("path") else { continue };
+                    let file = files.entry(path).or_insert_with(|| File {
+                        path: path.to_string(),
+                        items: 0,
+                        lines: 0,
+                        mix: [0; 4],
+                    });
+                    file.items += 1;
+                    let line = item.get("line").and_then(Value::as_u64).unwrap_or(0);
+                    file.lines = file.lines.max(line as usize);
+                    if let Some(k) = kind {
+                        file.mix[k] += 1;
+                    }
                 }
                 let lines = node.attrs.get("rust.lines").and_then(Value::as_u64);
                 let crates = |ids: Vec<&NodeId>| -> BTreeSet<NodeId> {
@@ -245,7 +303,7 @@ impl Cube {
                     repo: repos.len(),
                     items: items(node).len(),
                     lines: lines.map_or(0, |l| l as usize),
-                    files: paths.len(),
+                    files: files.into_values().collect(),
                     mix,
                     role: Role::of(users.len(), used.len(), share),
                     reach: reach(graph, &node.id),
@@ -321,7 +379,7 @@ impl Cube {
         let raw: Vec<f64> = self
             .parts
             .iter()
-            .map(|p| 0.3 + (p.files as f64).sqrt() * 0.32)
+            .map(|p| 0.3 + (p.files.len() as f64).sqrt() * 0.32)
             .collect();
         let tallest = raw.iter().copied().fold(0.1, f64::max);
         let blocks = self

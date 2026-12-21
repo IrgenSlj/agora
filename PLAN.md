@@ -77,7 +77,7 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
   rewritten from the sketch: layout and names in Rust from the spec, the viewer as
   `docs/architecture.md` describes it under Views, the theme's variables, a golden for the
   fixture cube, and a test that `--public --cube` holds catalogue crates only. Gear 3 adds
-  `docs/cube.md`, the viewer's contract. Steps, each with its tests:
+  `docs/cube.md`, the viewer's contract. Steps, each with its tests (1 to 3 done on 2026-12-21):
   1. *Layout* (`agora-layout`, `cube.rs`): blocks by floor and strip, sized by items or lines,
      grouped by repository or role; crates off the floors listed, not placed.
   2. *Projection*: the four views and each name's zoom and covers, in Rust.

@@ -432,3 +432,146 @@ fn every_slide_link_lands_on_a_slide() {
         assert!(ids.contains(&target), "link to missing slide {target}");
     }
 }
+
+/// Two repositories with items in files: a name in both, a long Unicode name, a use up the
+/// layers, a use across repositories and a crate off the floors.
+fn cube_graph() -> Graph {
+    let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
+    let items = |list: &[(&str, &str, i32)]| {
+        let all = list.iter().map(|&(kind, path, line)| {
+            let mut o = agora_model::agora_json::Object::new();
+            o.insert("kind", kind);
+            o.insert("name", "x");
+            o.insert("path", path);
+            o.insert("line", line);
+            Value::Object(o)
+        });
+        Value::Array(all.collect())
+    };
+    let long = "crate:beta/ünïcode-名前-a-rather-long-crate-name";
+    let facts = vec![
+        f("crate:alpha/core", "cargo.layer", json!(1)),
+        f("crate:alpha/core", "cargo.kind", json!("component")),
+        f(
+            "crate:alpha/core",
+            "cargo.description",
+            json!("Shared types"),
+        ),
+        f(
+            "crate:alpha/core",
+            "rust.items",
+            items(&[
+                ("struct", "src/lib.rs", 10),
+                ("struct", "src/lib.rs", 20),
+                ("trait", "src/lib.rs", 60),
+                ("fn", "src/graph.rs", 40),
+                ("fn", "src/model.rs", 30),
+            ]),
+        ),
+        f("crate:alpha/core", "rust.lines", json!(200)),
+        f("crate:alpha/app", "cargo.layer", json!(6)),
+        f("crate:alpha/app", "cargo.targets", json!(["bin"])),
+        f("crate:alpha/app", "cargo.uses", json!("crate:alpha/core")),
+        f(
+            "crate:alpha/app",
+            "rust.items",
+            items(&[("fn", "src/main.rs", 5)]),
+        ),
+        f("crate:alpha/app", "rust.lines", json!(40)),
+        f("crate:alpha/util", "cargo.layer", json!(2)),
+        f("crate:alpha/util", "cargo.uses", json!("crate:alpha/core")),
+        f(
+            "crate:alpha/util",
+            "rust.items",
+            items(&[("fn", "src/lib.rs", 8)]),
+        ),
+        f("crate:beta/util", "cargo.layer", json!(2)),
+        f("crate:beta/util", "cargo.uses", json!("crate:alpha/core")),
+        f(
+            "crate:beta/util",
+            "rust.items",
+            items(&[("const", "src/lib.rs", 3)]),
+        ),
+        f("crate:beta/engine", "cargo.layer", json!(3)),
+        f("crate:beta/engine", "cargo.uses", json!("crate:alpha/app")),
+        f(long, "cargo.layer", json!(0)),
+        f("crate:beta/loose", "cargo.targets", json!(["lib"])),
+    ];
+    let repos = [
+        ("alpha".to_string(), PathBuf::from("/r/alpha")),
+        ("beta".to_string(), PathBuf::from("/r/beta")),
+    ];
+    Graph::from_facts(&facts, &repos)
+}
+
+fn cube(graph: &Graph) -> String {
+    render_cube(graph, &Vocab::builtin(), None)
+}
+
+fn public_cube() -> String {
+    render_public_cube(&public_catalogue(), &Vocab::builtin())
+}
+
+#[test]
+fn cube_golden() {
+    golden("cube.html", &cube(&cube_graph()));
+}
+
+#[test]
+fn public_cube_golden() {
+    golden("cube_public.html", &public_cube());
+}
+
+#[test]
+fn the_cube_makes_no_external_request() {
+    let font = FontFace::new("woff2", vec![1, 2, 3, 4, 5]).expect("font");
+    let g = cube_graph();
+    for html in [
+        cube(&g),
+        cube(&fixture("x")),
+        render_cube(&g, &Vocab::builtin(), Some(&font)),
+        public_cube(),
+    ] {
+        assert_self_contained(&html);
+    }
+}
+
+#[test]
+fn the_same_graph_gives_the_same_cube() {
+    let g = cube_graph();
+    assert_eq!(cube(&g), cube(&g));
+}
+
+#[test]
+fn the_cube_draws_every_crate_on_a_floor_and_lists_the_rest() {
+    let html = cube(&cube_graph());
+    assert_eq!(html.matches("<g class=\"c\"").count(), 6);
+    assert!(
+        html.contains("1 crate has no layer from L0 to L7 and stands outside the cube: loose.")
+    );
+    assert!(html.contains("<title>engine uses app, a higher layer</title>"));
+    assert_eq!(html.matches("class=\"up\"").count(), 1);
+    assert!(html.contains("contract\n5 items, 200 lines, 3 files</title>"));
+    assert!(
+        html.contains("entry\n1 item, 1 file</title>"),
+        "no line count"
+    );
+    assert!(html.contains("alone</title>"), "nothing read, no counts");
+    assert!(html.contains("<td class=\"muted\">Shared types</td>"));
+}
+
+#[test]
+fn the_public_cube_holds_no_counts_or_details() {
+    let html = public_cube();
+    for hidden in ["The core", "0.2.0", "MIT", " items", " lines", " files"] {
+        assert!(!html.contains(hidden), "public cube shows {hidden}");
+    }
+    assert!(html.contains("PUBLIC"));
+}
+
+#[test]
+fn a_graph_with_no_floors_gives_a_cube_page_that_says_so() {
+    let html = cube(&Graph::from_facts(&[], &[]));
+    assert!(html.contains("No crate has a layer from L0 to L7 yet."));
+    assert_self_contained(&html);
+}

@@ -1,4 +1,4 @@
-//! `agora draw`: the page or the slide deck as one HTML file, to a file or a pipe.
+//! `agora draw`: the page, the slide deck or the cube as one HTML file, to a file or a pipe.
 
 use crate::{Failure, Outcome, Scanned, Setup, cli::Args, write_out};
 use agora_graph::Graph;
@@ -11,13 +11,22 @@ use std::process::ExitCode;
 pub(crate) fn run(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     let public = args.public.then_some(s.config.public.as_slice());
     let font = s.config.font.as_deref();
-    write_page(
-        &scan.graph,
-        public,
-        font,
-        args.slides,
-        args.output.as_deref(),
-    )
+    let page = if args.slides {
+        Page::Slides
+    } else if args.cube {
+        Page::Cube
+    } else {
+        Page::Stack
+    };
+    write_page(&scan.graph, public, font, page, args.output.as_deref())
+}
+
+/// Which page `agora draw` writes.
+#[derive(Clone, Copy)]
+enum Page {
+    Stack,
+    Slides,
+    Cube,
 }
 
 /// `agora draw` writes HTML to a file or a pipe, never to a terminal.
@@ -53,7 +62,7 @@ fn write_page(
     graph: &Graph,
     public: Option<&[String]>,
     font: Option<&Path>,
-    slides: bool,
+    page: Page,
     output: Option<&Path>,
 ) -> Result<ExitCode, Failure> {
     let face = font.filter(|_| public.is_none()).and_then(heading_font);
@@ -61,19 +70,23 @@ fn write_page(
         Some(names) => {
             let cat = agora_graph::catalogue::catalogue(graph, names);
             let crates = cat.repos.iter().map(|r| r.crates.len()).sum::<usize>();
-            let html = if slides {
-                agora_draw::render_public_slides(&cat, &Vocab::builtin())
-            } else {
-                agora_draw::render_public(&cat, &Vocab::builtin())
+            let vocab = Vocab::builtin();
+            let html = match page {
+                Page::Stack => agora_draw::render_public(&cat, &vocab),
+                Page::Slides => agora_draw::render_public_slides(&cat, &vocab),
+                Page::Cube => agora_draw::render_public_cube(&cat, &vocab),
             };
             (html, crates)
         }
         None => {
-            let html = if slides {
-                agora_draw::render_slides(graph, &Vocab::builtin(), face.as_ref())
-            } else {
-                let layout = StackLayout::build(graph);
-                agora_draw::render_html(graph, &layout, &Vocab::builtin(), face.as_ref())
+            let vocab = Vocab::builtin();
+            let html = match page {
+                Page::Stack => {
+                    let layout = StackLayout::build(graph);
+                    agora_draw::render_html(graph, &layout, &vocab, face.as_ref())
+                }
+                Page::Slides => agora_draw::render_slides(graph, &vocab, face.as_ref()),
+                Page::Cube => agora_draw::render_cube(graph, &vocab, face.as_ref()),
             };
             let crates = graph.nodes().iter().filter(|n| n.id.is_crate()).count();
             (html, crates)

@@ -205,6 +205,9 @@ impl Projection {
     }
 }
 
+/// The zoom a still picture assumes: a page without a script cannot measure its window.
+pub const STILL_ZOOM: f64 = 0.55;
+
 /// Where a block's name shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Name {
@@ -212,6 +215,14 @@ pub struct Name {
     pub zoom: f64,
     /// The floor and strip of every block that covers it, in draw order.
     pub covers: Vec<(u8, usize)>,
+}
+
+impl Name {
+    /// Whether the name shows in a still picture: it fits at [`STILL_ZOOM`] and no block
+    /// covers it.
+    pub fn shows_still(&self) -> bool {
+        self.zoom <= STILL_ZOOM && self.covers.is_empty()
+    }
 }
 
 /// A name's width and height on screen, in pixels.
@@ -341,6 +352,17 @@ mod tests {
         let front = Projection::new(View::Front);
         let tall = block(0, 0, 1.0, 1.0, 4.0, 2.5);
         assert!(front.name_zoom(4, &tall) < front.name_zoom(4, &b));
+    }
+
+    #[test]
+    fn a_still_picture_shows_names_that_fit_and_are_not_covered() {
+        let name = |zoom, covers: &[(u8, usize)]| Name {
+            zoom,
+            covers: covers.to_vec(),
+        };
+        assert!(name(STILL_ZOOM, &[]).shows_still());
+        assert!(!name(STILL_ZOOM + 0.01, &[]).shows_still());
+        assert!(!name(0.1, &[(2, 0)]).shows_still());
     }
 
     #[test]
