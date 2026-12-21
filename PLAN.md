@@ -85,10 +85,13 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
      public test.
   4. *The viewer*: views, modes, floor and strip sliders, hover and pin, keys, the address as a
      view spec; `--view SPEC`. In three parts: (a) the colour modes as data, (b) every view as
-     its own SVG, (c) the script. The owner, 2026-12-21: the sketch's colours in `theme.json`,
-     with a dark version of each at the same hue, judged on the deploy; the public cube keeps
-     unit blocks, without the size control or the item-mix and balance modes (both need item
-     kinds). Parts (a) and (b) done on 2026-12-21.
+     its own SVG, (c) the script, (d) `--view SPEC`. The owner, 2026-12-21: the sketch's
+     colours in `theme.json`, with a dark version of each at the same hue, judged on the
+     deploy; the public cube keeps unit blocks, without the size control or the item-mix and
+     balance modes (both need item kinds). The address holds spec words only: `repos=` when
+     the strips are repositories, and a role cut stays out of it. `--view` ghosts the crates
+     outside the pick in place (faint, their uses hidden), and `floors=` sets the floor
+     slider. Parts (a), (b) and (c) done on 2026-12-21.
   5. *The deploy*: the cube on the preview; then `docs/cube.md`.
 - **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
   in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done

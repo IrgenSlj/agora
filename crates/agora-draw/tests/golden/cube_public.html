@@ -129,6 +129,34 @@ dl.roles{margin:8px 0 0}
 }
 .i0{--c-repo:var(--repo0);--c-role:var(--role-entry);--c-reach:color-mix(in srgb,var(--reach-high) 0%,var(--reach-low))}
 .i1{--c-repo:var(--repo0);--c-role:var(--role-foundation);--c-reach:color-mix(in srgb,var(--reach-high) 100%,var(--reach-low))}
+[hidden]{display:none!important}
+#cube .bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 0 8px}
+#cube .grp{display:inline-flex;gap:2px;align-items:center}
+#cube .grp b{font-weight:normal;color:var(--dim);margin-right:4px}
+#cube .bar button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:2px 8px;cursor:pointer}
+#cube .bar button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#cube.live .frame{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr;gap:4px 8px}
+#cube .xs{grid-column:2;display:flex;gap:8px;align-items:center}
+#cube .zs{grid-row:2;display:flex;flex-direction:column;align-items:center;gap:6px}
+#cube .zs input{writing-mode:vertical-lr;direction:rtl;height:28vh}
+#cube :is(#xt,#zt){color:var(--dim)}
+#cube.live #view{grid-column:2;height:78vh;overflow:hidden;cursor:grab;touch-action:none}
+#cube.live #stage{width:100%;height:100%;transform-origin:0 0}
+#cube.live svg.cube{height:100%;max-height:none}
+#cube.live svg.cube .cut{display:none}
+#cube.live.ghost svg.cube .c.cut{display:inline;opacity:.07;pointer-events:none}
+#cube.live svg.cube.clipped .edge{display:none}
+#cube.live svg.cube :is(.ln,.calls text){font-size:calc(10.5px / var(--e))}
+#cube.live svg.cube .ln{stroke-width:calc(2.4px / var(--e))}
+#cube.live svg.cube .layer{font-size:calc(13px / var(--e))}
+#cube.live svg.cube .dist{font-size:calc(15px / var(--e));stroke-width:calc(4px / var(--e))}
+svg.cube .secl{stroke:var(--accent);stroke-width:1.2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+svg.cube .secl.hid{stroke-opacity:.35}
+svg.cube.hov :is(.u,.up){stroke-opacity:.1}
+svg.cube.hov :is(.u,.up).hi{stroke-opacity:1;stroke-width:2}
+svg.cube .hc .f{stroke:var(--text);stroke-opacity:1;stroke-width:1.5}
+#tip{position:fixed;z-index:9;max-width:340px;padding:6px 9px;background:var(--raised);border:1px solid var(--line);border-radius:4px;white-space:pre-line;pointer-events:none;font-size:13px}
+#tip.pin{border-color:var(--accent)}
 #cube.z-items.g-repo.v-iso #s-items-repo-iso{display:block}
 #cube.z-items.g-repo.v-front #s-items-repo-front{display:block}
 #cube.z-items.g-repo.v-side #s-items-repo-side{display:block}
@@ -149,7 +177,18 @@ dl.roles{margin:8px 0 0}
 <main>
 <section id="cube" class="m-repo z-items g-repo v-iso lb-lid">
 <h2>CUBE</h2>
-<div class="scroll">
+<div class="bar" hidden>
+<span class="grp" role="group" aria-label="View"><b>View</b><button type="button" data-k="v" data-v="iso" aria-pressed="true">Iso</button><button type="button" data-k="v" data-v="front" aria-pressed="false">Front</button><button type="button" data-k="v" data-v="side" aria-pressed="false">Side</button><button type="button" data-k="v" data-v="top" aria-pressed="false">Top</button></span>
+<span class="grp" role="group" aria-label="Colour"><b>Colour</b><button type="button" data-k="m" data-v="repo" aria-pressed="true">Repository</button><button type="button" data-k="m" data-v="reach" aria-pressed="false">Reach</button><button type="button" data-k="m" data-v="role" aria-pressed="false">Role</button></span>
+<span class="grp" role="group" aria-label="Strips"><b>Strips</b><button type="button" data-k="g" data-v="repo" aria-pressed="true">Repositories</button><button type="button" data-k="g" data-v="role" aria-pressed="false">Roles</button></span>
+<span class="grp" role="group" aria-label="Names"><b>Names</b><button type="button" data-k="lb" data-v="lid" aria-pressed="true">On blocks</button><button type="button" data-k="lb" data-v="callouts" aria-pressed="false">Callouts</button><button type="button" data-k="lb" data-v="off" aria-pressed="false">Off</button></span>
+<label><input type="checkbox" id="ghost"> Show the cut faint</label>
+<button type="button" id="fit">Fit</button><button type="button" id="reset">Reset</button>
+</div>
+<div class="frame">
+<div class="xs" hidden><span id="xl">Repositories</span><input type="range" id="xlo" min="0" max="0" value="0" aria-label="First strip"><input type="range" id="xhi" min="0" max="0" value="0" aria-label="Last strip"><output id="xt"></output></div>
+<div class="zs" hidden><output id="zt"></output><input type="range" id="zhi" min="0" max="7" value="7" aria-label="Highest floor"><input type="range" id="zlo" min="0" max="7" value="0" aria-label="Lowest floor"></div>
+<div class="scroll" id="view" tabindex="0"><div id="stage">
 <svg id="s-items-repo-iso" class="cube v-iso" viewBox="280 0 1506 1496" data-vb="0 0 2066 1496" data-n="1" data-names="alpha" data-grid="1032.8,860.0 340.0,1148.0 1032.8,760.0 340.0,1048.0 1032.8,660.0 340.0,948.0 1032.8,560.0 340.0,848.0 1032.8,460.0 340.0,748.0 1032.8,360.0 340.0,648.0 1032.8,260.0 340.0,548.0 1032.8,160.0 340.0,448.0 1032.8,60.0 340.0,348.0 1725.6,1148.0 1032.8,1436.0 1725.6,1048.0 1032.8,1336.0 1725.6,948.0 1032.8,1236.0 1725.6,848.0 1032.8,1136.0 1725.6,748.0 1032.8,1036.0 1725.6,648.0 1032.8,936.0 1725.6,548.0 1032.8,836.0 1725.6,448.0 1032.8,736.0 1725.6,348.0 1032.8,636.0" role="img" aria-labelledby="s-items-repo-iso-title">
 <title id="s-items-repo-iso-title">Every crate on a layer as a block on its floor, one strip per repository; the iso view</title>
 <defs><marker id="s-items-repo-iso-up" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker></defs>
@@ -303,7 +342,10 @@ L6 Hosts · alpha · entry</title><polygon points="352.0,272.0 728.0,272.0 728.0
 <line x1="340.0" y1="60.0" x2="1140.0" y2="60.0" class="edge hid"/><line x1="340.0" y1="60.0" x2="340.0" y2="860.0" class="edge hid"/><line x1="340.0" y1="60.0" x2="340.0" y2="60.0" class="edge hid"/><line x1="1140.0" y1="60.0" x2="1140.0" y2="860.0" class="edge"/><line x1="340.0" y1="860.0" x2="1140.0" y2="860.0" class="edge"/><line x1="1140.0" y1="60.0" x2="1140.0" y2="60.0" class="edge"/><line x1="340.0" y1="860.0" x2="340.0" y2="860.0" class="edge"/><line x1="1140.0" y1="860.0" x2="1140.0" y2="860.0" class="edge"/><line x1="340.0" y1="60.0" x2="1140.0" y2="60.0" class="edge"/><line x1="340.0" y1="60.0" x2="340.0" y2="860.0" class="edge"/><line x1="1140.0" y1="60.0" x2="1140.0" y2="860.0" class="edge"/><line x1="340.0" y1="860.0" x2="1140.0" y2="860.0" class="edge"/>
 <g class="calls"><g data-l="6" data-d="0"><path class="lead" d="M540.0,460.0 L274.0,457.0"/><circle cx="540.0" cy="460.0" r="1.6" class="dot"/><text x="270.0" y="460.0" text-anchor="end">app</text></g><g data-l="1" data-d="1"><path class="lead" d="M940.0,460.0 L1162.0,457.0"/><circle cx="940.0" cy="460.0" r="1.6" class="dot"/><text x="1166.0" y="460.0" text-anchor="start">core</text></g></g>
 </svg>
+</div></div>
 </div>
+<div id="tip" hidden></div>
+<script>(cube.js)</script>
 <p class="legend">Floors are layers, strips are repositories; every block the same size (the public page holds no counts). A line joins a crate to each crate it uses; a red arrow points up the layers. A name shows where it fits; hover a block for its name.</p>
 <p class="legend">■ component</p>
 <p class="legend lg lg-repo">Colour = repository:<i class="sw" style="--series:var(--repo0)"></i>alpha</p>

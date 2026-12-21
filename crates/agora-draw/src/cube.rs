@@ -3,6 +3,7 @@
 //! places and projects everything (`agora-layout`); this module only writes the SVG and the text.
 //! Each crate carries its colour in every colour mode; the section's class picks the mode.
 
+use crate::cube_viewer;
 use crate::text::{esc, plural};
 use agora_graph::Graph;
 use agora_layout::{
@@ -19,6 +20,7 @@ pub(crate) fn page(graph: &Graph, vocab: &Vocab, public: bool) -> (String, Strin
     let mut css = css();
     css.push_str(&theme());
     css.push_str(&paint(&cube, public));
+    css.push_str(&cube_viewer::css());
     for (size, group, view) in pictures(public) {
         let (s, g, v) = (size.id(), group.id(), view.id());
         let _ = writeln!(
@@ -162,14 +164,16 @@ fn section(graph: &Graph, vocab: &Vocab, cube: &Cube, public: bool) -> String {
                 .expect("every part is a crate of the graph")
         })
         .collect();
-    let mut out = String::from(
-        "<section id=\"cube\" class=\"m-repo z-items g-repo v-iso lb-lid\">\n<h2>CUBE</h2>\n",
+    let mut out = format!(
+        "<section id=\"cube\" class=\"{}\">\n<h2>CUBE</h2>\n",
+        cube_viewer::START
     );
     if cube.parts.is_empty() {
         out.push_str("<p class=\"hint\">No crate has a layer from L0 to L7 yet.</p>\n");
     } else {
         let labels: Vec<String> = nodes.iter().map(|n| label(vocab, n)).collect();
-        out.push_str("<div class=\"scroll\">\n");
+        out.push_str(&cube_viewer::bar(public));
+        out.push_str(&cube_viewer::frame_open(cube.repos.len()));
         let mut laid: Option<((Size, Group), CubeLayout)> = None;
         for (size, group, view) in pictures(public) {
             // The pictures come grouped by size and grouping: one layout serves four views.
@@ -191,7 +195,7 @@ fn section(graph: &Graph, vocab: &Vocab, cube: &Cube, public: bool) -> String {
             };
             out.push_str(&picture.svg());
         }
-        out.push_str("</div>\n");
+        out.push_str(&cube_viewer::frame_close());
         out.push_str(&legend(vocab, cube, &nodes, public));
     }
     if !cube.off_floor.is_empty() {

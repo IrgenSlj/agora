@@ -512,14 +512,22 @@ fn public_cube() -> String {
     render_public_cube(&public_catalogue(), &Vocab::builtin())
 }
 
+/// A cube page with its script shown by name: `cube.js` is its own source, so a change to it
+/// does not churn the goldens.
+fn script_by_name(html: &str) -> String {
+    let (script, _) = split_script(html);
+    assert_eq!(script, format!("\n{}", crate::cube_viewer::SCRIPT));
+    html.replace(script, "(cube.js)")
+}
+
 #[test]
 fn cube_golden() {
-    golden("cube.html", &cube(&cube_graph()));
+    golden("cube.html", &script_by_name(&cube(&cube_graph())));
 }
 
 #[test]
 fn public_cube_golden() {
-    golden("cube_public.html", &public_cube());
+    golden("cube_public.html", &script_by_name(&public_cube()));
 }
 
 #[test]
@@ -532,8 +540,96 @@ fn the_cube_makes_no_external_request() {
         render_cube(&g, &Vocab::builtin(), Some(&font)),
         public_cube(),
     ] {
-        assert_self_contained(&html);
+        assert_cube_self_contained(&html);
     }
+}
+
+/// A cube page's one script, and the page without it.
+fn split_script(html: &str) -> (&str, String) {
+    assert_eq!(html.matches("<script").count(), 1, "one script");
+    let start = html.find("<script>").expect("a script with no attributes");
+    let end = start + html[start..].find("</script>").expect("closed");
+    let rest = format!("{}{}", &html[..start], &html[end + "</script>".len()..]);
+    (&html[start + "<script>".len()..end], rest)
+}
+
+/// The cube is the one page with a script: inline, and with no way to reach past the page,
+/// write markup or keep state.
+fn assert_cube_self_contained(html: &str) {
+    let (script, rest) = split_script(html);
+    assert_self_contained(&rest);
+    assert!(!script.contains("</"), "the script closes early");
+    for banned in [
+        "http",
+        "fetch(",
+        "XMLHttpRequest",
+        "WebSocket",
+        "EventSource",
+        "sendBeacon",
+        "postMessage",
+        "import(",
+        "eval(",
+        "Function(",
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "localStorage",
+        "sessionStorage",
+        "indexedDB",
+        "cookie",
+        "window.open",
+        "location.assign",
+        "location.replace",
+        "location.href",
+    ] {
+        assert!(!script.contains(banned), "the script uses {banned}");
+    }
+}
+
+#[test]
+fn the_cube_controls_stay_hidden_without_the_script() {
+    let html = cube(&cube_graph());
+    for held in [
+        "<div class=\"bar\" hidden>",
+        "<div class=\"xs\" hidden>",
+        "<div class=\"zs\" hidden>",
+        "<div id=\"tip\" hidden>",
+    ] {
+        assert!(html.contains(held), "{held}");
+    }
+}
+
+#[test]
+fn the_cube_starts_with_the_buttons_of_its_classes_pressed() {
+    let html = cube(&cube_graph());
+    let at = "<section id=\"cube\" class=\"";
+    let open = &html[html.find(at).expect("section") + at.len()..];
+    let classes = &open[..open.find('"').expect("closed")];
+    for class in classes.split(' ') {
+        let (k, v) = class.split_once('-').expect("key-value");
+        let pressed = format!("data-k=\"{k}\" data-v=\"{v}\" aria-pressed=\"true\"");
+        assert!(html.contains(&pressed), "{pressed}");
+    }
+    assert_eq!(html.matches("aria-pressed=\"true\"").count(), 5);
+}
+
+#[test]
+fn the_public_cube_offers_only_the_modes_it_holds() {
+    let (public, local) = (public_cube(), cube(&cube_graph()));
+    for v in ["repo", "reach", "role"] {
+        let button = format!("data-k=\"m\" data-v=\"{v}\"");
+        assert!(public.contains(&button) && local.contains(&button), "{v}");
+    }
+    for local_only in [
+        "data-k=\"m\" data-v=\"balance\"",
+        "data-k=\"m\" data-v=\"mix\"",
+        "data-k=\"z\" data-v=\"lines\"",
+    ] {
+        assert!(local.contains(local_only), "{local_only}");
+        assert!(!public.contains(local_only), "public shows {local_only}");
+    }
+    assert!(!public.contains("data-k=\"z\""));
 }
 
 #[test]

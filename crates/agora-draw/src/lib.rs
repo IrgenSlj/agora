@@ -7,6 +7,7 @@
 mod base64;
 mod cards;
 mod cube;
+mod cube_viewer;
 mod slides;
 mod stack;
 mod text;

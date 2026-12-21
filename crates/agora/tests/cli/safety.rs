@@ -782,7 +782,9 @@ fn public_cube_holds_catalogue_crates_only() {
     for private in ["1 item", " lines", "A crate."] {
         assert!(!public.contains(private), "public cube shows {private}");
     }
-    assert!(!public.contains("<script"));
+    // The cube's one script is inline and the draw crate's tests read it: nothing else runs.
+    assert_eq!(public.matches("<script").count(), 1);
+    assert!(public.contains("<script>\n") && !public.contains("http"));
     let both = draw(&["draw", "--cube", "--slides"]);
     assert!(!both.status.success());
     assert!(text(&both.stderr).contains("choose either --slides or --cube"));
