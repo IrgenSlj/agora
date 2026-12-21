@@ -761,3 +761,64 @@ fn practice_and_sweep_pin_their_reports() {
         assert!(out.stdout.is_empty());
     }
 }
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .expect("git runs")
+        .success();
+    assert!(ok, "git {args:?} failed");
+}
+
+/// The contract of E34: a change that edits one test and one golden, beside code, a new
+/// test and a new golden, prints those two and nothing else.
+#[test]
+fn touched_prints_the_one_test_and_the_one_golden_a_change_edits() {
+    let dir = scratch("touched");
+    let repo = dir.join("repo");
+    let _ = std::fs::remove_dir_all(&repo);
+    std::fs::create_dir_all(repo.join("src")).expect("repo folder");
+    std::fs::create_dir_all(repo.join("tests/golden")).expect("golden folder");
+    let src = "pub fn run() -> u8 { 1 }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn runs() {\n        assert_eq!(super::run(), 1);\n    }\n}\n";
+    std::fs::write(repo.join("src/lib.rs"), src).expect("source");
+    std::fs::write(repo.join("tests/golden/run.txt"), "1\n").expect("golden");
+    git(&repo, &["init", "-q", "-b", "main"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "base"]);
+    let changed = src
+        .replace("u8 { 1 }", "u8 { 2 }")
+        .replace("run(), 1)", "run(), 2)")
+        .replace("    }\n}\n", "    }\n    #[test]\n    fn new_one() {}\n}\n");
+    std::fs::write(repo.join("src/lib.rs"), changed).expect("change");
+    std::fs::write(repo.join("tests/golden/run.txt"), "2\n").expect("golden");
+    std::fs::write(repo.join("tests/golden/new.txt"), "new\n").expect("new golden");
+    let config = config_of(&dir, &[("rp", &repo, false)]);
+
+    let out = run(&config, None, &["touched"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        text(&out.stdout),
+        "touched since HEAD in rp: 1 test, 1 golden\n\
+         \x20 edited   test    src/lib.rs            tests::runs\n\
+         \x20 edited   golden  tests/golden/run.txt\n"
+    );
+    git(&repo, &["commit", "-q", "-am", "change"]);
+    let since = run(&config, None, &["touched", "rp", "--base", "HEAD~1"]);
+    assert_eq!(
+        text(&since.stdout),
+        text(&out.stdout).replace("HEAD", "HEAD~1")
+    );
+    let now = run(&config, None, &["touched"]);
+    assert_eq!(text(&now.stdout), "touched since HEAD in rp: nothing\n");
+
+    let unknown = run(&config, None, &["touched", "absent"]);
+    assert_eq!(unknown.status.code(), Some(2), "{unknown:?}");
+    let bad = run(&config, None, &["touched", "--base", "no-such-commit"]);
+    assert_eq!(bad.status.code(), Some(1), "{bad:?}");
+    assert!(text(&bad.stderr).contains("no-such-commit is not a commit"));
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}

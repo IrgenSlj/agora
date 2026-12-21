@@ -36,10 +36,11 @@ pub(crate) enum Flag {
     Policy,
     Waits,
     Allow,
+    Base,
 }
 
 impl Flag {
-    pub(crate) const ALL: [Flag; 26] = [
+    pub(crate) const ALL: [Flag; 27] = [
         Flag::Plain,
         Flag::Ascii,
         Flag::Width,
@@ -66,6 +67,7 @@ impl Flag {
         Flag::Policy,
         Flag::Waits,
         Flag::Allow,
+        Flag::Base,
     ];
 
     fn name(self) -> &'static str {
@@ -96,6 +98,7 @@ impl Flag {
             Flag::Policy => "policy",
             Flag::Waits => "waits",
             Flag::Allow => "allow",
+            Flag::Base => "base",
         }
     }
 
@@ -202,6 +205,8 @@ pub(crate) struct Args {
     /// `draw --cube --view SPEC`: the view's words, as given.
     pub(crate) view: Option<String>,
     pub(crate) tokens: Option<usize>,
+    /// `touched --base REV`: the commit a change is read against.
+    pub(crate) base: Option<String>,
     pub(crate) version: bool,
 }
 
@@ -296,6 +301,9 @@ fn set(a: &mut Args, flag: Flag, p: &mut lexopt::Parser) -> Result<(), Failure> 
             a.policy = text
                 .parse()
                 .map_err(|message: &str| Failure::Usage(message.into()))?;
+        }
+        Flag::Base => {
+            a.base = Some(p.value().map_err(usage)?.string().map_err(usage)?);
         }
         Flag::Allow => a.allow.push(PathBuf::from(p.value().map_err(usage)?)),
         Flag::Output => a.output = Some(PathBuf::from(p.value().map_err(usage)?)),

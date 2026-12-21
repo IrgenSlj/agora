@@ -41,7 +41,7 @@ sources → facts → log → graph → checks → views → commands
 | 0 | `agora-golden` | golden files for tests: compare, or bless and print a line diff; a dev-dependency only |
 | 0 | `agora-lex` | the Rust lexer: tokens with exact text and line, shared by sources and the duplicate finder |
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
-| 2 | `agora-source` | the `Source` trait; `git`, `cargo`, `files`, `remote` and `rust` (files and public items) modules; `sessions`, the agent session reader |
+| 2 | `agora-source` | the `Source` trait; `git`, `cargo`, `files`, `remote` and `rust` (files and public items) modules; `sessions`, the agent session reader; `touched`, the tests and goldens a change edits |
 | 3 | `agora-graph` | the graph and its queries; formats; the catalogue and the library of public items |
 | 3 | `agora-check` | the `Check` trait, the six graph checks and the privacy rules |
 | 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |

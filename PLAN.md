@@ -71,7 +71,8 @@ up as S17 and E23 and are closed.
 - **E34. Touched tests** (gear 2). The owner chose a printed list, not a block: one agora
   command prints which existing tests and goldens a change touched, against a base commit, in
   any repository. *Done when* a fixture change that edits one test and one golden prints those
-  two and nothing else.
+  two and nothing else. Done on 2026-12-21: `agora touched [--base REV] [REPO...]`; it also
+  lists helpers, the plain functions inside test code.
 - **E35. Speed on the map** (gear 2). The owner chose to build it here: [CI on the
   map](#later) (item 3) plus the measures of E16, per repository and day: green steps, red
   pushes, CI minutes, time from push to green. Read only, from git and the CI's run list.

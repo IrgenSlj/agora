@@ -8,6 +8,7 @@ pub mod privacy;
 pub mod remote;
 pub mod rust;
 pub mod sessions;
+pub mod touched;
 
 use agora_model::Fact;
 use std::fmt;

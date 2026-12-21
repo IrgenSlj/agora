@@ -20,6 +20,7 @@ mod scan;
 mod sessions_cmd;
 mod spend;
 mod sweep_cmd;
+mod touched_cmd;
 
 use agora_graph::Graph;
 use agora_layout::StackLayout;
@@ -77,6 +78,9 @@ commands:
                    run the checks; exit 1 when one fails
   catalogue [-o FILE]
                    the public crates as JSON; needs a repository marked public
+  touched [--base REV] [<repo>...]
+                   the tests and goldens a change edits or removes, against
+                   REV (default HEAD, the working tree against the last commit)
   dupes [--json] [--min N] [<repo>...]
                    code in more than one crate; --min is the fewest tokens
   find [--json] <word>...
@@ -124,7 +128,7 @@ enum Complete {
 #[derive(Clone, Copy)]
 enum Run {
     Now(fn(&Args) -> Outcome),
-    /// The configuration and the log, never the repositories.
+    /// The configuration and the log, with no scan; the function reads what else it needs.
     Config(fn(&Args, &Setup) -> Outcome),
     Scan(Complete, fn(&Args, &Setup, Scanned) -> Outcome),
 }
@@ -133,7 +137,7 @@ enum Run {
 /// words after it and what it reads. Any other name runs `agora-<name>` from
 /// PATH. `draft` is hidden: it holds work in the develop gear. The nameless
 /// row is the home view.
-const COMMANDS: [Command<Run>; 18] = [
+const COMMANDS: [Command<Run>; 19] = [
     Command::new(
         "brief",
         &[Flag::Since, Flag::Through, Flag::Full, Flag::Advance],
@@ -214,6 +218,12 @@ const COMMANDS: [Command<Run>; 18] = [
         &[Flag::Json, Flag::Output],
         Words::No,
         Run::Scan(Complete::Public, catalogue),
+    ),
+    Command::new(
+        "touched",
+        &[Flag::Base],
+        Words::Repos,
+        Run::Config(touched_cmd::run),
     ),
     Command::new("dupes", &[Flag::Json, Flag::Min], Words::Repos, scan(dupes)),
     Command::new(
