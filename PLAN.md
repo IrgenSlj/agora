@@ -109,8 +109,8 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
      the strips are repositories, and a role cut stays out of it. `--view` ghosts the crates
      outside the pick in place (faint, their uses hidden), and `floors=` sets the floor
      slider. Done on 2026-12-21.
-  5. *The deploy*: the cube on the preview, inside S21's bar (on 2026-12-21); then
-     `docs/cube.md`.
+  5. *The deploy*: the cube on the preview, inside S21's bar, and
+     [the viewer's contract](docs/cube.md). Done on 2026-12-21.
 - **S21. The deploy's viewer** (gear 2; the owner, 2026-12-21, from the "Agora views" sketch,
   wordmark excepted). The preview opens on a bar with the neon wordmark, tabs for Stack, Cube
   and Slides, a Bright/Dark button and Full screen; each page sits in a frame. Each tool page

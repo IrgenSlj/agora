@@ -90,9 +90,10 @@ The cube is the signature view: Agora gives it whenever a view is asked for, and
 names the command that draws it. It is interactive for preview and sharing, never for editing:
 section planes on sliders (floors on the left, repositories on top) that cut, ghost and zoom;
 iso, front, side and top views; colour, size, grouping and names modes; hover for a name and its
-uses; the address carries the whole view, so a link shares it. It is the one `draw` page with a
-script: inline, small, no network request, and the page still shows the whole cube without it.
-Every other `draw` page keeps no script. `draw --slides` gives the deck: a title, the shape
+uses; the address carries the whole view, so a link shares it. Its viewer has its own script:
+inline, small, no network request, and the page still shows the whole cube without it. Its
+contract is [the cube viewer](cube.md). Every `draw` page also carries a small theme script
+that takes the mode from the bar (`draw --tabs`) or from `?theme=`. `draw --slides` gives the deck: a title, the shape
 (every repository by layer), a 16:9 sheet per repository (crowded bands split into numbered
 continuations), then the longest chain of uses as one journey. Hover a box to light its lines;
 scroll snaps slide to slide; print gives one page per slide. `--public --slides` draws catalogue

@@ -30,7 +30,7 @@ Both audiences may show upward relationships derived directly from visible layer
 
 Question for the next screen session: can someone identify a reverse dependency, a layer violation and the first consumer to check faster than with the stack?
 
-Preserve the full-screen model, floor and repository cuts, ghosting, zoom, orthographic views and pinned selection. Give each package a stable id. A pin shows direct providers, consumers and the shortest reason for highlighting a path. Local detail can open declaration addresses. A public pin receives only the public fields above. Include keyboard equivalents, reset, a text summary and a static fallback. Only the cube may use a small inline script. Restrict link state to validated public selections. A fragment must never trigger I/O.
+Preserve the full-screen model, floor and repository cuts, ghosting, zoom, orthographic views and pinned selection. Give each package a stable id. A pin shows direct providers, consumers and the shortest reason for highlighting a path. Local detail can open declaration addresses. A public pin receives only the public fields above. Include keyboard equivalents, reset, a text summary and a static fallback. Only the cube and the tab bar may add a script beyond the small theme script every page shares. Restrict link state to validated public selections. A fragment must never trigger I/O.
 
 Use `agora draft view focus=REPO/CRATE around=1 --tokens 350` as the selection reference. Verify identical filtered ids, disabled scripting, deep links, both themes and no external requests. Record the owner's trial verdict before promoting the sketch.
 
