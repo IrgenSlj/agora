@@ -1,23 +1,28 @@
-//! `agora speed`: CI per repository and day, read through `gh` only when asked.
+//! `agora speed`: local checks and CI per repository and day. CI is read through `gh` only
+//! when asked; checks are timed from the session folders that hold a grant.
 //!
 //! A push is green or red by its run of the test workflow, the one workflow that runs the
-//! tests on a push (`practice::test_workflows`). Days are UTC days; a day with no run has no
-//! row.
+//! tests on a push (`practice::test_workflows`). Days are UTC days; a day with neither a run
+//! nor a check has no row.
 
 use crate::cli::Args;
 use crate::practice::{one_line, test_workflows, workflows};
-use crate::{Failure, Outcome, Setup, check_cmd, now, write_out};
+use crate::{Failure, Outcome, Setup, check_cmd, now, sessions_cmd, write_out};
 use agora_model::rfc3339;
 use agora_source::ci::{CiRun, runs};
+use agora_source::sessions::{self, Timed};
+use std::collections::BTreeMap;
 use std::process::ExitCode;
 
 /// The days shown, today included.
 const DAYS: u64 = 7;
 
-/// One day of CI in one repository.
-#[derive(Debug, PartialEq, Eq)]
+/// One day of checks and CI in one repository.
+#[derive(Debug, Default, PartialEq, Eq)]
 struct Day {
     day: String,
+    /// The middle local check, in seconds.
+    check: Option<u64>,
     /// Pushes the test workflow passed, and failed.
     green: usize,
     red: usize,
@@ -45,18 +50,38 @@ pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
         "SPEED  {} repositor{plural}, the last {DAYS} days in UTC\n",
         chosen.len()
     );
-    // Each read waits on the network for seconds, so the repositories are read at once.
-    let read: Vec<_> = std::thread::scope(|scope| {
+    // Each CI read waits on the network for seconds, so the repositories are read at once,
+    // and the session records beside them.
+    let (read, checks) = std::thread::scope(|scope| {
+        let checks = scope.spawn(|| local_checks(s));
         let handles: Vec<_> = chosen
             .iter()
             .map(|repo| scope.spawn(|| runs(&repo.path, &since).map_err(|e| e.to_string())))
             .collect();
-        handles
+        let read: Vec<_> = handles
             .into_iter()
             .map(|h| h.join().unwrap_or_else(|_| Err("the read stopped".into())))
-            .collect()
+            .collect();
+        let checks = checks
+            .join()
+            .unwrap_or_else(|_| Err("the read stopped".into()));
+        (read, checks)
     });
-    let mut failed = false;
+    let mut failed = checks.is_err();
+    let checks = match checks {
+        Ok(Some(checks)) => checks,
+        Ok(None) => {
+            out.push_str("check: no granted session folder; `agora sessions` grants one\n");
+            Vec::new()
+        }
+        Err(e) => {
+            out.push_str(&format!(
+                "check: cannot read session records: {}\n",
+                one_line(&e)
+            ));
+            Vec::new()
+        }
+    };
     for (repo, found) in chosen.into_iter().zip(read) {
         let tests = test_workflows(&workflows(&repo.path));
         failed |= found.is_err();
@@ -64,8 +89,17 @@ pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
             [one] => Some(one.as_str()),
             _ => None,
         };
-        let found = found.map(|runs| days(&runs, test, now));
-        out.push_str(&render(&repo.name, &tests, found));
+        let times: Vec<(u64, u64)> = checks
+            .iter()
+            .filter(|c| c.repo == repo.name)
+            .map(|c| (c.at, c.seconds))
+            .collect();
+        let (ci, error) = match &found {
+            Ok(runs) => (runs.as_slice(), None),
+            Err(e) => (&[][..], Some(e.as_str())),
+        };
+        let days = days(ci, test, &times, now);
+        out.push_str(&render(&repo.name, &tests, error, &days));
     }
     out.push_str(LEGEND);
     write_out(&out).map_err(Failure::Error)?;
@@ -77,29 +111,60 @@ pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
 }
 
 /// What the columns mean, once under the tables.
-const LEGEND: &str = "green, red: pushes the test workflow passed or failed · CI min: wall \
-minutes of every finished run · to green: the middle wait from a push to green\n";
+const LEGEND: &str = "check: the middle local check, from session records · CI min: wall \
+minutes of every finished run\ngreen, red: pushes the test workflow passed or failed · to \
+green: the middle wait from a push to green\n";
 
-/// The days of the window that had runs, newest first. Without one test workflow no push
-/// is green or red.
-fn days(runs: &[CiRun], test: Option<&str>, now: u64) -> Vec<Day> {
+/// The local checks in every granted session folder, or `None` when no folder holds a grant.
+fn local_checks(s: &Setup) -> Result<Option<Vec<Timed>>, String> {
+    let folders = match sessions_cmd::granted(&s.config.sessions) {
+        Ok(folders) => folders,
+        Err(Failure::Usage(e) | Failure::Error(e)) => return Err(e),
+    };
+    if folders.is_empty() {
+        return Ok(None);
+    }
+    sessions::scan_checks(&folders, &s.config.repos)
+        .map(Some)
+        .map_err(|e| e.to_string())
+}
+
+/// A day's row with the times that make its middles.
+type Building = (Day, Vec<u64>, Vec<u64>);
+
+/// The row for the day of `at`, when that day is in the window.
+fn row_of<'a>(
+    by_day: &'a mut BTreeMap<String, Building>,
+    first: &str,
+    at: u64,
+) -> Option<&'a mut Building> {
+    let d = day(at);
+    if d.as_str() < first {
+        return None;
+    }
+    Some(by_day.entry(d.clone()).or_insert_with(|| {
+        let row = Day {
+            day: d,
+            ..Day::default()
+        };
+        (row, Vec::new(), Vec::new())
+    }))
+}
+
+/// The days of the window with a check or a run, newest first. `checks` holds each local
+/// check's start and seconds. Without one test workflow no push is green or red.
+fn days(runs: &[CiRun], test: Option<&str>, checks: &[(u64, u64)], now: u64) -> Vec<Day> {
     let first = day(now.saturating_sub((DAYS - 1) * 86_400));
-    let mut by_day: std::collections::BTreeMap<String, (Day, Vec<u64>)> = Default::default();
-    for r in runs {
-        let d = day(r.created);
-        if d < first {
-            continue;
+    let mut by_day = BTreeMap::new();
+    for &(at, seconds) in checks {
+        if let Some((_, _, times)) = row_of(&mut by_day, &first, at) {
+            times.push(seconds);
         }
-        let (row, waits) = by_day.entry(d.clone()).or_insert_with(|| {
-            let row = Day {
-                day: d,
-                green: 0,
-                red: 0,
-                ci_seconds: 0,
-                to_green: None,
-            };
-            (row, Vec::new())
-        });
+    }
+    for r in runs {
+        let Some((row, waits, _)) = row_of(&mut by_day, &first, r.created) else {
+            continue;
+        };
         if !r.conclusion.is_empty() {
             row.ci_seconds += r.updated.saturating_sub(r.started);
         }
@@ -118,51 +183,66 @@ fn days(runs: &[CiRun], test: Option<&str>, now: u64) -> Vec<Day> {
     by_day
         .into_values()
         .rev()
-        .map(|(mut row, mut waits)| {
-            waits.sort_unstable();
-            row.to_green = waits.get(waits.len().saturating_sub(1) / 2).copied();
+        .map(|(mut row, waits, times)| {
+            row.to_green = middle(waits);
+            row.check = middle(times);
             row
         })
         .collect()
 }
 
-/// A repository's heading, then its table, or why it has none.
-fn render(repo: &str, tests: &[String], found: Result<Vec<Day>, String>) -> String {
+/// The lower middle value.
+fn middle(mut values: Vec<u64>) -> Option<u64> {
+    values.sort_unstable();
+    values.get(values.len().saturating_sub(1) / 2).copied()
+}
+
+/// A repository's heading, then its table. When CI could not be read, its columns show `-`.
+fn render(repo: &str, tests: &[String], ci_error: Option<&str>, days: &[Day]) -> String {
     let repo = one_line(repo);
-    let days = match found {
-        Ok(days) => days,
-        Err(e) => return format!("{repo} · cannot read CI: {}\n", one_line(&e)),
-    };
     let names: Vec<String> = tests.iter().map(|t| one_line(t)).collect();
-    let counted = names.len() == 1;
-    let mut out = match names.as_slice() {
-        [one] => format!("{repo} · test workflow {one}\n"),
-        [] => format!("{repo} · no test workflow: green and red not counted\n"),
-        many => format!(
+    let mut out = match (ci_error, names.as_slice()) {
+        (Some(e), _) => format!("{repo} · cannot read CI: {}\n", one_line(e)),
+        (None, [one]) => format!("{repo} · test workflow {one}\n"),
+        (None, []) => format!("{repo} · no test workflow: green and red not counted\n"),
+        (None, many) => format!(
             "{repo} · {} test workflows ({}): green and red not counted\n",
             many.len(),
             many.join(", ")
         ),
     };
     if days.is_empty() {
-        out.push_str(&format!("  no CI runs in the last {DAYS} days\n"));
+        if ci_error.is_none() {
+            out.push_str(&format!("  no CI runs or checks in the last {DAYS} days\n"));
+        }
         return out;
     }
-    out.push_str("  DAY         GREEN  RED  CI MIN  TO GREEN\n");
+    let cells = |day: &str, check: &str, green: &str, red: &str, ci: &str, wait: &str| {
+        format!("  {day:<10}  {check:>7}  {green:>5}  {red:>3}  {ci:>6}  {wait}\n")
+    };
+    out.push_str(&cells("DAY", "CHECK", "GREEN", "RED", "CI MIN", "TO GREEN"));
+    let counted = ci_error.is_none() && names.len() == 1;
     for d in days {
         let count = |n: usize| if counted { n.to_string() } else { "-".into() };
-        let wait = d
-            .to_green
-            .map_or_else(|| "-".into(), |s| format!("{}m {:02}s", s / 60, s % 60));
-        out.push_str(&format!(
-            "  {}  {:>5}  {:>3}  {:>6}  {wait}\n",
-            d.day,
-            count(d.green),
-            count(d.red),
-            (d.ci_seconds + 30) / 60
+        let ci = match ci_error {
+            None => ((d.ci_seconds + 30) / 60).to_string(),
+            Some(_) => "-".into(),
+        };
+        out.push_str(&cells(
+            &d.day,
+            &minutes(d.check),
+            &count(d.green),
+            &count(d.red),
+            &ci,
+            &minutes(d.to_green),
         ));
     }
     out
+}
+
+/// Seconds as `3m 07s`, or `-`.
+fn minutes(seconds: Option<u64>) -> String {
+    seconds.map_or_else(|| "-".into(), |s| format!("{}m {:02}s", s / 60, s % 60))
 }
 
 /// The UTC day of a time, as `YYYY-MM-DD`.
@@ -203,11 +283,27 @@ mod tests {
         ]
     }
 
+    /// Three checks on the 21st, one on the 20th, which had no CI, and one too old.
+    fn checks() -> Vec<(u64, u64)> {
+        [
+            ("2026-12-21T10:00:00Z", 200),
+            ("2026-12-21T11:00:00Z", 180),
+            ("2026-12-21T12:00:00Z", 190),
+            ("2026-12-20T09:00:00Z", 41),
+            ("2026-12-14T09:00:00Z", 999),
+        ]
+        .iter()
+        .map(|&(at, secs)| (seconds(at).expect("a time"), secs))
+        .collect()
+    }
+
     #[test]
-    fn a_day_counts_pushes_by_the_test_workflow_and_a_day_with_no_ci_has_no_row() {
+    fn a_day_counts_pushes_by_the_test_workflow_and_a_day_with_neither_has_no_row() {
         let now = seconds("2026-12-21T23:00:00Z").unwrap();
         let today = Day {
             day: "2026-12-21".into(),
+            // The middle of 180, 190 and 200.
+            check: Some(190),
             green: 2,
             red: 1,
             // Every finished run: 95 + 60 + 90 + 180 + 30 + 60, not the one still running.
@@ -215,54 +311,76 @@ mod tests {
             // The lower middle of 100 and 185.
             to_green: Some(100),
         };
-        let quiet = Day {
-            day: "2026-12-19".into(),
-            green: 0,
-            red: 0,
-            ci_seconds: 60,
-            to_green: None,
+        let checks_only = Day {
+            day: "2026-12-20".into(),
+            check: Some(41),
+            ..Day::default()
         };
-        let found = days(&fixture(), Some("check"), now);
+        let ci_only = Day {
+            day: "2026-12-19".into(),
+            ci_seconds: 60,
+            ..Day::default()
+        };
+        let found = days(&fixture(), Some("check"), &checks(), now);
         assert_eq!(
             found,
-            [today, quiet],
-            "no 2026-12-20, nothing before the 15th"
+            [today, checks_only, ci_only],
+            "nothing before the 15th"
         );
-        let none = days(&fixture(), None, now);
+        let none = days(&fixture(), None, &[], now);
         assert_eq!(
-            (none[0].green, none[0].red, none[0].ci_seconds),
-            (0, 0, 515)
+            (
+                none[0].green,
+                none[0].red,
+                none[0].ci_seconds,
+                none[0].check
+            ),
+            (0, 0, 515, None)
         );
+        assert_eq!(none.len(), 2, "without checks the 20th has no row");
     }
 
     #[test]
-    fn a_table_per_repository_or_one_line_why_not() {
+    fn a_table_per_repository_and_dashes_for_what_was_not_read() {
         let now = seconds("2026-12-21T23:00:00Z").unwrap();
-        let found = Ok(days(&fixture(), Some("check"), now));
+        let header = "  DAY           CHECK  GREEN  RED  CI MIN  TO GREEN\n";
+        let all = days(&fixture(), Some("check"), &checks(), now);
         assert_eq!(
-            render("agora", &["check".into()], found),
-            "agora · test workflow check\n\
-             \x20 DAY         GREEN  RED  CI MIN  TO GREEN\n\
-             \x20 2026-12-21      2    1       9  1m 40s\n\
-             \x20 2026-12-19      0    0       1  -\n"
+            render("agora", &["check".into()], None, &all),
+            format!(
+                "agora · test workflow check\n{header}\
+                 \x20 2026-12-21   3m 10s      2    1       9  1m 40s\n\
+                 \x20 2026-12-20   0m 41s      0    0       0  -\n\
+                 \x20 2026-12-19        -      0    0       1  -\n"
+            )
         );
         let two = ["CI".to_string(), "Rust".to_string()];
-        let found = Ok(days(&fixture(), None, now));
+        let found = days(&fixture(), None, &checks(), now);
+        let text = render("x\u{1b}", &two, None, &found);
+        assert!(
+            text.starts_with(&format!(
+                "x\\u{{1b}} · 2 test workflows (CI, Rust): green and red not counted\n{header}\
+                 \x20 2026-12-21   3m 10s      -    -       9  -\n"
+            )),
+            "{text}"
+        );
+        let local = days(&[], Some("check"), &checks(), now);
         assert_eq!(
-            render("x\u{1b}", &two, found),
-            "x\\u{1b} · 2 test workflows (CI, Rust): green and red not counted\n\
-             \x20 DAY         GREEN  RED  CI MIN  TO GREEN\n\
-             \x20 2026-12-21      -    -       9  -\n\
-             \x20 2026-12-19      -    -       1  -\n"
+            render("june", &["check".into()], Some("gh: not logged in"), &local),
+            format!(
+                "june · cannot read CI: gh: not logged in\n{header}\
+                 \x20 2026-12-21   3m 10s      -    -       -  -\n\
+                 \x20 2026-12-20   0m 41s      -    -       -  -\n"
+            )
         );
         assert_eq!(
-            render("font", &[], Ok(Vec::new())),
-            "font · no test workflow: green and red not counted\n\
-             \x20 no CI runs in the last 7 days\n"
-        );
-        assert_eq!(
-            render("june", &["check".into()], Err("gh: not logged in".into())),
+            render("june", &[], Some("gh: not logged in"), &[]),
             "june · cannot read CI: gh: not logged in\n"
+        );
+        assert_eq!(
+            render("font", &[], None, &[]),
+            "font · no test workflow: green and red not counted\n\
+             \x20 no CI runs or checks in the last 7 days\n"
         );
     }
 }

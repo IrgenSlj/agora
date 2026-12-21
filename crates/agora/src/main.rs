@@ -80,9 +80,10 @@ commands:
   catalogue [-o FILE]
                    the public crates as JSON; needs a repository marked public
   speed [<repo>...]
-                   CI per day for the last 7 days: pushes the test workflow
-                   passed or failed, CI minutes, the wait to green; reads the
-                   network through gh
+                   checks and CI per day for the last 7 days: the middle local
+                   check from granted session folders, pushes the test
+                   workflow passed or failed, CI minutes, the wait to green;
+                   reads the network through gh
   touched [--base REV] [<repo>...]
                    the tests and goldens a change edits or removes, against
                    REV (default HEAD, the working tree against the last commit)

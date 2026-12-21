@@ -130,21 +130,26 @@ pub(crate) fn run(
         .map_err(Failure::Error)
 }
 
+/// The configured session folders that hold a grant. Never asks.
+pub(crate) fn granted(folders: &[PathBuf]) -> Result<Vec<PathBuf>, Failure> {
+    let file = crate::log_cmd::state_dir()
+        .map_err(Failure::Error)?
+        .join("sessions-grants.json");
+    let grants = load(&file)?;
+    Ok(folders
+        .iter()
+        .filter_map(|f| resolve(f).ok())
+        .filter(|f| grants.iter().any(|g| Path::new(&g.0) == f.as_path()))
+        .collect())
+}
+
 /// The reads and edits in the configured session folders that hold a grant. Never asks:
 /// with no grant it fails and says how to give one.
 pub(crate) fn granted_touches(
     folders: &[PathBuf],
     repos: &[RepoConfig],
 ) -> Result<Vec<sessions::Touch>, Failure> {
-    let file = crate::log_cmd::state_dir()
-        .map_err(Failure::Error)?
-        .join("sessions-grants.json");
-    let grants = load(&file)?;
-    let granted: Vec<PathBuf> = folders
-        .iter()
-        .filter_map(|f| resolve(f).ok())
-        .filter(|f| grants.iter().any(|g| Path::new(&g.0) == f.as_path()))
-        .collect();
+    let granted = granted(folders)?;
     if granted.is_empty() {
         return Err(Failure::Error(
             "--spend needs a granted session folder: run `agora sessions` first".into(),

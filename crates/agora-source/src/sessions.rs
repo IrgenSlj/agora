@@ -6,11 +6,13 @@
 //! written over several lines, each with a copy of the same usage, so usage counts once per
 //! request. A file stops at its first record from outside every mapped repository.
 
+mod checks;
 mod metrics;
 
 use crate::RepoConfig;
 use agora_model::agora_json::{self, Value};
 pub use agora_model::seconds;
+pub use checks::{Timed, is_check};
 pub use metrics::Context;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -94,6 +96,8 @@ pub struct Scan {
     /// Reads and edits of files inside mapped repositories, one per session and file.
     /// Files outside them are dropped. Worked out on each run and never stored.
     pub touches: Vec<Touch>,
+    /// Local checks, timed only on request, by repository and then time.
+    pub checks: Vec<Timed>,
 }
 
 /// A path as an agent writes it. Windows paths from `canonicalize` carry the verbatim prefix
@@ -161,6 +165,9 @@ struct Acc {
     rereads: u64,
     effort: Option<String>,
     effort_changes: u64,
+    /// The repository of the latest working directory.
+    here: String,
+    checks: checks::Checks,
 }
 
 /// Builds a [`Scan`] one file at a time. Pure: the caller does the reading.
@@ -169,6 +176,7 @@ pub struct Reader<'a> {
     sessions: BTreeMap<String, Acc>,
     scan: Scan,
     inspect_waits: bool,
+    time_checks: bool,
 }
 
 /// What to do with the rest of a file.
@@ -188,6 +196,7 @@ impl<'a> Reader<'a> {
             sessions: BTreeMap::new(),
             scan: Scan::default(),
             inspect_waits: false,
+            time_checks: false,
         }
     }
 
@@ -238,7 +247,12 @@ impl<'a> Reader<'a> {
                 None => return Next::More,
             },
         };
-        take(acc, kind, &record, self.inspect_waits);
+        if let Some(repo) = mapped
+            && acc.here != repo
+        {
+            acc.here = repo.to_owned();
+        }
+        take(acc, kind, &record, self.inspect_waits, self.time_checks);
         Next::More
     }
 
@@ -289,8 +303,12 @@ impl<'a> Reader<'a> {
                     });
                 }
             }
+            self.scan.checks.append(&mut acc.checks.timed);
             out.push(session(id, acc));
         }
+        self.scan
+            .checks
+            .sort_by(|a, b| (&a.repo, a.at).cmp(&(&b.repo, b.at)));
         out.sort_by(|a, b| (&a.first, &a.id).cmp(&(&b.first, &b.id)));
         self.scan.sessions = out;
         self.scan
@@ -302,7 +320,7 @@ fn text<'v>(v: &'v Value, key: &str) -> Option<&'v str> {
 }
 
 /// Takes the names and counts from one record of a read type.
-fn take(acc: &mut Acc, kind: &str, record: &Value, inspect_waits: bool) {
+fn take(acc: &mut Acc, kind: &str, record: &Value, inspect_waits: bool, time_checks: bool) {
     let at = text(record, "timestamp").and_then(seconds);
     if let Some(at) = at {
         acc.stamps.push(at);
@@ -320,12 +338,21 @@ fn take(acc: &mut Acc, kind: &str, record: &Value, inspect_waits: bool) {
         }
         "user" => match message.and_then(|m| m.get("content")) {
             Some(Value::String(_)) if !helper => acc.prompts += 1,
-            Some(Value::Array(blocks)) => acc
-                .tool_output
-                .results(text(record, "agentId").unwrap_or(""), blocks),
+            Some(Value::Array(blocks)) => {
+                acc.tool_output
+                    .results(text(record, "agentId").unwrap_or(""), blocks);
+                acc.checks.results(blocks, at);
+            }
             _ => {}
         },
-        _ => take_reply(acc, record, message, helper, inspect_waits, at),
+        _ => take_reply(
+            acc,
+            record,
+            message,
+            helper,
+            (inspect_waits, time_checks),
+            at,
+        ),
     }
 }
 
@@ -334,7 +361,7 @@ fn take_reply(
     record: &Value,
     message: Option<&Value>,
     helper: bool,
-    inspect_waits: bool,
+    (inspect_waits, time_checks): (bool, bool),
     at: Option<u64>,
 ) {
     let Some(message) = message else { return };
@@ -347,6 +374,9 @@ fn take_reply(
             acc.tool_output
                 .register(text(record, "agentId").unwrap_or(""), b, &name);
             watch_tool(acc, record, &name, b.get("input"), inspect_waits);
+            if time_checks && name == "Bash" {
+                acc.checks.call(b, &acc.here, at);
+            }
             if name == "Skill" {
                 let skill = b.get("input").and_then(|i| text(i, "skill")).unwrap_or("?");
                 *acc.skills.entry(skill.to_string()).or_default() += 1;
@@ -498,6 +528,18 @@ pub fn scan_with_waits(
 ) -> Result<Scan, SessionError> {
     let mut reader = Reader::new(repos);
     reader.inspect_waits = inspect_waits;
+    read_folders(reader, folders)
+}
+
+/// The local checks in the session files, by repository and time. Command text is read for
+/// this alone, on the caller's request for one run.
+pub fn scan_checks(folders: &[PathBuf], repos: &[RepoConfig]) -> Result<Vec<Timed>, SessionError> {
+    let mut reader = Reader::new(repos);
+    reader.time_checks = true;
+    Ok(read_folders(reader, folders)?.checks)
+}
+
+fn read_folders(mut reader: Reader<'_>, folders: &[PathBuf]) -> Result<Scan, SessionError> {
     let mut seen = HashSet::new();
     for folder in folders {
         let root = folder.canonicalize().map_err(|e| SessionError::Read {

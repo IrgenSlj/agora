@@ -32,7 +32,7 @@ agora log        list the log of scans; `--verify` checks its hash chain; `--pub
 agora check      run the checks over the map; exit 1 when one fails; `agora check <repo>` for one
 agora catalogue  write the public crates as JSON (`-o FILE`); needs `"public": true` on a repository
 agora dupes      code that appears in more than one crate (`--min N` tokens); `agora dupes <repo>` for one
-agora speed      CI per day for the last 7 days: green and red pushes, CI minutes, wait to green
+agora speed      per day, last 7 days: local check time, green and red pushes, CI minutes, wait to green
 agora touched    the tests and goldens a change edits or removes (`--base REV`, default HEAD)
 agora find       public items whose name holds every word (`--json`); exit 1 when none
 agora sessions   what coding agents spent, grouped by session; asks before it reads

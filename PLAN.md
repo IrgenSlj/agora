@@ -53,7 +53,7 @@ one workspace, no agent records, no service. Contracts: [factory](docs/factory.m
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
 **Verdicts.** The owner (2026-12-21): the cube and the slides are up, both on the deploy;
-S18 is done; S15 is open. The efficiency sketch still waits. The `look` and `privacy` sketches went
+S18 is done; S15 is open. The efficiency sketch went up as E36 (2026-12-22). The `look` and `privacy` sketches went
 up as S17 and E23 and are closed.
 
 ### Engine lane
@@ -79,6 +79,13 @@ up as S17 and E23 and are closed.
   *Done when* the four repositories show today's numbers and a day with no CI shows none.
   Done on 2026-12-21: `agora speed [REPO...]` reads runs through `gh` only when asked (the
   owner's choice); a push is green or red by the one workflow that runs the tests on a push.
+- **E36. Check times** (gear 2; the owner, 2026-12-22, raised the efficiency sketch for this
+  half only). `agora speed` gains CHECK: per repository and day, the middle time of a local
+  check, read from the session folders that hold a grant, as `agora sessions` reads them. A
+  check is one shell call that runs `xtask check` without `--fast`, or both `cargo clippy` and
+  `cargo test`; background calls do not count; the command is matched, never kept. Naming the
+  slow tests stays out. *Done when* the column agrees with the sketch's check-by-day medians
+  for the same days, and a day with checks but no CI has a row.
 - **E25. Shared rules** (the `rules` sketch when a slot frees, then gear 3). Do the shared rules
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
@@ -139,14 +146,14 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
 
 ## Sketches to pick from
 
-Proposals, each one session at gear 1. The owner picks; nothing here is promised. Running now:
-efficiency.
+Proposals, each one session at gear 1. The owner picks; nothing here is promised. Next to
+run: `rules` (E25), after E36.
 
 | Sketch | Question | Test | Drop when |
 |---|---|---|---|
 | `stale` | Is a crate's stated meaning out of date? A plate is stale when its crate's code changed since the plate was last touched; Git answers it | A person agrees with each plate it names | One plate in three that it names is still right |
 | `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
-| `efficiency` (running) | Where do agents and people lose time (check, tests, builds, CI waits), and which small central change saves most? Read from records, running nothing | It finds what was measured by hand: a check that grew from about 24 s to about 200 s, and the tests behind it | The records are too thin, or the suggestions are obvious |
+| `efficiency` (up on 2026-12-22 as E36, check times only) | Where do agents and people lose time (check, tests, builds, CI waits), and which small central change saves most? Read from records, running nothing | It finds what was measured by hand: a check that grew from about 24 s to about 200 s, and the tests behind it | The records are too thin, or the suggestions are obvious |
 
 ## Later
 

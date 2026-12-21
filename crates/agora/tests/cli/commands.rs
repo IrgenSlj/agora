@@ -823,15 +823,17 @@ fn touched_prints_the_one_test_and_the_one_golden_a_change_edits() {
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
 
-/// The contract of E35, through a stand-in `gh` that serves one green push made today: the
-/// row for today shows it, and the days without runs show nothing.
+/// The contracts of E35 and E36. A stand-in `gh` serves one green push made today, and a
+/// granted session folder holds two checks: today's, and yesterday's, a day without CI. Each
+/// day shows its row; the days with neither show nothing.
 #[cfg(unix)]
 #[test]
-fn speed_shows_todays_ci_and_no_row_for_a_day_without_runs() {
+fn speed_shows_todays_checks_and_ci_and_no_row_for_a_day_with_neither() {
     use std::os::unix::fs::PermissionsExt;
     let dir = scratch("speed");
     let repo = dir.join("repo");
     std::fs::create_dir_all(repo.join(".github/workflows")).expect("workflow folder");
+    let repo = repo.canonicalize().expect("repo");
     std::fs::write(
         repo.join(".github/workflows/ci.yml"),
         "name: check\non:\n  push:\njobs:\n      - run: cargo test --locked\n",
@@ -849,43 +851,91 @@ fn speed_shows_todays_ci_and_no_row_for_a_day_without_runs() {
     std::fs::write(bin.join("gh"), script).expect("stand-in gh");
     std::fs::set_permissions(bin.join("gh"), std::fs::Permissions::from_mode(0o755))
         .expect("executable");
-    let config = config_of(&dir, &[("rp", &repo, false)]);
-    let speed = |path: &str, args: &[&str]| {
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    let day = |secs: u64| agora_model::rfc3339(secs)[..10].to_string();
+    let (today, yesterday) = (day(now), day(now - 86_400));
+    let record = |kind: &str, at: String, block: String| {
+        format!(
+            r#"{{"type":"{kind}","sessionId":"s","cwd":{:?},"timestamp":"{at}","message":{{"content":[{block}]}}}}"#,
+            repo.to_string_lossy()
+        )
+    };
+    let call = |id: &str, at: String| {
+        let block = format!(
+            r#"{{"type":"tool_use","id":"{id}","name":"Bash","input":{{"command":"cargo clippy && cargo test"}}}}"#
+        );
+        record("assistant", at, block)
+    };
+    let result = |id: &str, at: String| {
+        let block = format!(r#"{{"type":"tool_result","tool_use_id":"{id}","content":"ok"}}"#);
+        record("user", at, block)
+    };
+    let records = dir.join("records");
+    std::fs::create_dir_all(records.join("p")).expect("records folder");
+    let records = records.canonicalize().expect("records");
+    let lines = [
+        call("a", format!("{today}T00:00:10Z")),
+        result("a", format!("{today}T00:03:17Z")),
+        call("b", format!("{yesterday}T12:00:00Z")),
+        result("b", format!("{yesterday}T12:00:41Z")),
+    ];
+    std::fs::write(records.join("p/s.jsonl"), lines.join("\n")).expect("records");
+    let config = dir.join("config.json");
+    std::fs::write(
+        &config,
+        format!(
+            r#"{{"v":1,"repos":[{{"name":"rp","path":{:?}}}],"sessions":[{:?}]}}"#,
+            repo.to_string_lossy(),
+            records.to_string_lossy()
+        ),
+    )
+    .expect("config");
+    let (granted, empty) = (dir.join("granted"), dir.join("empty"));
+    grant(&granted, &records);
+    let speed = |path: &str, state: &Path, args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_agora"))
             .arg("speed")
             .args(args)
             .env("AGORA_CONFIG", &config)
+            .env("AGORA_STATE", state)
             .env("PATH", path)
             .output()
             .expect("agora runs")
     };
 
-    let out = speed(&format!("{}:/bin:/usr/bin", bin.display()), &[]);
+    let out = speed(&format!("{}:/bin:/usr/bin", bin.display()), &granted, &[]);
     assert!(out.status.success(), "{out:?}");
     let lines: Vec<String> = text(&out.stdout).lines().map(String::from).collect();
     assert_eq!(
-        lines[..3],
+        lines[..5],
         [
-            "SPEED  1 repository, the last 7 days in UTC",
-            "rp · test workflow check",
-            "  DAY         GREEN  RED  CI MIN  TO GREEN",
+            "SPEED  1 repository, the last 7 days in UTC".to_string(),
+            "rp · test workflow check".into(),
+            "  DAY           CHECK  GREEN  RED  CI MIN  TO GREEN".into(),
+            format!("  {today}   3m 07s      1    0       2  1m 40s"),
+            format!("  {yesterday}   0m 41s      0    0       0  -"),
         ]
     );
-    assert!(
-        lines[3].ends_with("      1    0       2  1m 40s"),
-        "{lines:?}"
-    );
-    assert_eq!(lines.len(), 5, "one day, then the legend: {lines:?}");
+    assert_eq!(lines.len(), 7, "two days, then the legend: {lines:?}");
     let asked = std::fs::read_to_string(&asked).expect("gh was asked");
     assert!(
         asked.starts_with("run list --limit 1000 --created >="),
         "{asked}"
     );
 
-    let none = speed("/bin:/usr/bin", &["rp"]);
+    let none = speed("/bin:/usr/bin", &empty, &["rp"]);
     assert_eq!(none.status.code(), Some(1), "{none:?}");
-    assert!(text(&none.stdout).contains("rp · cannot read CI: could not run gh"));
-    let unknown = speed("/bin:/usr/bin", &["absent"]);
+    let none = text(&none.stdout);
+    assert!(none.contains("check: no granted session folder"), "{none}");
+    assert!(
+        none.contains("rp · cannot read CI: could not run gh"),
+        "{none}"
+    );
+    let unknown = speed("/bin:/usr/bin", &empty, &["absent"]);
     assert_eq!(unknown.status.code(), Some(2), "{unknown:?}");
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
