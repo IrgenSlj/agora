@@ -12,19 +12,6 @@ when two sessions on one repository need it: one position per reader id, and not
 next reader. A note is text to read, never a command to run. Tests: two readers on one
 repository, a long note, a restart, and two briefs at once leaving a valid position.
 
-## E25 · Prompt modules
-
-The shared rules head every repository's `AGENTS.md`. Agora reads that section in each mapped
-repository, compares it with this repository's copy (line endings ignored), and reports where
-it differs and where. It never rewrites another repository.
-
-The brief names a repository whose shared rules changed since its last visit, before any other
-line. A returning reader sees only rules that changed; a new reader gets the addresses. Reading
-a file is not proof an agent followed it.
-
-**Tests.** Two repositories and two readers; change the shared section, one local check and one
-role in turn; only the readers each change affects see it.
-
 ## E27 · Impact and dependency evidence
 
 `agora impact REPO/CRATE` answers who is affected by a change to a crate. It reads the map,

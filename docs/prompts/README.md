@@ -16,5 +16,4 @@ The owner's task sets intent. Respect applicable tool and repository instruction
 
 A handoff stays under 1,500 characters: addresses and omissions, never raw logs, the whole map
 or repeated rules. A successor gets the last reviewed log entry; keep the old number if
-anything was cut. Private handoffs go only to an approved local place. Shared-rule automation
-is [E25](../factory.md#e25--prompt-modules).
+anything was cut. Private handoffs go only to an approved local place.

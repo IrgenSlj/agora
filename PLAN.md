@@ -53,7 +53,9 @@ one workspace, no agent records, no service. Contracts: [factory](docs/factory.m
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
 **Verdicts.** The owner (2026-12-21): the cube and the slides are up, both on the deploy;
-S18 is done; S15 is open. The efficiency sketch went up as E36 (2026-12-22). The `look` and `privacy` sketches went
+S18 is done; S15 is open. The efficiency sketch went up as E36 (2026-12-22). The `rules` sketch (E25) was dropped
+(2026-12-22): in six days and six versions, no repository's shared rules differed from
+agora's for longer than 50 minutes; a check must compare prose word for word, not by line. The `look` and `privacy` sketches went
 up as S17 and E23 and are closed.
 
 ### Engine lane
@@ -92,10 +94,6 @@ up as S17 and E23 and are closed.
   keeps fractions of a second, and averages the two middles. Agora's rule still counts a
   heredoc that only mentions both commands; dropping heredoc bodies would also drop gate
   scripts written and run in one call, the longest checks, so the rule stays.
-- **E25. Shared rules** (the `rules` sketch when a slot frees, then gear 3). Do the shared rules
-  drift between repositories? Up turns the answer into
-  [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
-  repository whose shared rules differ or changed since its last visit.
 - **E15. Gears on the map** (gear 2, then 3), only after two steps have used the gears by hand.
   A crate may declare `gear` as it declares `layer`; screens draw it as line weight (pencil,
   then solid); `check` warns when a crate uses one in a lower gear; the catalogue holds
@@ -152,8 +150,8 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
 
 ## Sketches to pick from
 
-Proposals, each one session at gear 1. The owner picks; nothing here is promised. Next to
-run: `rules` (E25), after E36.
+Proposals, each one session at gear 1. The owner picks; nothing here is promised. None chosen
+to run next.
 
 | Sketch | Question | Test | Drop when |
 |---|---|---|---|
@@ -208,6 +206,7 @@ repository; nothing goes out before the owner says so:
 7. **Shared rules on top.** Each `AGENTS.md` opens with the shared rules; the repository's own
    guidance follows. Once E25 lands, the shared rules are rewritten to say what Agora does for
    every repository and how repositories pass messages through it (owner, 2026-12-19).
+   E25 was dropped on 2026-12-22, so this rewrite waits for the owner's word.
 
 **CI, loose for now.** A push runs the check on Linux and Windows plus `deny`; macOS runs on pull
 requests, weekly and by hand. The first outside contributor or public release puts every system
