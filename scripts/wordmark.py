@@ -4,8 +4,9 @@
 Reads the Bold and Bold Italic masters (UFO glyph files) and writes
 crates/agora-draw/src/wordmark.svg: AGORA as solid Confu Bold, the Confu Italic line on top
 (the Bold Italic shape stroked inside its own edge, as Confu's build draws Regular and
-Italic), and SOFTWARE FACTORY in Bold Italic below. Colours are CSS classes; the page fills
-them from theme.json. Standard library only; run it again when Confu changes.
+Italic, inset and leaning left like the italic A), and SOFTWARE FACTORY below as the line
+alone. Colours are CSS classes; the page fills them from theme.json. Standard library only;
+run it again when Confu changes.
 """
 import re
 import subprocess
@@ -44,6 +45,17 @@ def glyph(ufo, ch):
 def middle(contours):
     xs = [p[0] for pts in contours for p in pts]
     return (min(xs) + max(xs)) / 2
+
+
+def centre(contours):
+    """The x of the area's centre, from the outline's points (holes count against it)."""
+    area = moment = 0.0
+    for pts in contours:
+        for (x0, y0, _), (x1, y1, _) in zip(pts, pts[1:] + pts[:1]):
+            k = x0 * y1 - x1 * y0
+            area += k
+            moment += (x0 + x1) * k
+    return moment / (3 * area)
 
 
 def num(v):
@@ -92,14 +104,24 @@ def main():
         capture_output=True, text=True, check=True,
     ).stdout.strip()
 
+    def tube(ch):
+        """The letter's line scaled about its middle, so it sits inside the solid like a
+        neon tube on a sign, and how far its area's centre falls from the solid's."""
+        _, solid = glyph(bold, ch)
+        _, soft = glyph(italic, ch)
+        soft = shrink(soft, INSET, middle(soft))
+        dx = middle(solid) - middle(soft)
+        return soft, dx, centre(soft) + dx - centre(solid)
+
+    # The italic A, centred, leans left of its solid letter; every line leans the same way.
+    lean = tube("A")[2]
+
     letters, defs, x = [], [], PAD
     for i, ch in enumerate(WORD):
         w, solid = glyph(bold, ch)
-        _, soft = glyph(italic, ch)
+        soft, dx, off = tube(ch)
         clip = f"wm{ch}"
-        # The line sits centred on the solid letter.
-        # Scaled about its centre, it sits inset inside the solid, like a neon tube on a sign.
-        line = path(shrink(soft, INSET, middle(soft)), middle(solid) - middle(soft))
+        line = path(soft, dx + lean - off)
         if not any(d.startswith(f'<clipPath id="{clip}"') for d in defs):
             defs.append(f'<clipPath id="{clip}"><path d="{line}"/></clipPath>')
         letters.append(
@@ -110,15 +132,24 @@ def main():
         x += w
     width = x + PAD
 
-    # The subtitle: Bold Italic, tracked out to the wordmark's width.
+    # The subtitle: the neon line alone, no solid, tracked out to the wordmark's width. Each
+    # letter takes the next neon colour; the class scales the line with the letter.
     sub = [(ch, *glyph(italic, ch)) for ch in SUB]
     ink = sum(w for _, w, _ in sub) * SUB_SCALE
     track = (width - 2 * PAD - ink) / (len(SUB) - 1)
     top = PAD + CAP + GAP
-    parts, sx = [], PAD
+    parts, sx, k = [], PAD, 0
     for ch, w, contours in sub:
         if contours:
-            parts.append(path(contours, sx, SUB_SCALE, top))
+            d = path(contours, 0)
+            clip = f"ws{ch}"
+            if not any(c.startswith(f'<clipPath id="{clip}"') for c in defs):
+                defs.append(f'<clipPath id="{clip}"><path d="{d}"/></clipPath>')
+            parts.append(
+                f'<g transform="translate({num(sx)} {num(top)}) scale({SUB_SCALE})">'
+                f'<path class="n n{k % len(WORD)}" clip-path="url(#{clip})" d="{d}"/></g>'
+            )
+            k += 1
         sx += w * SUB_SCALE + track
     height = top + CAP * SUB_SCALE + PAD
 
@@ -134,7 +165,9 @@ def main():
         + "".join(defs)
         + '</defs><g class="letters">'
         + "".join(letters)
-        + f'</g><path class="sub" d="{"".join(parts)}"/></svg>\n'
+        + '</g><g class="sub">'
+        + "".join(parts)
+        + "</g></svg>\n"
     )
     out = Path(__file__).resolve().parent.parent / "crates/agora-draw/src/wordmark.svg"
     out.write_text(svg)

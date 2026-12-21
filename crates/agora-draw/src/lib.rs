@@ -105,9 +105,16 @@ a{color:var(--accent)}
 h1,h2,h3{font-family:var(--head);font-weight:normal;color:var(--accent);margin:0}
 h1{font-size:44px;letter-spacing:.08em;line-height:0}
 .wordmark{display:block;width:min(100%,520px);height:auto;margin:4px 0 14px}
-.wordmark .n{fill:none;stroke-width:72;stroke-miterlimit:12;filter:url(#wm-glow)}
-.wordmark .sub{fill:var(--text)}
-@media (prefers-color-scheme:light),print{.wordmark .n{filter:none}}
+.wordmark .n{fill:none;stroke-width:72;stroke-miterlimit:12;filter:url(#wm-glow);animation:wm-flicker 11s steps(1,end) infinite}
+.wordmark .n0{animation-duration:7.3s;animation-delay:-2.1s}
+.wordmark .n1{animation-duration:11.9s;animation-delay:-6.4s}
+.wordmark .n2{animation-duration:9.7s;animation-delay:-0.8s}
+.wordmark .n3{animation-duration:13.1s;animation-delay:-9.2s}
+.wordmark .n4{animation-duration:17.3s;animation-delay:-4.5s}
+@keyframes wm-flicker{0%{opacity:1}31%{opacity:.6}31.5%{opacity:1}32%{opacity:.75}32.6%{opacity:1}\
+72%{opacity:.08}73.8%{opacity:1}74.2%{opacity:.3}74.7%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.wordmark .n{animation:none}}
+@media print{.wordmark .n{filter:none;animation:none}}
 h2{font-size:20px;margin:32px 0 8px}
 h3{font-size:18px}
 .counts{margin:4px 0 0;color:var(--dim)}

@@ -350,3 +350,23 @@ fn the_header_carries_the_wordmark_in_its_own_colours() {
     assert!(html.contains(".wordmark .n4{stroke:#6bd7ff}"));
     assert!(html.contains("SIL Open Font License 1.1"));
 }
+
+#[test]
+fn the_neon_glows_in_both_modes_and_flickers_unless_motion_is_reduced() {
+    let html = page(&fixture("x"), None);
+    assert!(!html.contains("@media (prefers-color-scheme:light),print{.wordmark"));
+    assert!(html.contains("@keyframes wm-flicker"));
+    // Each letter keeps its own beat, so they never all go dark at once.
+    let beats: Vec<&str> = (0..5)
+        .map(|i| {
+            let rule = format!(".wordmark .n{i}{{animation-duration:");
+            let at = html.find(&rule).expect("a beat per letter") + rule.len();
+            html[at..].split(';').next().unwrap()
+        })
+        .collect();
+    let mut unique = beats.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), 5, "{beats:?}");
+    assert!(html.contains("@media (prefers-reduced-motion:reduce){.wordmark .n{animation:none}}"));
+}

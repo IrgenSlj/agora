@@ -101,7 +101,8 @@ the catalogue onto names, kinds, layers and public relationships before layout. 
 carry no private fonts or detail payload. Both pages use `crates/agora-model/theme.json`,
 with light and dark colours by purpose, print styles and a visible audience label.
 Both carry the wordmark as inline SVG in the header: Confu Bold solid, the Confu Italic line on
-top with a static glow in dark mode only, drawn from the typeface sources by
+top, inset and leaning left, glowing and flickering (still when the reader asks for reduced
+motion), and SOFTWARE FACTORY as the line alone; drawn from the typeface sources by
 `scripts/wordmark.py` into `crates/agora-draw/src/wordmark.svg` (generated; the licence notice
 travels in its first line). Its letter colours are the `wordmark` entry of `theme.json`.
 The terminal uses the corresponding standard colour slots. Pipes remain plain.
