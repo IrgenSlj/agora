@@ -70,9 +70,12 @@ jobs:
           "$AGORA" check --plain
           mkdir -p _site
           "$AGORA" draw --public -o page.html
-          note='<p class="note">WORK IN PROGRESS · architecture preview</p>'
+          "$AGORA" draw --public --slides -o slides.html
+          # The pages link only inside themselves; the deploy adds the link between them.
+          note='<p class="note">WORK IN PROGRESS · architecture preview · <a href="slides.html">slides</a></p>'
           sed -e 's|<head>|<head><meta name="robots" content="noindex">|' \
               -e "s|<body>|<body>$note|" page.html > _site/index.html
+          sed -e 's|<head>|<head><meta name="robots" content="noindex">|' slides.html > _site/slides.html
           if [ "$INVENTORY" = true ]; then
             "$AGORA" catalogue -o _site/catalogue.json
             AGORA_STATE="$PWD/watch" "$AGORA" diff --public

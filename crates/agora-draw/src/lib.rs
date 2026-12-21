@@ -6,6 +6,7 @@
 
 mod base64;
 mod cards;
+mod slides;
 mod stack;
 mod text;
 
@@ -267,16 +268,17 @@ fn public_line(nodes: &[&Node], graph: &Graph) -> String {
     )
 }
 
-fn page(
-    graph: &Graph,
-    layout: &StackLayout,
-    vocab: &Vocab,
-    font: Option<&FontFace>,
-    public: bool,
-) -> String {
-    let nodes: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
-    let slugs = text::slugs(&nodes);
+/// The wordmark with its licence notice first: the notice is the file's first line.
+/// The wordmark's licence notice, then the drawing.
+fn wordmark() -> (&'static str, &'static str) {
+    let (notice, svg) = WORDMARK
+        .split_once('\n')
+        .expect("notice line, then the drawing");
+    (notice, svg.trim_end())
+}
 
+/// The page up to the open body: the theme in both modes, then `extra` styles.
+fn head(font: Option<&FontFace>, extra: &str) -> String {
     let mut css = String::new();
     let head_stack = match font {
         Some(f) => {
@@ -303,12 +305,45 @@ fn page(
     out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
     out.push_str("<title>Agora</title>\n<style>\n");
     out.push_str(&css);
-    out.push_str("</style>\n</head>\n<body>\n<header>\n");
-    // The licence notice first, then the drawing as the page's heading.
-    let (notice, svg) = WORDMARK
-        .split_once('\n')
-        .expect("notice line, then the drawing");
-    out.push_str(&format!("{notice}\n<h1>{}</h1>\n", svg.trim_end()));
+    out.push_str(extra);
+    out.push_str("</style>\n</head>\n<body>\n");
+    out
+}
+
+/// The architecture as slides: a title, the shape, a sheet per repository, then the longest
+/// chain of uses. No script; the same input gives the same deck.
+pub fn render_slides(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>) -> String {
+    slides_page(graph, vocab, font, false)
+}
+
+/// The slides for the catalogue alone, from the catalogue's fields only.
+pub fn render_public_slides(cat: &Catalogue, vocab: &Vocab) -> String {
+    slides_page(&public_graph(cat), vocab, None, true)
+}
+
+fn slides_page(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>, public: bool) -> String {
+    let (hover, deck) = slides::deck(graph, vocab, wordmark(), public);
+    let mut out = head(font, &format!("{}{hover}", slides::CSS));
+    out.push_str("<main class=\"deck\">\n");
+    out.push_str(&deck);
+    out.push_str("</main>\n</body>\n</html>\n");
+    out
+}
+
+fn page(
+    graph: &Graph,
+    layout: &StackLayout,
+    vocab: &Vocab,
+    font: Option<&FontFace>,
+    public: bool,
+) -> String {
+    let nodes: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
+    let slugs = text::slugs(&nodes);
+
+    let mut out = head(font, "");
+    out.push_str("<header>\n");
+    let (notice, svg) = wordmark();
+    out.push_str(&format!("{notice}\n<h1>{svg}</h1>\n"));
     out.push_str(if public {
         "<p class=\"scope shared\">PUBLIC · ARCHITECTURE</p>\n"
     } else {

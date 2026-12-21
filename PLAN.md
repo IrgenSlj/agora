@@ -53,7 +53,7 @@ one workspace, no agent records, no service. Contracts: [factory](docs/factory.m
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
 **Verdicts.** The owner (2026-12-21): the cube and the slides are up, both on the deploy;
-S15 and S18 are open. The efficiency sketch still waits. The `look` and `privacy` sketches went
+S18 is done; S15 is open. The efficiency sketch still waits. The `look` and `privacy` sketches went
 up as S17 and E23 and are closed.
 
 ### Engine lane
@@ -88,9 +88,6 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
 - **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
   in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done
   when* a diamond, a cycle and a hidden neighbour pass [the view spec](docs/presentations.md).
-- **S18. Slides in draw** (gear 2; the sketch up on 2026-12-21). `agora draw --slides`: a
-  title, every repository by layer, then one slide per repository, in both modes. *Done when* a
-  golden pins the fixture's slides and `--public --slides` holds catalogue crates only.
 - **S12. Formats on screen** (gear 3). Formats drawn as services that run through the floors,
   from the writer to its readers, in `draw`; `show` already has a format card. The brief names
   a format whose writer or reader changed.
@@ -191,6 +188,8 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **S18. Slides.** `agora draw --slides`: title, shape, a sheet per repository, one journey; no
+  script; goldens for the fixture and the public deck; `slides.html` on the deploy.
 - **E14. Formats on the map.** The configuration's `formats` become `format:ID@V` parts with
   `writes` and `reads` edges in `show`, `map --json`, `check` and the catalogue; `outside`
   names an end that is no crate. Agora's six formats are mapped.

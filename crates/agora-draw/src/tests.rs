@@ -88,29 +88,34 @@ fn the_same_graph_gives_the_same_page() {
     assert_eq!(page(&g, None), page(&g, None));
 }
 
+/// The page stands alone: no script, no request, every link stays inside it.
+fn assert_self_contained(html: &str) {
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    for banned in [
+        "<script", "http://", "https://", "src=", "@import", "<link", "<iframe", "<img",
+    ] {
+        assert!(!html.contains(banned), "page contains {banned}");
+    }
+    for (i, _) in html.match_indices("url(") {
+        let rest = &html[i..];
+        assert!(
+            rest.starts_with("url(data:") || rest.starts_with("url(#"),
+            "a url that leaves the page"
+        );
+    }
+    for (i, _) in html.match_indices("href=\"") {
+        assert!(
+            html[i..].starts_with("href=\"#"),
+            "a link that leaves the page"
+        );
+    }
+}
+
 #[test]
 fn the_page_makes_no_external_request() {
     let font = FontFace::new("woff2", vec![1, 2, 3, 4, 5]).expect("font");
     for html in [page(&fixture("x"), None), page(&fixture("x"), Some(&font))] {
-        assert!(html.starts_with("<!DOCTYPE html>"));
-        for banned in [
-            "<script", "http://", "https://", "src=", "@import", "<link", "<iframe", "<img",
-        ] {
-            assert!(!html.contains(banned), "page contains {banned}");
-        }
-        for (i, _) in html.match_indices("url(") {
-            let rest = &html[i..];
-            assert!(
-                rest.starts_with("url(data:") || rest.starts_with("url(#"),
-                "a url that leaves the page"
-            );
-        }
-        for (i, _) in html.match_indices("href=\"") {
-            assert!(
-                html[i..].starts_with("href=\"#"),
-                "a link that leaves the page"
-            );
-        }
+        assert_self_contained(&html);
     }
 }
 
@@ -369,4 +374,61 @@ fn the_neon_glows_in_both_modes_and_flickers_unless_motion_is_reduced() {
     unique.dedup();
     assert_eq!(unique.len(), 5, "{beats:?}");
     assert!(html.contains("@media (prefers-reduced-motion:reduce){.wordmark .n{animation:none}}"));
+}
+
+fn slides(graph: &Graph) -> String {
+    render_slides(graph, &Vocab::builtin(), None)
+}
+
+#[test]
+fn slides_golden() {
+    golden("slides.html", &slides(&fixture("The core")));
+}
+
+#[test]
+fn public_slides_golden() {
+    golden(
+        "slides_public.html",
+        &render_public_slides(&public_catalogue(), &Vocab::builtin()),
+    );
+}
+
+#[test]
+fn the_slides_make_no_external_request() {
+    let font = FontFace::new("woff2", vec![1, 2, 3, 4, 5]).expect("font");
+    let g = fixture("x");
+    for html in [
+        slides(&g),
+        render_slides(&g, &Vocab::builtin(), Some(&font)),
+        render_public_slides(&public_catalogue(), &Vocab::builtin()),
+    ] {
+        assert_self_contained(&html);
+    }
+}
+
+#[test]
+fn the_same_graph_gives_the_same_slides() {
+    let g = fixture("The core");
+    assert_eq!(slides(&g), slides(&g));
+}
+
+#[test]
+fn every_slide_link_lands_on_a_slide() {
+    let html = slides(&fixture("x"));
+    let ids: Vec<&str> = html
+        .match_indices("<section class=\"slide\" id=\"")
+        .map(|(i, m)| {
+            let rest = &html[i + m.len()..];
+            &rest[..rest.find('"').expect("closed id")]
+        })
+        .collect();
+    assert!(
+        ids.len() >= 3,
+        "title, shape and at least one more: {ids:?}"
+    );
+    for (i, _) in html.match_indices("href=\"#s") {
+        let rest = &html[i + 7..];
+        let target = &rest[..rest.find('"').expect("closed href")];
+        assert!(ids.contains(&target), "link to missing slide {target}");
+    }
 }

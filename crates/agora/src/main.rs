@@ -8,6 +8,7 @@ mod cli;
 mod config;
 mod draft_cmd;
 mod draft_view;
+mod draw_cmd;
 mod dupes_cmd;
 mod find_cmd;
 mod formats;
@@ -50,9 +51,11 @@ commands:
                    build, test and session habits in the selected repositories
   sweep RULE [REPO...]
                    print private instructions for repositories that need a fix
-  draw [--local | --public] [--spend] [-o FILE]
+  draw [--local | --public] [--spend] [--slides] [-o FILE]
                    the stack and a card for every crate, as one HTML page;
-                   --local is the private default, --public shares structure only
+                   --local is the private default, --public shares structure only;
+                   --slides draws a 16:9 deck: the shape, a sheet per repository
+                   and the longest chain of uses
   --spend          with show or draw: the reads and edits agents made in
                    each crate, from granted session folders; never logged
   diff [--json] [--public]
@@ -171,11 +174,17 @@ const COMMANDS: [Command<Run>; 18] = [
     .with_check(sweep_cmd::check),
     Command::new(
         "draw",
-        &[Flag::Public, Flag::Local, Flag::Spend, Flag::Output],
+        &[
+            Flag::Public,
+            Flag::Local,
+            Flag::Spend,
+            Flag::Slides,
+            Flag::Output,
+        ],
         Words::No,
-        scan(draw),
+        scan(draw_cmd::run),
     )
-    .with_check(html_target),
+    .with_check(draw_cmd::html_target),
     Command::new(
         "diff",
         &[Flag::Json, Flag::Public],
@@ -713,22 +722,6 @@ fn show(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     })
 }
 
-fn draw(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
-    let public = args.public.then_some(s.config.public.as_slice());
-    let font = s.config.font.as_deref();
-    write_page(&scan.graph, public, font, args.output.as_deref())
-}
-
-/// `agora draw` writes HTML to a file or a pipe, never to a terminal.
-fn html_target(args: &Args) -> Result<(), Failure> {
-    if args.output.is_none() && std::io::stdout().is_terminal() {
-        return Err(Failure::Usage(
-            "agora draw writes HTML: use -o FILE or redirect it".into(),
-        ));
-    }
-    Ok(())
-}
-
 /// A private entry also keeps each repository's practice answers, so a rule that moved shows.
 fn diff(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     let (facts, repos) = if args.public {
@@ -813,67 +806,6 @@ pub(crate) fn write_out(text: &str) -> Result<(), String> {
         }
         _ => Ok(()),
     }
-}
-
-/// Reads the heading font, or says why it cannot be used and goes on without it.
-fn heading_font(path: &Path) -> Option<agora_draw::FontFace> {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-    let face = std::fs::read(path)
-        .map_err(|e| e.to_string())
-        .and_then(|bytes| agora_draw::FontFace::new(ext, bytes).map_err(|e| e.to_string()));
-    match face {
-        Ok(face) => Some(face),
-        Err(e) => {
-            eprintln!(
-                "agora: warning: cannot use font {}: {e}; headings use monospace",
-                path.display()
-            );
-            None
-        }
-    }
-}
-
-/// Writes the page to the file, or to standard output.
-fn write_page(
-    graph: &Graph,
-    public: Option<&[String]>,
-    font: Option<&Path>,
-    output: Option<&Path>,
-) -> Result<ExitCode, Failure> {
-    let face = font.filter(|_| public.is_none()).and_then(heading_font);
-    let (html, crates) = match public {
-        Some(names) => {
-            let cat = agora_graph::catalogue::catalogue(graph, names);
-            let crates = cat.repos.iter().map(|r| r.crates.len()).sum::<usize>();
-            let html = agora_draw::render_public(&cat, &Vocab::builtin());
-            (html, crates)
-        }
-        None => {
-            let layout = StackLayout::build(graph);
-            let html = agora_draw::render_html(graph, &layout, &Vocab::builtin(), face.as_ref());
-            let crates = graph.nodes().iter().filter(|n| n.id.is_crate()).count();
-            (html, crates)
-        }
-    };
-    match output {
-        Some(file) => {
-            std::fs::write(file, html)
-                .map_err(|e| Failure::Error(format!("cannot write {}: {e}", file.display())))?;
-            let headings = if face.is_some() {
-                "in Confu"
-            } else {
-                "in monospace"
-            };
-            eprintln!(
-                "wrote {}  {} {}  headings {headings}",
-                file.display(),
-                crates,
-                if crates == 1 { "crate" } else { "crates" }
-            );
-        }
-        None => write_out(&html).map_err(Failure::Error)?,
-    }
-    Ok(ExitCode::SUCCESS)
 }
 
 /// The same value with the members of every object in name order.

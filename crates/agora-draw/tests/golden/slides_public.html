@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agora</title>
+<style>
+:root{--head:ui-monospace, monospace}
+:root{color-scheme:dark;--bg:#0d0b08;--panel:#16130f;--raised:#201c18;--line:#39342f;--faint:#76706a;--dim:#aaa39b;--text:#f2eee6;--accent:#6bd7ff;--ok:#afec32;--warn:#ffc336;--fail:#ff6648;--agent:#c685ff;--person:#ff81b6;--repo0:#a16ecf;--repo1:#dc593f;--repo2:#1aa1c9;--repo3:#7fa834;}
+@media (prefers-color-scheme:light),print{
+:root{color-scheme:light;--bg:#f4f1ea;--panel:#fffdf6;--raised:#ece7dc;--line:#d8d1c2;--faint:#6e6862;--dim:#5e5a52;--text:#1f1d1a;--accent:#036e8b;--ok:#4f7002;--warn:#7e5d02;--fail:#b42401;--agent:#852ac2;--person:#b20369;--repo0:#8a5fb0;--repo1:#c8553d;--repo2:#067d9f;--repo3:#698f21;}
+}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace, monospace}
+a{color:var(--accent)}
+h1,h2,h3{font-family:var(--head);font-weight:normal;color:var(--accent);margin:0}
+h1{font-size:44px;letter-spacing:.08em;line-height:0}
+.wordmark{display:block;width:min(100%,520px);height:auto;margin:4px 0 14px}
+.wordmark .n{fill:none;stroke-width:72;stroke-miterlimit:12;filter:url(#wm-glow);animation:wm-flicker 22s steps(1,end) infinite}
+.wordmark .n0{animation-duration:14.6s;animation-delay:-4.2s}
+.wordmark .n1{animation-duration:23.8s;animation-delay:-12.8s}
+.wordmark .n2{animation-duration:19.4s;animation-delay:-1.6s}
+.wordmark .n3{animation-duration:26.2s;animation-delay:-18.4s}
+.wordmark .n4{animation-duration:34.6s;animation-delay:-9s}
+@keyframes wm-flicker{0%{opacity:1}31%{opacity:.6}31.5%{opacity:1}32%{opacity:.75}32.6%{opacity:1}72%{opacity:.08}73.8%{opacity:1}74.2%{opacity:.3}74.7%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.wordmark .n{animation:none}}
+@media print{.wordmark .n{filter:none;animation:none}}
+h2{font-size:20px;margin:32px 0 8px}
+h3{font-size:18px}
+.counts{margin:4px 0 0;color:var(--dim)}
+.counts b,.badge,b{color:var(--accent);font-weight:normal}
+.muted{color:var(--dim)}
+.dim{color:var(--faint)}
+.amber{color:var(--warn)}
+.alert{color:var(--fail)}
+.small{font-size:10px}
+.note{color:var(--warn);margin:8px 0 0}
+.legend{color:var(--dim);margin:8px 0 0}
+.scroll{overflow-x:auto;border:1px solid var(--line);padding:8px}
+svg#stack{display:block;margin:auto}
+svg text{font:12px ui-monospace, monospace;fill:var(--text)}
+svg .bright{fill:var(--accent)}
+svg .muted{fill:var(--dim)}
+svg .amber{fill:var(--warn)}
+svg .small{font-size:10px}
+svg .rule{stroke:var(--line);stroke-width:1}
+svg .box{fill:var(--panel);stroke:var(--text)}
+svg .box.plate{stroke:var(--warn)}
+svg a:hover .box{fill:var(--raised);stroke:var(--accent)}
+svg .bad{stroke:var(--fail);stroke-width:1.5}
+svg .head{fill:var(--fail)}
+.card{border:1px solid var(--line);padding:12px 16px;margin:12px 0}
+.card:target{border-color:var(--accent);background:var(--panel);box-shadow:0 0 0 1px var(--accent)}
+.back{margin:0 0 8px;font-size:12px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 16px;margin:0}
+dt{color:var(--dim)}
+dd{margin:0;overflow-wrap:anywhere}
+ul{margin:0;padding:0;list-style:none}
+li.ok{color:var(--ok)}
+li.alert{color:var(--fail)}
+li.amber{color:var(--warn)}
+.hint{color:var(--dim);margin:8px 0 0}
+code{color:var(--text)}
+header,main{max-width:1280px;margin:auto}
+header{border-top:3px solid var(--accent);padding-top:18px}
+.scope{display:inline-block;font-size:12px;letter-spacing:.1em;border:1px solid currentColor;padding:3px 9px;margin:6px 0}
+.local{color:var(--warn)}
+.shared{color:var(--ok)}
+.scroll,.card{border-radius:8px;background:var(--panel)}
+.card:target{background:var(--raised)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+svg a:focus .box{stroke:var(--accent);stroke-width:3}
+svg .box{stroke:var(--series)}
+svg .repo{fill:var(--text);font-weight:bold;text-decoration:underline;text-decoration-color:var(--series);text-underline-offset:5px}
+@media print{body{padding:0}.card,header{break-inside:avoid}.scroll{overflow:visible}.scroll svg{max-width:100%;height:auto}.back{display:none}}
+.wordmark .s0{fill:#098db2}
+.wordmark .s1{fill:#9962ca}
+.wordmark .s2{fill:#a27905}
+.wordmark .s3{fill:#c65085}
+.wordmark .s4{fill:#679003}
+.wordmark .n0{stroke:#c685ff}
+.wordmark .n1{stroke:#ffc336}
+.wordmark .n2{stroke:#ff81b6}
+.wordmark .n3{stroke:#afec32}
+.wordmark .n4{stroke:#6bd7ff}
+html{scroll-snap-type:y mandatory}
+body{padding:0}
+.slide{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;scroll-snap-align:start;padding:2vh 2vw}
+.sheet{display:block;width:min(96vw,calc(86vh*16/9));height:auto;aspect-ratio:16/9;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.title{container-type:inline-size;display:flex;flex-direction:column;justify-content:center;padding:0 7cqw}
+.title .wordmark{width:48cqw;margin:0 0 4cqw}
+.title p{margin:0;font-size:1.6cqw;color:var(--dim)}
+.title .big{font-family:var(--head);font-size:4cqw;color:var(--text);margin-bottom:1.2cqw}
+.legend{display:flex;gap:2cqw;margin-top:2cqw!important}
+.legend span::before{content:'';display:inline-block;width:1cqw;height:1cqw;border-radius:2px;background:var(--series);margin-right:.6cqw}
+.nav{font-size:13px;color:var(--faint);margin-top:8px}
+.nav a{margin:0 8px}
+.sheet .h{font-family:var(--head);font-size:40px;fill:var(--accent)}
+.sheet .sub{font-size:19px;fill:var(--dim)}
+.sheet .foot{font-size:14px;fill:var(--faint)}
+.sheet .rule,.sheet .band{stroke:var(--line)}
+.sheet .col{font-size:17px;font-weight:bold;fill:var(--text)}
+.sheet .lay{font-size:15px;font-weight:bold;fill:var(--text)}
+.sheet .layn{font-size:12.5px;fill:var(--faint)}
+.sheet .mark{fill:var(--series)}
+.chip rect{fill:var(--series);fill-opacity:.16;stroke:var(--series);stroke-opacity:.6}
+.chip text{font-size:12.5px;fill:var(--text)}
+.bare{fill:var(--series);fill-opacity:.05;stroke:var(--series);stroke-opacity:.4;stroke-dasharray:4 4}
+.lane0{fill:var(--raised);opacity:.55}
+.lane1{fill:var(--raised);opacity:.3}
+.bx{fill:var(--bg);stroke:var(--line)}
+.tab{fill:var(--series)}
+.nm{font-size:15px;font-weight:bold;fill:var(--text)}
+.ds{font-size:11.5px;fill:var(--dim)}
+.ln{fill:none;stroke:var(--faint);stroke-width:1.4;opacity:.6}
+.ln.up{stroke:var(--fail);opacity:.95;stroke-dasharray:5 4}
+.ah{fill:var(--faint)}
+.ahu{fill:var(--fail)}
+.sheet:has(.box:hover) .ln{opacity:.12}
+.sheet:has(.box:hover) .box{opacity:.45}
+.sheet .box:hover{opacity:1}
+@media print{@page{size:1600px 900px;margin:0}html{scroll-snap-type:none}.slide{min-height:0;padding:0;break-after:page}.sheet{width:1600px;border:0;border-radius:0}.nav{display:none}}
+.sheet:has(.k0:hover) :is(.e0,.m0){opacity:1;stroke-width:2.2}
+.sheet:has(.k1:hover) :is(.e1,.m1){opacity:1;stroke-width:2.2}
+.sheet:has(.k2:hover) :is(.e2,.m2){opacity:1;stroke-width:2.2}
+</style>
+</head>
+<body>
+<main class="deck">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" class="ah"/></marker><marker id="ahu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" class="ahu"/></marker></defs></svg>
+<!-- Drawn from the Confu typeface (Confufont eba1109103fc) by scripts/wordmark.py. Confu: Copyright 2026 Irgen Salianji, with Reserved Font Name "Confu", licensed under the SIL Open Font License 1.1. -->
+<section class="slide" id="s1">
+<div class="sheet title">
+<svg class="wordmark" viewBox="0 0 4281 1094" role="img" aria-labelledby="wm-title"><title id="wm-title">Agora, software factory</title><defs><filter id="wm-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><clipPath id="wmA"><path d="M400.4 93.4C395.2 83.7 385.5 76.6 374 77.5C362.6 77.5 352.9 84.6 348.5 95.1L119.7 552.7C109.2 574.7 108.3 599.4 117.1 622.2C125 645.1 143.5 662.7 165.5 671.5L173.4 674.2L186.6 676.8L691.7 676.8L400.4 93.4Z"/></clipPath><clipPath id="wmG"><path d="M692.2 350.3L459.9 350.3L459.9 469.1L415 469.1C403.6 468.2 393 462.1 386.8 452.4C382.4 447.1 379.8 440.1 378.9 433L378.9 309C378.9 294.9 386.8 281.7 399.2 274.6L406.2 271.1L409.7 270.2L419.4 268.5L680.8 268.5C654.4 182.2 592.8 111.8 510 73.1L481.9 62.6L452.8 52.9C343.7 27.4 229.3 60.8 151 141.8C69.2 224.5 41 345.9 76.2 457.7C111.4 568.6 205.6 651.3 320 673.3L352.5 676.8L391.2 676.8C479.2 675 562.8 634.6 619.2 566.8C670.2 507 697.5 429.5 694 351.2L692.2 350.3Z"/></clipPath><clipPath id="wmO"><path d="M697.3 360.9C697.3 185.8 555.6 44.1 380.5 44.1C205.4 44.1 63.7 185.8 63.7 360.9C63.7 536 205.4 677.7 380.5 677.7C555.6 677.7 697.3 536 697.3 360.9Z"/></clipPath><clipPath id="wmR"><path d="M130.5 43.2C91.8 45.8 61 75.8 57.5 114.5L57.5 676.8L613.6 676.8C621.5 675.9 629.5 671.5 633.9 664.5C638.3 657.4 639.1 648.6 635.6 640.7L633 635.4L627.7 629.3L341.7 414.6C334.7 408.4 330.3 399.6 331.1 389.9C332 375.8 342.6 363.5 356.7 361.8L532.7 361.8C581.1 361.8 627.7 338 657.6 299.3C703.4 240.3 701.6 157.6 653.2 101.3L640.9 88.1C621.5 69.6 598.7 56.4 574 49.4L556.4 45L533.5 43.2L130.5 43.2Z"/></clipPath><clipPath id="wsS"><path d="M660 361L777 361L777 0L240 0C192 0 146 19 113 54C69 98 51 161 65 222C79 283 124 332 183 352L60 352L60 599C60 647 88 690 132 710C143 715 155 719 167 720L619 720C696 710 758 652 776 577C793 501 761 423 695 380L678 370L665 365L658 361L660 361Z"/></clipPath><clipPath id="wsO"><path d="M780 361C780 162 619 1 420 1C221 1 60 162 60 361C60 560 221 721 420 721C619 721 780 560 780 361Z"/></clipPath><clipPath id="wsF"><path d="M182 0C141 0 103 21 80 56L69 75C64 87 61 99 60 112L60 720L301 720L301 454C300 404 340 362 391 361L686 361C711 361 734 352 752 334C769 317 779 293 780 269L780 0L182 0Z"/></clipPath><clipPath id="wsT"><path d="M781 242L781 0L167 0C114 0 68 39 61 92L60 107L60 242L300 242L300 620C301 646 312 671 331 689C351 709 378 720 406 720L542 720L542 242L781 242Z"/></clipPath><clipPath id="wsW"><path d="M175 0C156 0 137 5 120 14C87 32 64 66 60 104L60 685C59 693 64 700 72 701C77 702 82 700 85 696L375 408C401 386 440 386 467 408L757 697C760 700 764 701 768 701C772 700 776 698 779 694L780 692L781 685L781 0L175 0Z"/></clipPath><clipPath id="wsA"><path d="M389 57C383 46 372 38 359 39C346 39 335 47 330 59L70 579C58 604 57 632 67 658C76 684 97 704 122 714L131 717L146 720L720 720L389 57Z"/></clipPath><clipPath id="wsR"><path d="M143 0C99 3 64 37 60 81L60 720L692 720C701 719 710 714 715 706C720 698 721 688 717 679L714 673L708 666L383 422C375 415 370 405 371 394C372 378 384 364 400 362L600 362C655 362 708 335 742 291C794 224 792 130 737 66L723 51C701 30 675 15 647 7L627 2L601 0L143 0Z"/></clipPath><clipPath id="wsE"><path d="M442 517C425 517 409 509 401 494L397 486L394 474L394 425L780 425L780 300L394 300L394 250C396 235 405 221 419 213L427 210L433 208L780 208L780 101C780 67 763 35 734 17C722 9 709 2 695 0L421 0C233 0 76 145 61 333C56 392 67 452 91 506C147 632 270 715 407 720L678 720C729 721 773 683 779 632L780 620L780 517L442 517Z"/></clipPath><clipPath id="wsC"><path d="M420 0C233 0 77 143 60 330L60 360C59 398 65 435 77 471C124 615 255 715 407 720L665 720C684 720 702 716 719 708C735 699 749 686 760 670C773 652 780 629 779 607L779 0L420 0Z"/></clipPath><clipPath id="wsY"><path d="M751 30L752 27C755 20 754 14 750 8C746 3 740 0 734 0L80 0C71 -1 62 5 60 14L60 24L62 28L285 448L285 720L438 720C487 720 527 679 527 629L527 448L751 30Z"/></clipPath></defs><g class="letters"><g transform="translate(40 40)"><path class="s s0" d="M420 0L60 720L780 720L420 0Z"/><path class="n n0" clip-path="url(#wmA)" d="M400.4 93.4C395.2 83.7 385.5 76.6 374 77.5C362.6 77.5 352.9 84.6 348.5 95.1L119.7 552.7C109.2 574.7 108.3 599.4 117.1 622.2C125 645.1 143.5 662.7 165.5 671.5L173.4 674.2L186.6 676.8L691.7 676.8L400.4 93.4Z"/></g><g transform="translate(880 40)"><path class="s s1" d="M777 349L513 349L513 484L462 484C449 483 438 476 430 465C425 459 422 451 421 443L421 302C421 286 430 271 444 263L452 259L456 258L467 256L764 256C734 158 664 78 570 34L538 22L505 11C381 -18 251 20 162 112C69 206 37 344 77 471C117 597 224 691 354 716L392 720L435 720C536 718 630 672 694 595C752 527 783 439 780 350L777 349Z"/><path class="n n1" clip-path="url(#wmG)" d="M692.2 350.3L459.9 350.3L459.9 469.1L415 469.1C403.6 468.2 393 462.1 386.8 452.4C382.4 447.1 379.8 440.1 378.9 433L378.9 309C378.9 294.9 386.8 281.7 399.2 274.6L406.2 271.1L409.7 270.2L419.4 268.5L680.8 268.5C654.4 182.2 592.8 111.8 510 73.1L481.9 62.6L452.8 52.9C343.7 27.4 229.3 60.8 151 141.8C69.2 224.5 41 345.9 76.2 457.7C111.4 568.6 205.6 651.3 320 673.3L352.5 676.8L391.2 676.8C479.2 675 562.8 634.6 619.2 566.8C670.2 507 697.5 429.5 694 351.2L692.2 350.3Z"/></g><g transform="translate(1720 40)"><path class="s s2" d="M780 361C780 162 619 1 420 1C221 1 60 162 60 361C60 560 221 721 420 721C619 721 780 560 780 361Z"/><path class="n n2" clip-path="url(#wmO)" d="M697.3 360.9C697.3 185.8 555.6 44.1 380.5 44.1C205.4 44.1 63.7 185.8 63.7 360.9C63.7 536 205.4 677.7 380.5 677.7C555.6 677.7 697.3 536 697.3 360.9Z"/></g><g transform="translate(2560 40)"><path class="s s3" d="M600 362C656 362 708 335 742 291C773 251 786 199 777 149C768 99 738 55 694 28C667 10 634 0 601 0L60 0L60 720L781 720L303 362L600 362Z"/><path class="n n3" clip-path="url(#wmR)" d="M130.5 43.2C91.8 45.8 61 75.8 57.5 114.5L57.5 676.8L613.6 676.8C621.5 675.9 629.5 671.5 633.9 664.5C638.3 657.4 639.1 648.6 635.6 640.7L633 635.4L627.7 629.3L341.7 414.6C334.7 408.4 330.3 399.6 331.1 389.9C332 375.8 342.6 363.5 356.7 361.8L532.7 361.8C581.1 361.8 627.7 338 657.6 299.3C703.4 240.3 701.6 157.6 653.2 101.3L640.9 88.1C621.5 69.6 598.7 56.4 574 49.4L556.4 45L533.5 43.2L130.5 43.2Z"/></g><g transform="translate(3401 40)"><path class="s s4" d="M420 0L60 720L780 720L420 0Z"/><path class="n n4" clip-path="url(#wmA)" d="M400.4 93.4C395.2 83.7 385.5 76.6 374 77.5C362.6 77.5 352.9 84.6 348.5 95.1L119.7 552.7C109.2 574.7 108.3 599.4 117.1 622.2C125 645.1 143.5 662.7 165.5 671.5L173.4 674.2L186.6 676.8L691.7 676.8L400.4 93.4Z"/></g></g><g class="sub"><g transform="translate(40 910) scale(0.2)"><path class="n n0" clip-path="url(#wsS)" d="M660 361L777 361L777 0L240 0C192 0 146 19 113 54C69 98 51 161 65 222C79 283 124 332 183 352L60 352L60 599C60 647 88 690 132 710C143 715 155 719 167 720L619 720C696 710 758 652 776 577C793 501 761 423 695 380L678 370L665 365L658 361L660 361Z"/></g><g transform="translate(318.3 910) scale(0.2)"><path class="n n1" clip-path="url(#wsO)" d="M780 361C780 162 619 1 420 1C221 1 60 162 60 361C60 560 221 721 420 721C619 721 780 560 780 361Z"/></g><g transform="translate(596.5 910) scale(0.2)"><path class="n n2" clip-path="url(#wsF)" d="M182 0C141 0 103 21 80 56L69 75C64 87 61 99 60 112L60 720L301 720L301 454C300 404 340 362 391 361L686 361C711 361 734 352 752 334C769 317 779 293 780 269L780 0L182 0Z"/></g><g transform="translate(874.8 910) scale(0.2)"><path class="n n3" clip-path="url(#wsT)" d="M781 242L781 0L167 0C114 0 68 39 61 92L60 107L60 242L300 242L300 620C301 646 312 671 331 689C351 709 378 720 406 720L542 720L542 242L781 242Z"/></g><g transform="translate(1153.2 910) scale(0.2)"><path class="n n4" clip-path="url(#wsW)" d="M175 0C156 0 137 5 120 14C87 32 64 66 60 104L60 685C59 693 64 700 72 701C77 702 82 700 85 696L375 408C401 386 440 386 467 408L757 697C760 700 764 701 768 701C772 700 776 698 779 694L780 692L781 685L781 0L175 0Z"/></g><g transform="translate(1431.7 910) scale(0.2)"><path class="n n0" clip-path="url(#wsA)" d="M389 57C383 46 372 38 359 39C346 39 335 47 330 59L70 579C58 604 57 632 67 658C76 684 97 704 122 714L131 717L146 720L720 720L389 57Z"/></g><g transform="translate(1697.9 910) scale(0.2)"><path class="n n1" clip-path="url(#wsR)" d="M143 0C99 3 64 37 60 81L60 720L692 720C701 719 710 714 715 706C720 698 721 688 717 679L714 673L708 666L383 422C375 415 370 405 371 394C372 378 384 364 400 362L600 362C655 362 708 335 742 291C794 224 792 130 737 66L723 51C701 30 675 15 647 7L627 2L601 0L143 0Z"/></g><g transform="translate(1976.2 910) scale(0.2)"><path class="n n2" clip-path="url(#wsE)" d="M442 517C425 517 409 509 401 494L397 486L394 474L394 425L780 425L780 300L394 300L394 250C396 235 405 221 419 213L427 210L433 208L780 208L780 101C780 67 763 35 734 17C722 9 709 2 695 0L421 0C233 0 76 145 61 333C56 392 67 452 91 506C147 632 270 715 407 720L678 720C729 721 773 683 779 632L780 620L780 517L442 517Z"/></g><g transform="translate(2420.7 910) scale(0.2)"><path class="n n3" clip-path="url(#wsF)" d="M182 0C141 0 103 21 80 56L69 75C64 87 61 99 60 112L60 720L301 720L301 454C300 404 340 362 391 361L686 361C711 361 734 352 752 334C769 317 779 293 780 269L780 0L182 0Z"/></g><g transform="translate(2698.9 910) scale(0.2)"><path class="n n4" clip-path="url(#wsA)" d="M389 57C383 46 372 38 359 39C346 39 335 47 330 59L70 579C58 604 57 632 67 658C76 684 97 704 122 714L131 717L146 720L720 720L389 57Z"/></g><g transform="translate(2965.2 910) scale(0.2)"><path class="n n0" clip-path="url(#wsC)" d="M420 0C233 0 77 143 60 330L60 360C59 398 65 435 77 471C124 615 255 715 407 720L665 720C684 720 702 716 719 708C735 699 749 686 760 670C773 652 780 629 779 607L779 0L420 0Z"/></g><g transform="translate(3243.2 910) scale(0.2)"><path class="n n1" clip-path="url(#wsT)" d="M781 242L781 0L167 0C114 0 68 39 61 92L60 107L60 242L300 242L300 620C301 646 312 671 331 689C351 709 378 720 406 720L542 720L542 242L781 242Z"/></g><g transform="translate(3521.7 910) scale(0.2)"><path class="n n2" clip-path="url(#wsO)" d="M780 361C780 162 619 1 420 1C221 1 60 162 60 361C60 560 221 721 420 721C619 721 780 560 780 361Z"/></g><g transform="translate(3799.9 910) scale(0.2)"><path class="n n3" clip-path="url(#wsR)" d="M143 0C99 3 64 37 60 81L60 720L692 720C701 719 710 714 715 706C720 698 721 688 717 679L714 673L708 666L383 422C375 415 370 405 371 394C372 378 384 364 400 362L600 362C655 362 708 335 742 291C794 224 792 130 737 66L723 51C701 30 675 15 647 7L627 2L601 0L143 0Z"/></g><g transform="translate(4078.2 910) scale(0.2)"><path class="n n4" clip-path="url(#wsY)" d="M751 30L752 27C755 20 754 14 750 8C746 3 740 0 734 0L80 0C71 -1 62 5 60 14L60 24L62 28L285 448L285 720L438 720C487 720 527 679 527 629L527 448L751 30Z"/></g></g></svg>
+<p class="big">Architecture</p>
+<p>2 repositories · 3 crates · 2 uses · 2 of 8 layers in use</p>
+<p class="legend"><span style="--series:var(--repo0)">alpha</span><span style="--series:var(--repo1)">beta</span></p>
+<p>Drawn by Agora from the code · public</p>
+</div>
+<p class="nav">1 / 5<a href="#s2">next &rarr;</a></p>
+</section>
+<section class="slide" id="s2">
+<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">The shape</text><text x="80" y="118" class="sub">Every crate by repository and layer: lower layers are used by higher ones</text><g style="--series:var(--repo0)"><rect x="216" y="154" width="643" height="5" rx="2" class="mark"/><text x="218" y="180" class="col">alpha</text></g><g style="--series:var(--repo1)"><rect x="871" y="154" width="643" height="5" rx="2" class="mark"/><text x="873" y="180" class="col">beta</text></g><line x1="80" x2="1520" y1="194" y2="194" class="band"/><text x="80" y="216" class="lay">L6</text><text x="80" y="234" class="layn"><tspan x="80" dy="0">Hosts</tspan></text><g class="chip" style="--series:var(--repo0)"><title>component</title><rect x="218.0" y="204.0" width="40.8" height="20" rx="10"/><text x="227.0" y="218.0">app</text></g><line x1="80" x2="1520" y1="408.66666666666663" y2="408.66666666666663" class="band"/><text x="80" y="430.66666666666663" class="lay">L1</text><text x="80" y="448.66666666666663" class="layn"><tspan x="80" dy="0">Contracts</tspan></text><g class="chip" style="--series:var(--repo0)"><title>component</title><rect x="218.0" y="418.7" width="48.4" height="20" rx="10"/><text x="227.0" y="432.7">core</text></g><line x1="80" x2="1520" y1="623.3333333333333" y2="623.3333333333333" class="band"/><text x="80" y="645.3333333333333" class="lay">—</text><text x="80" y="663.3333333333333" class="layn"><tspan x="80" dy="0">no layer yet</tspan></text><g class="chip" style="--series:var(--repo1)"><title>component</title><rect x="873.0" y="633.3" width="78.8" height="20" rx="10"/><text x="882.0" y="647.3">beta-one</text></g><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">2 / 5</text></svg>
+<p class="nav"><a href="#s1">&larr; back</a>2 / 5<a href="#s3">next &rarr;</a></p>
+</section>
+<section class="slide" id="s3">
+<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">alpha</text><text x="80" y="118" class="sub">2 crates in 2 layers · each line points from a crate to one it uses</text><rect x="56" y="54" width="8" height="40" rx="3" class="mark" style="--series:var(--repo0)"/><rect x="80" y="163" width="1440" height="124" rx="8" class="lane0"/><text x="96" y="223" class="lay">L6</text><text x="96" y="240" class="layn"><tspan x="96" dy="0">Hosts</tspan></text><rect x="80" y="293" width="1440" height="124" rx="8" class="lane1"/><text x="96" y="353" class="lay">L1</text><text x="96" y="370" class="layn"><tspan x="96" dy="0">Contracts</tspan></text><g><path d="M865.0 256.0C865.0 290.0 865.0 290.0 865.0 324.0" class="ln e0 e1" marker-end="url(#ah)"/></g><g class="box k0 m1" style="--series:var(--repo0)"><title>app: component</title><rect x="747.0" y="194.0" width="236.0" height="62" rx="8" class="bx"/><rect x="747.0" y="194.0" width="5" height="62" rx="2" class="tab"/><text x="763.0" y="216.0" class="nm">■ app</text><text x="763.0" y="234.0" class="ds">component</text></g><g class="box k1 m0" style="--series:var(--repo0)"><title>core: component</title><rect x="747.0" y="324.0" width="236.0" height="62" rx="8" class="bx"/><rect x="747.0" y="324.0" width="5" height="62" rx="2" class="tab"/><text x="763.0" y="346.0" class="nm">■ core</text><text x="763.0" y="364.0" class="ds">component</text></g><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">3 / 5</text></svg>
+<p class="nav"><a href="#s2">&larr; back</a>3 / 5<a href="#s4">next &rarr;</a></p>
+</section>
+<section class="slide" id="s4">
+<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">beta</text><text x="80" y="118" class="sub">1 crate in 1 layer · each line points from a crate to one it uses</text><rect x="56" y="54" width="8" height="40" rx="3" class="mark" style="--series:var(--repo1)"/><rect x="80" y="163" width="1440" height="124" rx="8" class="lane0"/><text x="96" y="223" class="lay">—</text><text x="96" y="240" class="layn"><tspan x="96" dy="0">no layer yet</tspan></text><g></g><g class="box k2" style="--series:var(--repo1)"><title>beta-one: component</title><rect x="747.0" y="194.0" width="236.0" height="62" rx="8" class="bx"/><rect x="747.0" y="194.0" width="5" height="62" rx="2" class="tab"/><text x="763.0" y="216.0" class="nm">■ beta-one</text><text x="763.0" y="234.0" class="ds">component</text></g><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">4 / 5</text></svg>
+<p class="nav"><a href="#s3">&larr; back</a>4 / 5<a href="#s5">next &rarr;</a></p>
+</section>
+<section class="slide" id="s5">
+<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">A journey</text><text x="80" y="118" class="sub">The longest chain of uses: app down to core, 2 crates in 1 of 2 repositories</text><path d="M316.0 201.0C462.0 201.0 462.0 240.5 462.0 280.0" class="ln e0 e1" marker-end="url(#ah)"/><g class="box k0 m1" style="--series:var(--repo0)"><title>app: component</title><rect x="80.0" y="170.0" width="236.0" height="62" rx="8" class="bx"/><rect x="80.0" y="170.0" width="5" height="62" rx="2" class="tab"/><text x="96.0" y="192.0" class="nm">■ app</text><text x="96.0" y="210.0" class="ds">component</text></g><text x="80.0" y="250.0" class="layn">L6 · alpha</text><g class="box k1 m0" style="--series:var(--repo0)"><title>core: component</title><rect x="344.0" y="280.0" width="236.0" height="62" rx="8" class="bx"/><rect x="344.0" y="280.0" width="5" height="62" rx="2" class="tab"/><text x="360.0" y="302.0" class="nm">■ core</text><text x="360.0" y="320.0" class="ds">component</text></g><text x="344.0" y="360.0" class="layn">L1 · alpha</text><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">5 / 5</text></svg>
+<p class="nav"><a href="#s4">&larr; back</a>5 / 5<a href="#s1">to the start</a></p>
+</section>
+</main>
+</body>
+</html>

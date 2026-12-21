@@ -47,7 +47,7 @@ sources → facts → log → graph → checks → views → commands
 | 4 | `agora-log` | the hash-chained log of scans and saved brief positions |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |
-| 5 | `agora-draw` | the page renderer: the stack and part cards as one HTML file |
+| 5 | `agora-draw` | the page renderer: the stack and part cards, or the slide deck, as one HTML file |
 | 6 | `agora` | the binary: commands, arguments, configuration; `draft` commands at gear 2 |
 
 ## Computed and kept
@@ -92,7 +92,11 @@ section planes on sliders (floors on the left, repositories on top) that cut, gh
 iso, front, side and top views; colour, size, grouping and names modes; hover for a name and its
 uses; the address carries the whole view, so a link shares it. It is the one `draw` page with a
 script: inline, small, no network request, and the page still shows the whole cube without it.
-Every other `draw` page keeps no script. See [the audience and interaction contract](presentations.md) for diagrams and slides.
+Every other `draw` page keeps no script. `draw --slides` gives the deck: a title, the shape
+(every repository by layer), a 16:9 sheet per repository (crowded bands split into numbered
+continuations), then the longest chain of uses as one journey. Hover a box to light its lines;
+scroll snaps slide to slide; print gives one page per slide. `--public --slides` draws catalogue
+crates only. See [the audience and interaction contract](presentations.md) for diagrams and slides.
 
 ### Presentation scope
 

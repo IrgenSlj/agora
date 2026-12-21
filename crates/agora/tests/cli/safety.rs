@@ -738,3 +738,22 @@ fn practice_selects_before_reading_and_keeps_paths_out_of_json() {
     }
     assert!(!state.exists());
 }
+
+#[test]
+fn public_slides_hold_catalogue_crates_only() {
+    let dir = scratch("public-slides");
+    let open = workspace(&dir, "open", "shown-crate", "visible");
+    let closed = workspace(&dir, "closed", "hidden-crate", "secret");
+    let config = config_of(&dir, &[("open", &open, true), ("closed", &closed, false)]);
+    let draw = |args: &[&str]| run(&config, None, args);
+    let local = draw(&["draw", "--slides"]);
+    let public = draw(&["draw", "--slides", "--public"]);
+    assert!(local.status.success() && public.status.success());
+    let (local, public) = (text(&local.stdout), text(&public.stdout));
+    assert!(local.contains("hidden-crate") && local.contains("shown-crate"));
+    assert!(public.contains("shown-crate"), "{public}");
+    assert!(!public.contains("hidden-crate") && !public.contains("closed"));
+    assert!(public.contains("Drawn by Agora from the code · public"));
+    assert!(!public.contains("<script"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
