@@ -109,7 +109,8 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
      the strips are repositories, and a role cut stays out of it. `--view` ghosts the crates
      outside the pick in place (faint, their uses hidden), and `floors=` sets the floor
      slider. Done on 2026-12-21.
-  5. *The deploy*: the cube on the preview, inside S21's bar; then `docs/cube.md`.
+  5. *The deploy*: the cube on the preview, inside S21's bar (on 2026-12-21); then
+     `docs/cube.md`.
 - **S21. The deploy's viewer** (gear 2; the owner, 2026-12-21, from the "Agora views" sketch,
   wordmark excepted). The preview opens on a bar with the neon wordmark, tabs for Stack, Cube
   and Slides, a Bright/Dark button and Full screen; each page sits in a frame. Each tool page
@@ -118,7 +119,9 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
   drawings stay monospace), headings in the text colour with a small glowing square, a pink
   glow on the opened card, a glow on the box under the pointer; boxes keep their repository
   colours. *Done when* the deploy shows the three tabs, the button switches all three pages,
-  and the stack golden shows the new styles.
+  and the stack golden shows the new styles. In three parts: (1) the theme script in every
+  page, (2) `agora draw --tabs` and the deploy's four pages, both on 2026-12-21; (3) the
+  stack's look.
 - **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
   in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done
   when* a diamond, a cycle and a hidden neighbour pass [the view spec](docs/presentations.md).
