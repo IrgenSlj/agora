@@ -27,7 +27,7 @@ sources → facts → log → graph → checks → views → commands
 | Source | reads something real (git, Cargo, files) and emits facts |
 | Fact | one statement: subject, key, value, source, time |
 | Log | appends facts, each entry chained to the previous one by hash; a diff of two scans is the change stream |
-| Graph | built from facts in memory on every run: nodes (parts) and edges (uses, contains) |
+| Graph | built from facts in memory on every run: nodes (repositories, crates, formats) and edges (uses, contains, writes, reads) |
 | Check | reads the graph, emits findings |
 | View | turns graph and findings into terminal text, SVG/HTML or JSON |
 | Command | what the person types |
@@ -41,8 +41,8 @@ sources → facts → log → graph → checks → views → commands
 | 0 | `agora-lex` | the Rust lexer: tokens with exact text and line, shared by sources and the duplicate finder |
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
 | 2 | `agora-source` | the `Source` trait; `git`, `cargo`, `files`, `remote` and `rust` (files and public items) modules; `sessions`, the agent session reader |
-| 3 | `agora-graph` | the graph and its queries; the catalogue and the library of public items |
-| 3 | `agora-check` | the `Check` trait, the five graph checks and the privacy rules |
+| 3 | `agora-graph` | the graph and its queries; formats; the catalogue and the library of public items |
+| 3 | `agora-check` | the `Check` trait, the six graph checks and the privacy rules |
 | 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |
 | 4 | `agora-log` | the hash-chained log of scans and saved brief positions |
 | 5 | `agora-layout` | the stack layout as cells, no output |
@@ -192,7 +192,7 @@ beside the graph checks, not a `Check`: it reads files, which a graph check neve
 
 ## Checks
 
-`agora check` runs five graph checks, then the privacy checks above. Each finding is `fail` or `warn`. Any `fail`
+`agora check` runs six graph checks, then the privacy checks above. Each finding is `fail` or `warn`. Any `fail`
 makes the command exit 1. The expected values are data, in `crates/agora-check/floor.json`.
 
 | Check | Level | Looks for |
@@ -202,6 +202,10 @@ makes the command exit 1. The expected values are data, in `crates/agora-check/f
 | `licence` | fail | a crate whose licence is missing or not the floor's |
 | `description` | warn | a crate with no description |
 | `floor` | fail, warn | in each repository with a root `Cargo.toml`: a missing floor file, no CI workflow, a wrong toolchain pin or resolver, a wrong edition (fail); no `rust-version` (warn) |
+| `format` | warn | a format with no writer, no reader, or a named crate the map lacks |
+
+A format finding counts for a selection when a selected repository holds one of the crates it
+names; a format that names none counts everywhere.
 
 The `files` source reads the facts `floor` needs: `files.present`, `files.workflows`,
 `files.toolchain` and `files.resolver`. It reads only names and two small files.
@@ -254,3 +258,16 @@ own `cargo.layer` and `cargo.kind` win; the graph records the origin as `layer.f
   conflicts come from that table (`crates/agora/src/cli.rs`).
 - Outside tools: an `agora-<name>` program on `PATH` runs as `agora <name>`.
 - Every format carries a version field `v`.
+
+## Formats
+
+A format is a shape that crosses a boundary: a file, a log, a JSON shape. The configuration
+declares each version under `formats` with `id`, `name`, `v`, `writers` and `readers`
+(`REPO/CRATE`). Each becomes facts from the source `config` on the subject `format:ID@V`: one
+for the name, one for the version and one per writer and reader, so a changed reader is one line
+in `agora diff`. The graph makes a node of kind `format` and a `writes` or `reads` edge from each
+named crate it finds; a named crate in a scanned repository that it does not find is a gap, which
+`check` reports. A format whose crates all sit in repositories outside the scan stays off the
+map. Two versions are two nodes. `show` finds a format by id, `ID@V` or node id. The catalogue
+and public scans keep a format only when it names at least one crate and every one is public.
+`draw` and the brief do not show formats yet.

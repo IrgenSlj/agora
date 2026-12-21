@@ -1,5 +1,6 @@
 //! Reads the list of repositories to map.
 
+use crate::formats::{self, Format};
 use agora_model::agora_json::{self, FromJson, FromJsonError, Value, obj};
 use agora_model::{Fact, Vocab, now_rfc3339};
 use agora_source::RepoConfig;
@@ -11,6 +12,8 @@ use std::path::{Path, PathBuf};
 pub struct Config {
     pub repos: Vec<RepoConfig>,
     pub plates: Vec<Plate>,
+    /// Formats that cross a boundary, with their writers and readers.
+    pub formats: Vec<Format>,
     pub font: Option<PathBuf>,
     pub private: BTreeMap<String, Vec<String>>,
     pub repositories: BTreeMap<String, String>,
@@ -65,6 +68,7 @@ struct File {
     collection: Option<String>,
     repos: Vec<Entry>,
     plates: Vec<Plate>,
+    formats: Vec<Format>,
     font: Option<String>,
     sessions: Vec<String>,
 }
@@ -102,12 +106,18 @@ impl FromJson for File {
             Some(p) => read_plates(&p, &repos).map_err(|e| e.in_key("plates"))?,
             None => Vec::new(),
         };
+        let names: Vec<&str> = repos.iter().map(|r| r.name.as_str()).collect();
+        let formats = match o.opt::<Value>("formats")? {
+            Some(f) => formats::read(&f, &names).map_err(|e| e.in_key("formats"))?,
+            None => Vec::new(),
+        };
         let font = o.opt::<String>("font")?;
         let sessions = o.opt::<Vec<String>>("sessions")?.unwrap_or_default();
         Ok(File {
             collection,
             repos,
             plates,
+            formats,
             font,
             sessions,
         })
@@ -226,6 +236,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
         return Ok(Config {
             repos: vec![repo(name, cwd.to_path_buf())],
             plates: Vec::new(),
+            formats: Vec::new(),
             private: BTreeMap::new(),
             repositories: BTreeMap::new(),
             collection: None,
@@ -281,6 +292,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
             .map(|e| repo(e.name, expand(&e.path, home)))
             .collect(),
         plates: file.plates,
+        formats: file.formats,
         font: file.font.map(|f| expand(&f, home)),
         public,
         sessions: file.sessions.iter().map(|f| expand(f, home)).collect(),

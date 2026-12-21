@@ -199,7 +199,7 @@ pub(crate) struct Row {
 
 /// The crates the spec picks, top floor first.
 pub(crate) fn select(graph: &Graph, spec: &Spec) -> Result<Vec<Row>, SpecError> {
-    let crates: Vec<&Node> = graph.nodes().iter().filter(|n| !n.id.is_repo()).collect();
+    let crates: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
     let known: BTreeSet<&str> = graph.repos().iter().map(|n| n.repo.as_str()).collect();
     if let Some(r) = spec.repos.iter().find(|r| !known.contains(r.as_str())) {
         return Err(SpecError::UnknownRepo(r.clone()));

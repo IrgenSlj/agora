@@ -252,7 +252,7 @@ pub fn render_log(rows: &[LogRow], style: &Style) -> String {
 }
 
 /// The check screen: findings by repository, then crate, then level, check and
-/// message. A fail is in the alert colour and a warn in amber. `repos` lists the
+/// message; findings on formats follow under `formats`. A fail is in the alert colour and a warn in amber. `repos` lists the
 /// repositories to show, in order.
 pub fn render_check(found: &[&Finding], repos: &[&str], style: &Style) -> String {
     let fail = found.iter().filter(|f| f.level == Level::Fail).count();
@@ -260,20 +260,31 @@ pub fn render_check(found: &[&Finding], repos: &[&str], style: &Style) -> String
     let note = plural(repos.len(), "repo", "repos");
     let mut out = heading(style, "CHECK", Tone::Bright, &note);
     let check_w = found.iter().map(|f| len(&f.check)).max().unwrap_or(0);
-    for repo in repos {
-        let mine: Vec<&&Finding> = found.iter().filter(|f| finding_repo(f) == *repo).collect();
+    // Formats belong to no one repository: their findings come last, under their own heading.
+    let groups = repos.iter().map(|r| (*r, false)).chain([("formats", true)]);
+    for (label, formats) in groups {
+        let mine: Vec<&&Finding> = found
+            .iter()
+            .filter(|f| match formats {
+                true => f.subject.is_format(),
+                false => finding_repo(f) == label,
+            })
+            .collect();
         if mine.is_empty() {
             continue;
         }
         out.push('\n');
-        out.push_str(&style.paint(Tone::Bright, repo));
+        out.push_str(&style.paint(Tone::Bright, label));
         out.push('\n');
         let mut last: Option<&str> = None;
         for f in mine {
             let subject = f.subject.0.as_str();
             let own = subject.starts_with("repo:");
             if !own && last != Some(subject) {
-                let name = subject.rsplit_once('/').map_or(subject, |(_, n)| n);
+                let name = match subject.strip_prefix("format:") {
+                    Some(id) => id,
+                    None => subject.rsplit_once('/').map_or(subject, |(_, n)| n),
+                };
                 out.push_str(&format!("  {}\n", style.paint(Tone::Normal, name)));
             }
             last = Some(subject);
@@ -514,6 +525,12 @@ pub(crate) mod tests {
                 Level::Warn,
                 "crate:beta/lib",
                 "beta/lib needs a plate.",
+            ),
+            finding(
+                "format",
+                Level::Warn,
+                "format:wire@1",
+                "wire@1 has no reader. Name a crate that reads it.",
             ),
         ]
     }

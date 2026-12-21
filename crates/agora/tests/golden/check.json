@@ -32,6 +32,12 @@
       "message": "fx/beta needs a plate: add [package.metadata.agora] layer, or a plate in the configuration."
     },
     {
+      "check": "format",
+      "level": "warn",
+      "subject": "format:draft@1",
+      "message": "draft@1 has no reader. Name a crate that reads it."
+    },
+    {
       "check": "floor",
       "level": "fail",
       "subject": "repo:fx",
@@ -64,5 +70,5 @@
   ],
   "policy": "house",
   "fail": 7,
-  "warn": 3
+  "warn": 4
 }

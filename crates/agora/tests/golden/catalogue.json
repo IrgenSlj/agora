@@ -1,4 +1,26 @@
 {
+  "formats": [
+    {
+      "id": "draft",
+      "name": "Draft note",
+      "readers": [],
+      "v": 1,
+      "writers": [
+        "fx/alpha"
+      ]
+    },
+    {
+      "id": "greeting",
+      "name": "Greeting text",
+      "readers": [
+        "fx/beta"
+      ],
+      "v": 1,
+      "writers": [
+        "fx/alpha"
+      ]
+    }
+  ],
   "repos": [
     {
       "crates": [

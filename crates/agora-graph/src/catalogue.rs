@@ -1,4 +1,4 @@
-//! The catalogue: the public crates, as data that is safe to publish.
+//! The catalogue: the public crates and formats, as data that is safe to publish.
 //!
 //! It holds names, kinds, layers, the text the crates state about themselves and the names of
 //! their public items, with the file each sits in, relative to the crate. It never holds
@@ -6,8 +6,9 @@
 //! repository that is not public gets in, not even as the name of a crate that is used.
 
 use crate::Graph;
+use crate::formats::declared;
 use agora_model::agora_json::{Object, ToJson};
-use agora_model::{Fact, Node, NodeId, Value};
+use agora_model::{EdgeKind, Fact, Node, NodeId, Value};
 use std::collections::BTreeSet;
 
 /// The public crates of the public repositories.
@@ -17,6 +18,23 @@ pub struct Catalogue {
     pub v: u8,
     /// The public repositories, by name.
     pub repos: Vec<CatalogueRepo>,
+    /// Formats whose every declared crate is public, by id and version.
+    pub formats: Vec<CatalogueFormat>,
+}
+
+/// One format version and the crates that write and read it.
+#[derive(Debug, PartialEq)]
+pub struct CatalogueFormat {
+    /// The format's id, without its version.
+    pub id: String,
+    /// What people call it.
+    pub name: String,
+    /// Its version.
+    pub v: u32,
+    /// The crates that write it, sorted by id.
+    pub writers: Vec<NodeId>,
+    /// The crates that read it, sorted by id.
+    pub readers: Vec<NodeId>,
 }
 
 /// One public repository.
@@ -85,7 +103,44 @@ pub fn catalogue(graph: &Graph, public: &[String]) -> Catalogue {
                 .collect(),
         })
         .collect();
-    Catalogue { v: 1, repos }
+    Catalogue {
+        v: 1,
+        repos,
+        formats: formats(graph, &names),
+    }
+}
+
+/// A format is public when it names at least one crate and every crate it names sits in a
+/// public repository. Declared crates count, found or not, so a typo cannot publish it; the
+/// outside end names no repository and does not count.
+fn formats(graph: &Graph, public: &BTreeSet<&String>) -> Vec<CatalogueFormat> {
+    let public_crate = |id: &NodeId| {
+        id.repository()
+            .is_some_and(|r| public.iter().any(|p| p.as_str() == r))
+    };
+    graph
+        .formats()
+        .into_iter()
+        .filter_map(|n| {
+            let writers = declared(n, EdgeKind::Writes);
+            let readers = declared(n, EdgeKind::Reads);
+            let crates: Vec<&NodeId> = writers
+                .iter()
+                .chain(&readers)
+                .filter(|c| c.is_crate())
+                .collect();
+            if crates.is_empty() || !crates.into_iter().all(public_crate) {
+                return None;
+            }
+            Some(CatalogueFormat {
+                id: n.attrs.get("format.id")?.as_str()?.to_string(),
+                name: n.name.clone(),
+                v: u32::try_from(n.attrs.get("format.v")?.as_u64()?).ok()?,
+                writers,
+                readers,
+            })
+        })
+        .collect()
 }
 
 fn krate(graph: &Graph, node: &Node, public: &BTreeSet<&String>) -> CatalogueCrate {
@@ -192,9 +247,32 @@ impl ToJson for CatalogueRepo {
     }
 }
 
+impl ToJson for CatalogueFormat {
+    fn to_json(&self) -> Value {
+        let names = |ids: &[NodeId]| -> Vec<String> {
+            ids.iter()
+                .map(|id| id.0.strip_prefix("crate:").unwrap_or(&id.0).to_string())
+                .collect()
+        };
+        Value::Object(
+            Object::new()
+                .with("id", &self.id)
+                .with("name", &self.name)
+                .with("v", self.v)
+                .with("writers", names(&self.writers))
+                .with("readers", names(&self.readers)),
+        )
+    }
+}
+
 impl ToJson for Catalogue {
     fn to_json(&self) -> Value {
-        Value::Object(Object::new().with("v", self.v).with("repos", &self.repos))
+        Value::Object(
+            Object::new()
+                .with("v", self.v)
+                .with("repos", &self.repos)
+                .with("formats", &self.formats),
+        )
     }
 }
 
@@ -232,6 +310,19 @@ pub fn facts(cat: &Catalogue) -> Vec<Fact> {
             }
             for used in &k.uses {
                 put("cargo.uses", Value::from(used.0.as_str()));
+            }
+        }
+    }
+    for f in &cat.formats {
+        let subject = format!("format:{}@{}", f.id, f.v);
+        let mut put = |key: &str, value: Value| {
+            facts.push(Fact::new(&subject, key, value, SOURCE, "0"));
+        };
+        put("format.name", Value::from(f.name.as_str()));
+        put("format.v", Value::from(f.v));
+        for (key, ids) in [("format.writer", &f.writers), ("format.reader", &f.readers)] {
+            for id in ids {
+                put(key, Value::from(id.0.as_str()));
             }
         }
     }
@@ -286,6 +377,17 @@ mod tests {
     }
 
     fn graph() -> Graph {
+        Graph::from_facts(&graph_facts(), &repos())
+    }
+
+    fn repos() -> [(String, PathBuf); 2] {
+        [
+            ("pub".to_string(), PathBuf::from("/home/someone/x")),
+            ("priv".to_string(), PathBuf::from("/home/someone/y")),
+        ]
+    }
+
+    fn graph_facts() -> Vec<Fact> {
         let mut facts = Vec::new();
         for (repo, name, dir) in [
             ("pub", "zed", "/home/someone/x/zed"),
@@ -318,11 +420,7 @@ mod tests {
         facts.push(f("repo:pub", "git.branch", json!("feature/hidden-branch")));
         facts.push(f("repo:pub", "git.head", json!("deadbeef1234")));
         facts.push(f("repo:priv", "git.branch", json!("private-branch")));
-        let repos = [
-            ("pub".to_string(), PathBuf::from("/home/someone/x")),
-            ("priv".to_string(), PathBuf::from("/home/someone/y")),
-        ];
-        Graph::from_facts(&facts, &repos)
+        facts
     }
 
     fn public() -> Vec<String> {
@@ -425,6 +523,67 @@ mod tests {
             Some(&json!(["crate:b/same", "crate:c/same"]))
         );
         assert!(!to_canonical(&cat.to_json()).contains("private"));
+    }
+
+    #[test]
+    fn a_format_is_published_only_when_all_its_crates_are_public() {
+        let mut extra = Vec::new();
+        let mut format = |id: &str, ends: &[(&str, &str)]| {
+            let s = format!("format:{id}@1");
+            extra.push(f(&s, "format.name", json!(id)));
+            extra.push(f(&s, "format.v", json!(1)));
+            for (key, krate) in ends {
+                extra.push(f(&s, key, json!(krate)));
+            }
+        };
+        format(
+            "open",
+            &[
+                ("format.writer", "crate:pub/abe"),
+                ("format.reader", "crate:pub/zed"),
+            ],
+        );
+        format(
+            "mixed",
+            &[
+                ("format.writer", "crate:pub/abe"),
+                ("format.reader", "crate:priv/secret"),
+            ],
+        );
+        // A missing crate in a public repository still counts as public: it names nothing private.
+        format("typo", &[("format.writer", "crate:pub/abx")]);
+        format("bare", &[]);
+        let mut all = graph_facts();
+        all.extend(extra);
+        let g = Graph::from_facts(&all, &repos());
+        let cat = catalogue(&g, &public());
+        let ids: Vec<&str> = cat.formats.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, ["open", "typo"]);
+        let text = to_canonical(&cat.to_json());
+        assert!(
+            text.contains(
+                r#"{"id":"open","name":"open","readers":["pub/zed"],"v":1,"writers":["pub/abe"]}"#
+            ),
+            "{text}"
+        );
+        assert!(
+            !text.contains("secret") && !text.contains("mixed"),
+            "{text}"
+        );
+        let keys: Vec<String> = facts(&cat)
+            .iter()
+            .filter(|f| f.subject == "format:open@1")
+            .map(|f| format!("{} {}", f.key, to_canonical(&f.value)))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "format.name \"open\"",
+                "format.v 1",
+                "format.writer \"crate:pub/abe\"",
+                "format.reader \"crate:pub/zed\"",
+            ]
+        );
     }
 
     #[test]

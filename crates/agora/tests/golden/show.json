@@ -13,6 +13,11 @@
       "used_by": [
         "beta"
       ],
+      "writes": [
+        "draft@1",
+        "greeting@1"
+      ],
+      "reads": [],
       "outside": 0,
       "modules": [
         "extra",
@@ -29,6 +34,19 @@
         }
       ],
       "spend": null
+    }
+  ],
+  "formats": [
+    {
+      "id": "greeting",
+      "name": "Greeting text",
+      "v": 1,
+      "writers": [
+        "fx/alpha"
+      ],
+      "readers": [
+        "fx/beta"
+      ]
     }
   ]
 }

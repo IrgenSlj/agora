@@ -2,7 +2,10 @@
 #![forbid(unsafe_code)]
 
 pub mod catalogue;
+pub mod formats;
 pub mod library;
+
+pub use formats::FormatGap;
 
 use agora_model::Value;
 use agora_model::{Edge, EdgeKind, Fact, Node, NodeId};
@@ -22,6 +25,7 @@ pub struct Graph {
     conflicts: Vec<(NodeId, u8, u8)>,
     unresolved_git: Vec<GitUseGap>,
     by_origin: HashMap<String, Vec<NodeId>>,
+    format_gaps: Vec<FormatGap>,
 }
 
 /// A Git dependency declaration the local graph could not match to one package.
@@ -160,6 +164,7 @@ impl Graph {
                 g.add(node);
             }
         }
+        g.add_formats(&by_subject);
         for (from, path) in pending_paths {
             if let Some(to) = crate_dirs.get(&path) {
                 g.edges.push(Edge {
@@ -236,7 +241,7 @@ impl Graph {
         self.nodes.push(node);
     }
 
-    /// Every node: repositories first, then crates, in order.
+    /// Every node: each repository then its crates, in order, then the formats by id.
     pub fn nodes(&self) -> &[Node] {
         &self.nodes
     }
@@ -261,7 +266,7 @@ impl Graph {
         let mut v: Vec<&Node> = self
             .nodes
             .iter()
-            .filter(|n| !n.id.is_repo() && n.repo == repo)
+            .filter(|n| n.id.is_crate() && n.repo == repo)
             .collect();
         v.sort_by(|a, b| a.name.cmp(&b.name));
         v

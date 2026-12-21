@@ -226,6 +226,62 @@
     },
     {
       "v": 1,
+      "subject": "format:draft@1",
+      "key": "format.name",
+      "value": "Draft note",
+      "source": "config",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "format:draft@1",
+      "key": "format.v",
+      "value": 1,
+      "source": "config",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "format:draft@1",
+      "key": "format.writer",
+      "value": "crate:fx/alpha",
+      "source": "config",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "format:greeting@1",
+      "key": "format.name",
+      "value": "Greeting text",
+      "source": "config",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "format:greeting@1",
+      "key": "format.reader",
+      "value": "crate:fx/beta",
+      "source": "config",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "format:greeting@1",
+      "key": "format.v",
+      "value": 1,
+      "source": "config",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "format:greeting@1",
+      "key": "format.writer",
+      "value": "crate:fx/alpha",
+      "source": "config",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
       "subject": "repo:fx",
       "key": "cargo.packages",
       "value": 2,

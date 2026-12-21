@@ -3,6 +3,7 @@
 
 mod description;
 mod floor;
+mod format;
 mod layer_rule;
 mod licence;
 mod plate;
@@ -30,6 +31,7 @@ pub fn all() -> Vec<Box<dyn Check>> {
         Box::new(licence::Licence),
         Box::new(description::Description),
         Box::new(floor::FloorCheck),
+        Box::new(format::Format),
     ]
 }
 
@@ -123,11 +125,9 @@ impl<'a> Report<'a> {
             .collect();
         let mut findings = evaluate(graph, floor);
         findings.extend(extra);
-        findings.retain(|finding| {
-            finding
-                .subject
-                .repository()
-                .is_none_or(|repo| repos.contains(&repo))
+        findings.retain(|finding| match finding.subject.repository() {
+            Some(repo) => repos.contains(&repo),
+            None => format_in(graph, &finding.subject, &repos),
         });
         for finding in &mut findings {
             policy.apply(finding);
@@ -146,6 +146,23 @@ impl<'a> Report<'a> {
             warn,
         }
     }
+}
+
+/// A format belongs to every repository that holds one of its declared crates; one that
+/// declares none belongs to every selection. Any other subject without a repository stays.
+fn format_in(graph: &Graph, subject: &NodeId, repos: &[&str]) -> bool {
+    let Some(node) = graph.node(subject).filter(|n| n.id.is_format()) else {
+        return true;
+    };
+    let declared: Vec<NodeId> = [agora_model::EdgeKind::Writes, agora_model::EdgeKind::Reads]
+        .into_iter()
+        .flat_map(|role| agora_graph::formats::declared(node, role))
+        .filter(NodeId::is_crate)
+        .collect();
+    declared.is_empty()
+        || declared
+            .iter()
+            .any(|c| c.repository().is_some_and(|r| repos.contains(&r)))
 }
 
 /// Builds a finding.
@@ -203,6 +220,33 @@ mod tests {
     use super::testing::*;
     use super::*;
     use agora_model::json;
+
+    #[test]
+    fn a_format_finding_follows_the_repositories_of_its_crates() {
+        let s = "format:wire@1";
+        let facts = [
+            fact("crate:one/a", "cargo.layer", json!(1)),
+            fact("crate:two/b", "cargo.layer", json!(1)),
+            fact(s, "format.writer", json!("crate:one/a")),
+            fact("format:lone@1", "format.name", json!("Lone")),
+        ];
+        let graph = Graph::from_facts(
+            &facts,
+            &[("one".into(), "/one".into()), ("two".into(), "/two".into())],
+        );
+        let formats = |selection: &[&str]| -> Vec<String> {
+            let selection: Vec<String> = selection.iter().map(|s| s.to_string()).collect();
+            Report::evaluate(&graph, &Floor::builtin(), &selection, vec![], Policy::House)
+                .findings
+                .into_iter()
+                .filter(|f| f.check == "format")
+                .map(|f| f.subject.0)
+                .collect()
+        };
+        // wire has no reader; lone has neither end and belongs to every selection.
+        assert_eq!(formats(&["one"]), ["format:lone@1", "format:lone@1", s]);
+        assert_eq!(formats(&["two"]), ["format:lone@1", "format:lone@1"]);
+    }
 
     #[test]
     fn report_filters_findings_after_cross_repository_evaluation() {

@@ -605,11 +605,13 @@ fn every_json_shape_has_a_golden_file() {
     let dir = scratch("json-shapes");
     let state = dir.join("state");
     let _ = std::fs::remove_dir_all(&state);
-    let config = config_with(&dir, "");
+    // One format with both ends and one with no reader, so map, show and check pin both.
+    let formats = r#","formats":[{"id":"greeting","name":"Greeting text","v":1,"writers":["fx/alpha"],"readers":["fx/beta"]},{"id":"draft","name":"Draft note","v":1,"writers":["fx/alpha"]}]"#;
+    let config = config_with(&dir, formats);
     let shapes: [(&str, &[&str]); 8] = [
         ("status.json", &["status", "--json"]),
         ("map.json", &["map", "--json"]),
-        ("show.json", &["show", "--json", "alpha"]),
+        ("show.json", &["show", "--json", "alpha", "greeting"]),
         ("check.json", &["check", "--json"]),
         ("find.json", &["find", "--json", "hello"]),
         ("diff.json", &["diff", "--json"]),
@@ -634,7 +636,7 @@ fn every_json_shape_has_a_golden_file() {
     }
     let public = dir.join("public");
     std::fs::create_dir_all(&public).expect("dir");
-    let config = config_with(&public, "");
+    let config = config_with(&public, formats);
     let text = std::fs::read_to_string(&config).expect("config");
     std::fs::write(
         &config,

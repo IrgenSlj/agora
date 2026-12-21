@@ -16,5 +16,10 @@ beta
   lib
     warn  plate        beta/lib needs a plate.
 
+formats
+  wire@1
+    warn  format       wire@1 has no reader. Name
+                       a crate that reads it.
+
 ──────────────────────────────────────────────────
-CHECK 2 fail  2 warn │ REPOS 3
+CHECK 2 fail  3 warn │ REPOS 3

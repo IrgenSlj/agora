@@ -5,6 +5,7 @@ use std::process::{Command, Output};
 use std::sync::OnceLock;
 
 mod commands;
+mod formats;
 mod history;
 mod safety;
 mod sessions;

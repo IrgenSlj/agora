@@ -10,6 +10,7 @@ mod draft_cmd;
 mod draft_view;
 mod dupes_cmd;
 mod find_cmd;
+mod formats;
 mod impact_cmd;
 mod log_cmd;
 mod practice;
@@ -554,7 +555,9 @@ fn scan_for(args: &Args, s: &Setup, words: Words, complete: Complete) -> Result<
         sources.retain(|source| wanted.contains(&source.name()));
     }
     let mut plates = config::plate_facts(&config.plates);
+    let mut shapes: Vec<&formats::Format> = config.formats.iter().collect();
     if public {
+        shapes.retain(|f| f.is_public(&config.public));
         repos.retain(|r| config.public.contains(&r.name));
         let findings = privacy::inspect(&repos, &[], &config.private, s.home.as_deref());
         if !findings.is_empty() {
@@ -587,6 +590,8 @@ fn scan_for(args: &Args, s: &Setup, words: Words, complete: Complete) -> Result<
         mut problems,
     } = scan::scan(&repos, &sources);
     facts.extend(plates);
+    let at = now_rfc3339();
+    facts.extend(shapes.iter().flat_map(|f| f.facts(&at)));
     if public {
         scan::redact(&mut problems);
     } else {
@@ -846,7 +851,7 @@ fn write_page(
         None => {
             let layout = StackLayout::build(graph);
             let html = agora_draw::render_html(graph, &layout, &Vocab::builtin(), face.as_ref());
-            let crates = graph.nodes().iter().filter(|n| !n.id.is_repo()).count();
+            let crates = graph.nodes().iter().filter(|n| n.id.is_crate()).count();
             (html, crates)
         }
     };

@@ -66,7 +66,9 @@ Development dependencies must leave the architecture map and the public catalogu
 
 A format has its own id, version, writers and readers; it is a node on the map, not a crate.
 An unknown reader or a format with no owner is a finding. Two versions may live side by side.
-Only a format whose crates are all public reaches a public page.
+Only a format whose crates are all public reaches a public page. Built in E14
+([architecture](architecture.md#formats)); an end that is no crate, such as a person writing
+the configuration or an agent reading JSON, is `outside` and counts as an owner.
 
 Reuse joins what Agora already knows: plates, `find`, `dupes` matches, licences, format owners,
 tests and users. A textual match suggests a review; it never proves two things mean the same or

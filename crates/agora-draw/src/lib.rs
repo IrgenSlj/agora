@@ -244,7 +244,7 @@ fn page(
     font: Option<&FontFace>,
     public: bool,
 ) -> String {
-    let nodes: Vec<&Node> = graph.nodes().iter().filter(|n| !n.id.is_repo()).collect();
+    let nodes: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
     let slugs = text::slugs(&nodes);
 
     let mut css = String::new();

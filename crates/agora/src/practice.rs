@@ -37,7 +37,7 @@ pub(crate) fn answers(scan: &Scanned) -> Vec<(String, Vec<Finding>)> {
                 .graph
                 .nodes()
                 .iter()
-                .filter(|n| !n.id.is_repo() && n.id.repository() == Some(r.name.as_str()))
+                .filter(|n| n.id.is_crate() && n.id.repository() == Some(r.name.as_str()))
                 .filter_map(|n| {
                     let dir = n.attrs.get("cargo.manifest_dir")?.as_str()?;
                     Some((n.name.clone(), dir.to_string()))

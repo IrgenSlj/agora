@@ -7,7 +7,11 @@ members is not part of the shape. A golden file in `crates/agora/tests/golden/` 
 
 Common terms:
 
-- **id**: `repo:NAME` for a repository, `crate:REPO/NAME` for a crate.
+- **id**: `repo:NAME` for a repository, `crate:REPO/NAME` for a crate, `format:ID@V` for one
+  version of a format. A format's handle is `ID@V`.
+- **format entry**: `id`, `name`, `v`, `writers` and `readers` (`REPO/CRATE` as declared, found
+  or not), the same shape as the configuration's `formats`.
+- A list of kinds may grow: skip a `kind` you do not know.
 - **item**: a public item of a crate: `kind` (`fn`, `method`, `struct`, `enum`, `union`, `trait`,
   `type`, `const`, `static` or `mod`), `name`, `path` (the file, relative to the crate's folder,
   with `/` between folders) and `line` (counted from 1).
@@ -37,18 +41,22 @@ repository and their messages give counts and remedies. They omit matching text 
 ## `agora map --json` (v 1)
 
 - `nodes`: `id`, `kind`, `name`, `repo`, `layer` (or `null`), `description` (or `null`), `items`.
-- `edges`: `from`, `to`, `kind` (`uses` or `contains`).
+  A format node has kind `format`, `repo` `""` and its human name.
+- `edges`: `from`, `to`, `kind` (`uses`, `contains`, `writes` or `reads`). `writes` and `reads`
+  go from a crate to a format.
 - `unresolved_git`: Git declarations without a single local match. Each has `from`,
   `package`, `reason` (`unmapped`, `package_missing`, or `ambiguous`), and candidate checkout
   ids. The URL and local paths are omitted. An unresolved declaration has no `uses` edge.
 - `violations`: `from`, `to`: uses that point up the layers.
 - `stray_plates`, `plate_conflicts`: as in `status`.
 
-## `agora show --json <crate>...` (v 1)
+## `agora show --json <crate or format>...` (v 1)
 
 - `parts`: one per named crate: `name`, `repo`, `kind`, `layer`, `layer_from` (`crate`,
-  `config` or `null`), `depth`, `description`, `uses` and `used_by` (crate names), `outside`
-  (the count of outside dependencies), `modules`, `version`, `license`, `items`, and `spend`.
+  `config` or `null`), `depth`, `description`, `uses` and `used_by` (crate names), `writes`
+  and `reads` (format handles), `outside` (the count of outside dependencies), `modules`,
+  `version`, `license`, `items`, and `spend`.
+- `formats`: one format entry per named format, found by id, handle or node id.
 - `spend` is `null` unless `--spend` was given; then `reads`, `edits`, `sessions`.
 
 ## `agora impact REPO/CRATE --json` (v 1)
@@ -137,3 +145,5 @@ bytes.
   `description`, `licence`, `version`, `edition`, `targets`, `modules`, `uses` (distinct public
   crate names), `use_ids` (sorted public crate ids including their repository), `items`
   (without `line`, so the catalogue changes less often).
+- `formats`: format entries, by id then version, for each format that names at least one crate
+  and only crates of public repositories.

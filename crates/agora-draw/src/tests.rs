@@ -224,6 +224,7 @@ fn public_catalogue() -> agora_graph::catalogue::Catalogue {
                 crates: vec![krate("beta-one", None, &["crate:alpha/core"])],
             },
         ],
+        formats: Vec::new(),
     }
 }
 

@@ -1,37 +1,48 @@
-//! Part cards: what one crate is, where it sits and what it leans on.
+//! Part cards: what one crate or format is, where it sits and what it leans on.
 
 use super::*;
 use agora_layout::depths;
-use agora_model::Value;
 use agora_model::agora_json::{self, Object};
+use agora_model::{EdgeKind, Value};
 
 /// The width of the field names, and the gap after them.
-const LABEL_W: usize = 9;
+pub(crate) const LABEL_W: usize = 9;
 /// Where values start: two spaces of indent plus the field name column.
-const VALUE_COL: usize = 2 + LABEL_W;
+pub(crate) const VALUE_COL: usize = 2 + LABEL_W;
 
-/// Crates whose name is `name`, or whose `repo/name` is `name`, in graph order.
+/// Crates whose name is `name`, or whose `repo/name` is `name`, then formats whose id,
+/// `ID@V` or node id is `name`, in graph order.
 pub fn find_parts<'a>(graph: &'a Graph, name: &str) -> Vec<&'a Node> {
     graph
         .nodes()
         .iter()
-        .filter(|n| !n.id.is_repo())
-        .filter(|n| n.name == name || format!("{}/{}", n.repo, n.name) == name)
+        .filter(|n| match n.id.is_crate() {
+            true => n.name == name || format!("{}/{}", n.repo, n.name) == name,
+            false => {
+                n.id.is_format()
+                    && (n.id.0 == name
+                        || format::handle(n) == name
+                        || attr_str(n, "format.id").is_some_and(|id| id == name))
+            }
+        })
         .collect()
 }
 
-/// Up to three crate names that start like `text` or contain it, best match first.
+/// Up to three crate names or format handles that start like `text` or contain it, best
+/// match first.
 pub fn near_names(graph: &Graph, text: &str) -> Vec<String> {
     let text = text.to_lowercase();
     let mut names: Vec<String> = graph
         .nodes()
         .iter()
-        .filter(|n| !n.id.is_repo())
-        .filter(|n| {
-            let name = n.name.to_lowercase();
+        .filter_map(|n| match n.id.is_format() {
+            true => Some(format::handle(n).to_string()),
+            false => n.id.is_crate().then(|| n.name.clone()),
+        })
+        .filter(|name| {
+            let name = name.to_lowercase();
             name.contains(&text) || common_prefix(&name, &text) >= 3
         })
-        .map(|n| n.name.clone())
         .collect();
     names.sort();
     names.dedup();
@@ -61,6 +72,7 @@ fn collect<'a>(graph: &'a Graph, ids: &[NodeId]) -> Vec<Part<'a>> {
         v
     };
     ids.iter()
+        .filter(|id| id.is_crate())
         .filter_map(|id| graph.node(id))
         .map(|node| Part {
             node,
@@ -88,7 +100,7 @@ fn shown_name(of: &Node, from: &Node) -> String {
     }
 }
 
-fn words(text: &str, tone: Tone) -> Vec<Line> {
+pub(crate) fn words(text: &str, tone: Tone) -> Vec<Line> {
     text.split_whitespace()
         .map(|w| vec![cell(w, tone)])
         .collect()
@@ -133,7 +145,7 @@ fn split_atom(atom: Line, w: usize) -> Vec<Line> {
 }
 
 /// Lays atoms side by side, `sep` between them, in lines of at most `w`.
-fn flow(atoms: Vec<Line>, sep: &str, w: usize) -> Vec<Line> {
+pub(crate) fn flow(atoms: Vec<Line>, sep: &str, w: usize) -> Vec<Line> {
     let mut lines: Vec<Line> = Vec::new();
     let mut cur: Line = Vec::new();
     for atom in atoms {
@@ -161,7 +173,7 @@ fn flow(atoms: Vec<Line>, sep: &str, w: usize) -> Vec<Line> {
     lines
 }
 
-fn row(out: &mut String, style: &Style, label: &str, lines: &[Line]) {
+pub(crate) fn row(out: &mut String, style: &Style, label: &str, lines: &[Line]) {
     for (i, line) in lines.iter().enumerate() {
         out.push_str("  ");
         if i == 0 {
@@ -174,7 +186,7 @@ fn row(out: &mut String, style: &Style, label: &str, lines: &[Line]) {
     }
 }
 
-fn glyph_of(vocab: &Vocab, style: &Style, kind: &str) -> String {
+pub(crate) fn glyph_of(vocab: &Vocab, style: &Style, kind: &str) -> String {
     vocab.kind(kind).map_or("?".to_string(), |k| {
         if style.ascii {
             k.ascii.clone()
@@ -429,6 +441,12 @@ fn card(graph: &Graph, p: &Part, vocab: &Vocab, style: &Style) -> String {
         flow(crate_atoms(&p.used_by, n, vocab, style), "  ", w)
     };
     row(&mut out, style, "USED BY", &used_by);
+    for (label, role) in [("WRITES", EdgeKind::Writes), ("READS", EdgeKind::Reads)] {
+        let atoms = format::of_crate(graph, &n.id, role, vocab, style);
+        if !atoms.is_empty() {
+            row(&mut out, style, label, &flow(atoms, "  ", w));
+        }
+    }
     row(&mut out, style, "OUTSIDE", &outside_line(n, w));
     row(&mut out, style, "PARTS", &modules_line(n, w));
     row(&mut out, style, "RELEASE", &release_line(n, w));
@@ -512,9 +530,22 @@ pub fn render_parts(graph: &Graph, ids: &[NodeId], vocab: &Vocab, style: &Style)
         head.push('\n');
         head
     };
-    for p in &parts {
+    let formats: Vec<&Node> = ids
+        .iter()
+        .filter(|id| id.is_format())
+        .filter_map(|id| graph.node(id))
+        .collect();
+    // Cards follow the order asked for, crates and formats alike.
+    for id in ids {
+        let text = match parts.iter().find(|p| &p.node.id == id) {
+            Some(p) => card(graph, p, vocab, style),
+            None => match formats.iter().find(|f| &f.id == id) {
+                Some(f) => format::card(graph, f, vocab, style),
+                None => continue,
+            },
+        };
         out.push('\n');
-        out.push_str(&card(graph, p, vocab, style));
+        out.push_str(&text);
     }
 
     out.push('\n');
@@ -545,7 +576,11 @@ pub fn render_parts(graph: &Graph, ids: &[NodeId], vocab: &Vocab, style: &Style)
     out.push_str(&footer(
         style,
         &[
-            ("SHOWN", parts.len().to_string(), Tone::Bright),
+            (
+                "SHOWN",
+                (parts.len() + formats.len()).to_string(),
+                Tone::Bright,
+            ),
             ("ON LAYERS", on_layers.to_string(), Tone::Bright),
             ("NEED A PLATE", need.to_string(), attention(need as u64)),
         ],
@@ -589,6 +624,8 @@ pub fn render_parts_json(graph: &Graph, ids: &[NodeId]) -> String {
                     .with("description", &n.description)
                     .with("uses", names_json(&p.uses, n))
                     .with("used_by", names_json(&p.used_by, n))
+                    .with("writes", format::handles(graph, &n.id, EdgeKind::Writes))
+                    .with("reads", format::handles(graph, &n.id, EdgeKind::Reads))
                     .with("outside", json_of(n.attrs.get("cargo.third_party")))
                     .with("modules", json_of(n.attrs.get("cargo.modules")))
                     .with("version", json_of(n.attrs.get("cargo.version")))
@@ -606,7 +643,16 @@ pub fn render_parts_json(graph: &Graph, ids: &[NodeId]) -> String {
             )
         })
         .collect();
-    let doc = Object::new().with("v", 1u8).with("parts", parts);
+    let formats: Vec<Value> = ids
+        .iter()
+        .filter(|id| id.is_format())
+        .filter_map(|id| graph.node(id))
+        .map(format::json)
+        .collect();
+    let doc = Object::new()
+        .with("v", 1u8)
+        .with("parts", parts)
+        .with("formats", formats);
     let mut out = agora_json::to_string_pretty(&Value::Object(doc));
     out.push('\n');
     out
@@ -833,6 +879,6 @@ pub(crate) mod tests {
         assert!(out.contains("\"layer\": null"));
         assert!(out.contains("\"uses\": []"));
         assert!(out.contains("\"spend\": null"));
-        assert!(out.ends_with("}\n  ]\n}\n"));
+        assert!(out.ends_with("}\n  ],\n  \"formats\": []\n}\n"), "{out}");
     }
 }

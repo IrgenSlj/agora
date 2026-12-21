@@ -85,7 +85,7 @@ fn target(graph: &Graph, word: &str) -> Result<NodeId, String> {
     let named: Vec<&NodeId> = graph
         .nodes()
         .iter()
-        .filter(|n| !n.id.is_repo() && n.name == word)
+        .filter(|n| n.id.is_crate() && n.name == word)
         .map(|n| &n.id)
         .collect();
     match named[..] {

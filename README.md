@@ -104,6 +104,19 @@ number from 0 to 7, or an object with `layer` and an optional `kind`. A crate's 
   } }
 ```
 
+To map a shape that crosses a boundary (a file, a log, a JSON shape), add a `formats` member.
+Each version names the crates that write and read it as `REPO/CRATE`; `outside` stands for a
+person, an agent or another program. `agora show log@1` gives its card, `agora check` warns on a
+format with no writer, no reader or a crate the map lacks, and the catalogue publishes one only
+when every crate it names is public.
+
+```json
+"formats": [
+  { "id": "log", "name": "Scan log", "v": 1,
+    "writers": ["alpha/alpha-log"], "readers": ["alpha/alpha-core", "outside"] }
+]
+```
+
 `agora draw -o stack.html` writes the stack and a card for every crate as one HTML page. It has
 no script and makes no network request. To set its headings in a font you own, add a `font`
 member with the path of a font file (`woff2`, `woff`, `ttf` or `otf`). Agora reads the file when

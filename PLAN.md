@@ -62,14 +62,6 @@ went up as S17 and E23 and are closed.
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
   repository whose shared rules differ or changed since its last visit.
-- **E14. Formats on the map** (gear 3). The configuration declares `formats`, each with an
-  `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids). They become parts of kind
-  `format` with `writes` and `reads` edges in `show`, `map --json` and `draw`; `check` warns on
-  a format with no writer, no reader or an unknown crate; the catalogue publishes one only when
-  all its crates are public. First fixture: Agora's own formats (configuration, the two logs,
-  the catalogue, the JSON shapes, the vocabulary); the other repositories' 22 follow. *Done
-  when* they map with writer and reader, a changed reader shows in `agora diff`, and goldens pin
-  `show` and `map --json`.
 - **E15. Gears on the map** (gear 2, then 3), only after two steps have used the gears by hand.
   A crate may declare `gear` as it declares `layer`; screens draw it as line weight (pencil,
   then solid); `check` warns when a crate uses one in a lower gear; the catalogue holds
@@ -103,8 +95,9 @@ responsibility first (shared rule "Files").
 - **S18. Slides in draw** (gear 2, after the slides sketch is up). `agora draw --slides`: a
   title, every repository by layer, then one slide per repository, in both modes. *Done when* a
   golden pins the fixture's slides and `--public --slides` holds catalogue crates only.
-- **S12. Formats on screen** (gear 3, after E14). Formats drawn as services that run through
-  the floors, from the writer to its readers, in `draw` and `show`.
+- **S12. Formats on screen** (gear 3). Formats drawn as services that run through the floors,
+  from the writer to its readers, in `draw`; `show` already has a format card. The brief names
+  a format whose writer or reader changed.
 - **S14. Brief trial** (gear 1). Does the view text help an agent make the right edit for fewer
   tokens? Three tasks that cross crates, each run twice with the text and twice without; score
   the edit and the tokens read before it. *Done when* the verdict is written; up turns S13 into
@@ -159,8 +152,8 @@ repository; nothing goes out before the owner says so:
    checks every repository it draws.
 3. **CI on the map.** Runs, durations and failures become facts; a session check flags an
    agent waiting on CI.
-4. **Format lists.** Each repository lists the formats that cross a boundary (name, writer,
-   reader); two have. They feed E14.
+4. **Format lists.** Each repository's formats that cross a boundary go into the
+   configuration's `formats` (E14); Agora's six are in, the other repositories' 22 follow.
 5. **Gears there.** The gear rule in each repository's shared rules, once the owner approves it
    here.
 6. **The sketching app's pad.** An Agora sheet as an underlay to draw over; later a hand sketch
@@ -192,6 +185,7 @@ agents read and extend it; a shared Git dependency only where the need is truly 
 | `--spend` rereads every granted record on each run | Read only newer records, if it matters in use |
 | Spend counts reads and edits, not tokens | If a need is named |
 | No page shows the public history on the `watch` branch | If a need is named |
+| `draw` and the brief do not show formats | S12 |
 | No kind fits a crate built to run in a web page | Add one to `vocab.json`, with its meaning |
 
 Not now: a full-screen interactive terminal. It needs raw terminal mode, so unsafe code or a
@@ -200,6 +194,10 @@ dependency.
 ## Done
 
 One line per step, newest first. Git holds the detail.
+
+- **E14. Formats on the map.** The configuration's `formats` become `format:ID@V` parts with
+  `writes` and `reads` edges in `show`, `map --json`, `check` and the catalogue; `outside`
+  names an end that is no crate. Agora's six formats are mapped.
 
 - **E32. Practice.** [Eleven checks](docs/practice.md#practice-command-contract) in
   `agora practice [--json]`, private history and `agora sweep RULE`. Sessions report context

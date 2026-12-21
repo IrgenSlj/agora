@@ -18,6 +18,21 @@
       "from": "repo:fx",
       "kind": "contains",
       "to": "crate:fx/beta"
+    },
+    {
+      "from": "crate:fx/alpha",
+      "kind": "writes",
+      "to": "format:draft@1"
+    },
+    {
+      "from": "crate:fx/alpha",
+      "kind": "writes",
+      "to": "format:greeting@1"
+    },
+    {
+      "from": "crate:fx/beta",
+      "kind": "reads",
+      "to": "format:greeting@1"
     }
   ],
   "nodes": [
@@ -54,6 +69,24 @@
       "layer": null,
       "name": "beta",
       "repo": "fx"
+    },
+    {
+      "description": null,
+      "id": "format:draft@1",
+      "items": [],
+      "kind": "format",
+      "layer": null,
+      "name": "Draft note",
+      "repo": ""
+    },
+    {
+      "description": null,
+      "id": "format:greeting@1",
+      "items": [],
+      "kind": "format",
+      "layer": null,
+      "name": "Greeting text",
+      "repo": ""
     }
   ],
   "plate_conflicts": [],

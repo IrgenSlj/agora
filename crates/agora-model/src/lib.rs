@@ -70,6 +70,16 @@ impl NodeId {
     pub fn is_repo(&self) -> bool {
         self.0.starts_with("repo:")
     }
+
+    /// A crate id: `crate:REPO/NAME`.
+    pub fn is_crate(&self) -> bool {
+        self.0.starts_with("crate:")
+    }
+
+    /// A format id: `format:ID@V`. A format belongs to no one repository.
+    pub fn is_format(&self) -> bool {
+        self.0.starts_with("format:")
+    }
 }
 
 impl fmt::Display for NodeId {
@@ -78,7 +88,7 @@ impl fmt::Display for NodeId {
     }
 }
 
-/// A part of the stack: a repository or a crate.
+/// A part of the map: a repository, a crate or a format.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     /// Identity.
@@ -105,6 +115,10 @@ pub enum EdgeKind {
     Contains,
     /// The first depends on the second.
     Uses,
+    /// The crate writes the format.
+    Writes,
+    /// The crate reads the format.
+    Reads,
 }
 
 /// A directed link between two nodes.
@@ -317,6 +331,8 @@ impl ToJson for EdgeKind {
         match self {
             EdgeKind::Contains => "contains",
             EdgeKind::Uses => "uses",
+            EdgeKind::Writes => "writes",
+            EdgeKind::Reads => "reads",
         }
         .to_json()
     }
@@ -327,7 +343,11 @@ impl FromJson for EdgeKind {
         match v.as_str() {
             Some("contains") => Ok(EdgeKind::Contains),
             Some("uses") => Ok(EdgeKind::Uses),
-            _ => Err(FromJsonError::new("expected \"contains\" or \"uses\"")),
+            Some("writes") => Ok(EdgeKind::Writes),
+            Some("reads") => Ok(EdgeKind::Reads),
+            _ => Err(FromJsonError::new(
+                "expected \"contains\", \"uses\", \"writes\" or \"reads\"",
+            )),
         }
     }
 }

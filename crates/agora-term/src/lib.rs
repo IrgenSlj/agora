@@ -6,6 +6,7 @@ use agora_layout::{StackLayout, depth_name};
 use agora_model::{Node, NodeId, Vocab};
 
 mod find;
+mod format;
 mod home;
 mod matrix;
 mod part;

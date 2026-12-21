@@ -1,0 +1,49 @@
+PART CARDS  what each part is, where it sits, what it leans on
+
+Scan log  v2
+  KIND     ◇ format, a shape that crosses a boundary: data, file, protocol or API
+  ID       log@2
+  WRITERS  ■ alpha/core
+  READERS  ■ alpha/app  alpha/gone not found  beta/viewer not scanned
+
+core  NEEDS A PLATE
+  KIND     ■ component, a library crate
+  REPO     alpha
+  LAYER    not labelled
+  DEPTH    d0, rests on nothing
+  SAYS     The core
+  USES     nothing
+  USED BY  ■ app
+  WRITES   ◇ log@2
+  OUTSIDE  not read
+  PARTS    not read
+  RELEASE  not set
+  to place it, add to its Cargo.toml:
+    [package.metadata.agora]
+    layer = N   # 0 to 7
+  or to the configuration (N is 0 to 7):
+    "plates": {"alpha": {"core": N}}
+
+Note
+  KIND     ◇ format, a shape that crosses a boundary: data, file, protocol or API
+  ID       note@1
+  WRITERS  none declared
+  READERS  none declared
+
+Configuration
+  KIND     ◇ format, a shape that crosses a boundary: data, file, protocol or API
+  ID       conf@1
+  WRITERS  outside the map
+  READERS  ■ alpha/app
+
+KINDS OF PART
+  ▣ repo       a git repository
+  ◆ product    something a person installs and uses
+  ◎ machine    a long-running program: a daemon, an engine, a server
+  ▸ tool       a program that runs and ends
+  ■ component  a library crate
+  · part       a module inside a crate
+  ◇ format     a shape that crosses a boundary: data, file, protocol or API
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+SHOWN 4 │ ON LAYERS 0 │ NEED A PLATE 1
