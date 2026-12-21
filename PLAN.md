@@ -72,8 +72,6 @@ went up as S17 and E23 and are closed.
 
 The neon theme and both audiences carry through every new view. Project public data before
 computing geometry. See [the presentation trial](docs/presentations.md#acceptance-trial).
-`crates/agora-term/src/lib.rs` is 1,414 lines: the step that next changes it splits it by
-responsibility first (shared rule "Files").
 
 - **S11. Cube verdict** (gear 1, waiting on the owner). Can a reader see an upward dependency,
   and which repository leans on which, faster than in the stack view? Draft 7 fills the screen
