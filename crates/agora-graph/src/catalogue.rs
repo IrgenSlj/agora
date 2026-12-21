@@ -49,7 +49,7 @@ pub struct CatalogueCrate {
     pub targets: Vec<String>,
     /// Its modules, sorted.
     pub modules: Vec<String>,
-    /// Public crates it uses, sorted by id. Written as bare names: format v1 has no repository.
+    /// Public crates it uses, sorted by id. JSON keeps both ids and distinct bare names.
     pub uses: Vec<NodeId>,
     /// Its public items, by file and name.
     pub items: Vec<CatalogueItem>,
@@ -176,6 +176,7 @@ impl ToJson for CatalogueCrate {
                 .with("targets", &self.targets)
                 .with("modules", &self.modules)
                 .with("uses", names)
+                .with("use_ids", &self.uses)
                 .with("items", &self.items),
         )
     }
@@ -405,6 +406,25 @@ mod tests {
             assert!(json.contains(r#""uses":["same"]"#), "{json}");
         }
         assert!(targets(&same_names("crate:hid/same")).is_empty());
+    }
+
+    #[test]
+    fn catalogue_json_distinguishes_public_targets_with_one_bare_name() {
+        let repos = ["app", "b", "c", "private"].map(|r| (r.to_string(), PathBuf::from(r)));
+        let mut facts = Vec::new();
+        for id in ["crate:c/same", "crate:private/same", "crate:b/same"] {
+            facts.push(f(id, "cargo.targets", json!(["lib"])));
+            facts.push(f("crate:app/tool", "cargo.uses", json!(id)));
+        }
+        let graph = Graph::from_facts(&facts, &repos);
+        let cat = catalogue(&graph, &["app", "b", "c"].map(str::to_string));
+        let tool = cat.repos[0].crates[0].to_json();
+        assert_eq!(tool.get("uses"), Some(&json!(["same"])));
+        assert_eq!(
+            tool.get("use_ids"),
+            Some(&json!(["crate:b/same", "crate:c/same"]))
+        );
+        assert!(!to_canonical(&cat.to_json()).contains("private"));
     }
 
     #[test]

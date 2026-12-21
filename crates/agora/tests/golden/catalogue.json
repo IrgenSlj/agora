@@ -23,6 +23,7 @@
           "targets": [
             "lib"
           ],
+          "use_ids": [],
           "uses": [],
           "version": "0.2.0"
         },
@@ -38,6 +39,9 @@
           "targets": [
             "bin",
             "lib"
+          ],
+          "use_ids": [
+            "crate:fx/alpha"
           ],
           "uses": [
             "alpha"

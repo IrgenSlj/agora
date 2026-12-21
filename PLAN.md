@@ -65,8 +65,8 @@ went up as S17 and E23 and are closed.
 - **E27. Impact** (gear 3). Ask `agora draft impact REPO/CRATE [--json]` before changing a
   shared crate. [Gate B](docs/factory.md#e27--impact-and-dependency-evidence) passed. Ten
   replays covered all 52 affected packages, including the test user, with no extras.
-  *Next:* add qualified catalogue ids, checking same-named public and private crates. Then
-  expose `agora impact` with text and JSON goldens and document what its checks cover.
+  The catalogue keeps qualified public ids beside bare names. *Next:* expose `agora impact`
+  with text and JSON goldens and document what its checks cover.
 - **E32. Practice** (gear 2, step 1 of 3). Build, test and session habits, read from each
   repository's files: hidden `agora draft practice [REPO...]` answers eleven rules (dev debug
   info, pinned toolchain, test files per crate, feature split, quiet check, instruction size,
@@ -197,7 +197,6 @@ agents read and extend it; a shared Git dependency only where the need is truly 
 | Limit | Fix |
 |---|---|
 | The log stores a crate's whole item list again when one item changes: 953 KB after 8 entries, 90 % of it items | One fact per item, when the log passes 10 MB or `brief` takes over 0.1 s |
-| Catalogue v1 `uses` are bare crate names, so same-named crates in two repositories look alike | The page and the public log keep exact targets; E27 adds qualified ids |
 | The map uses declared normal and build dependencies, path and Git | Resolved registry, feature and target graphs need their own step |
 | The item map indexes written `pub` declarations under `src/` | Reachability needs module, re-export, macro and configuration analysis |
 | One brief position per repository, not per reader | [E22 readers](docs/factory.md#e22--readers-and-notes), when two sessions share a repository |

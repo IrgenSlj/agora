@@ -223,8 +223,9 @@ timestamps, so two runs give the same bytes. It holds no local path, no branch, 
 count, no head id and no file content. A crate in a repository that is not public never
 appears, not even as the name of a crate that is used.
 
-The page and the public log keep the repository of every crate that is used. The JSON holds bare
-names, so there two crates with one name look alike.
+The page, public log and catalogue keep the repository of every public crate that is used.
+Catalogue v1 lists sorted `use_ids` such as `crate:kit/core`. The original `uses` list keeps
+each bare name once, even when two repositories supply different crates with that name.
 
 ## What the map covers
 
