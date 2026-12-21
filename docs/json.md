@@ -107,6 +107,15 @@ when it does not. The exit code is 1 when the chain is broken.
   `compactions`, `helpers`, `checks` (`waits`, `rereads`, `effort_changes`), `tools` and
   `skills` (name to count), and `groups`: one per model, effort and helper, with `requests`,
   `input`, `output`, `cache_read` and `cache_write` token counts.
+- Each session has `context`, or `null` if no request reports input. Its `requests` counts
+  measured requests including helpers. `first`, `mean` (rounded down) and `peak` are input
+  tokens per measured request, including cache reads and writes. The earliest timestamp
+  wins, with file order breaking ties or used when all times are missing. Repeated records
+  for one request in the same agent contribute each usage field once.
+- Each session's `tool_output_bytes` maps kinds to UTF-8 bytes of result text. Divide by the
+  sum for each kind's share. Only positive sizes appear. Non-text blocks are skipped.
+  Kinds are `Read`, `Bash`, `Edit` (including writes), `Search`, `Agent`, `Skill`, `External`,
+  `Other` and `Unmatched` (no matching call in that agent).
 - `files`, `unmapped_files`, `bad_lines`: what was read; `other_types`: record types not used,
   with counts.
 

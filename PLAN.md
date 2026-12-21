@@ -62,7 +62,7 @@ went up as S17 and E23 and are closed.
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
   repository whose shared rules differ or changed since its last visit.
-- **E32. Practice** (gear 2, step 1 of 3). Build, test and session habits, read from each
+- **E32. Practice** (gear 2, step 2 of 3). Build, test and session habits, read from each
   repository's files: hidden `agora draft practice [REPO...]` answers eleven rules (dev debug
   info, pinned toolchain, test files per crate, feature split, quiet check, instruction size,
   file size, CI cancel, CI advice, CI deploy path, CI pins) with ok, fix or unknown. Each
@@ -70,10 +70,10 @@ went up as S17 and E23 and are closed.
   fix→ok`); hidden `agora draft sweep RULE [REPO...]` prints one prompt per repository to fix,
   for agent sessions to carry out. [Habits and reasons](docs/practice.md). First sweep waiting:
   `test-files` in Confustudio (58 files) once its ledger batches land, since ledger rows name
-  test files; Ludwig (93) any time. *Next:* `agora sessions` adds each session's context per
-  request (first, mean, peak) and the share of tool output by kind, so a change to the habits is
-  measured, not guessed; the goal is half the tokens per finished step. Gate B then writes the
-  rules as data and a JSON shape.
+  test files; Ludwig (93) any time. `agora sessions` measures first, mean and peak
+  request input and the share of tool text by kind. Compare tokens per finished step on
+  comparable work. The goal is to halve them. *Next:* Keep reads inside each repository,
+  put the rules in one table and write the Gate B contract for private JSON output.
 - **E14. Formats on the map** (gear 3). The configuration declares `formats`, each with an
   `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids). They become parts of kind
   `format` with `writes` and `reads` edges in `show`, `map --json` and `draw`; `check` warns on

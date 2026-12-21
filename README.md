@@ -132,7 +132,9 @@ Only enable this for workspaces whose full inventory may be shared.
 
 `agora sessions` reads the session records coding agents keep on disk, from folders you name
 under `sessions`. Before asking it counts files and bytes. With permission it parses complete
-records locally and counts activity, tool inputs and mapped file paths. Only `agora sessions --waits`
+records locally and counts activity, tool inputs and mapped file paths. It reports first, mean
+and peak input tokens per request, including cache reads and writes. It measures each tool
+kind's share of result text in bytes and discards the text. Only `agora sessions --waits`
 checks shell command text for waits, for that run alone. Only `y` or `yes` grants; the grant and its date go to `sessions-grants.json` in the state
 folder, and `agora sessions forget` takes it back. Grants use the resolved directory. A changed
 link target or an old grant stored under an alias can require a new grant. Overlapping folders

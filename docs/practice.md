@@ -18,6 +18,15 @@ rule has a reason and, where we have one, a number from our own machines. `agora
   workspace with 109 test binaries the first run took 79 s and the next 45 s.
 - **Loud tests fill the context.** agora's tests print 24 KB a run; with `-q`, 3.6 KB.
 
+## Measuring a session
+
+Use `agora sessions` on a granted folder. Compare similar finished steps. Divide total input
+and output tokens by steps finished, including the cost of helpers. A high first request
+points to startup instructions. A large gap between first and peak suggests checking the
+largest sources of tool text. The shares measure UTF-8 bytes, a guide to where to look.
+A session with missing input counts reports how many requests were measured. The command
+keeps no history. See [the JSON fields](json.md#agora-sessions---json-v-1).
+
 ## The rules `draft practice` reads
 
 | Rule | Ok when | Why |

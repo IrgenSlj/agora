@@ -1,6 +1,9 @@
 repo  started      active  requests  tokens in    out  compact  helpers
 fx    12-16 09:00    0h01         4        86k    410        1        1
+  context in tokens  first 40010  mean 21505  peak 40010
+  tool text  18 bytes  Bash 100%
 fx    12-16 14:00    0h00         1        12k     80        0        0
+  context in tokens  first 12320  mean 12320  peak 12320
 fx    12-16 09:00  1 command waited on CI or slept 10 s or more
 fx    12-16 09:00  1 file read a third time with no edit between
 fx    12-16 09:00  1 effort change, which voids the prompt cache

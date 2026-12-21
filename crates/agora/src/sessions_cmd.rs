@@ -206,6 +206,7 @@ fn notice(folder: &Path, found: Option<(usize, u64)>) -> String {
         "agora sessions reads the agent session records in\n  {}\n  {found}\n\
          It lists file sizes before asking. With permission it parses full records locally.\n\
          It counts session activity, models, tokens, tools, skills and mapped file paths.\n\
+         It measures tool result text in bytes and discards the text.\n\
          Only --waits checks shell command text for waits, for one run only.\n\
          It keeps only your answer and sends nothing anywhere.\n",
         folder.display()
@@ -245,7 +246,37 @@ fn totals(s: &Session) -> (u64, u64, u64) {
     })
 }
 
-/// One row per session, then what was dropped or not read.
+/// Show input per request separately from the total sent across all requests.
+fn measurements(s: &Session, requests: u64) -> String {
+    let mut out = match &s.context {
+        Some(c) => {
+            let coverage = if c.requests == requests {
+                String::new()
+            } else {
+                format!(" ({} of {requests} requests)", c.requests)
+            };
+            format!(
+                "  context in tokens{coverage}  first {}  mean {}  peak {}\n",
+                c.first, c.mean, c.peak
+            )
+        }
+        None => "  context unmeasured\n".into(),
+    };
+    let total: u64 = s.tool_output_bytes.values().sum();
+    if total > 0 {
+        out.push_str(&format!("  tool text  {total} bytes"));
+        let mut kinds: Vec<_> = s.tool_output_bytes.iter().collect();
+        kinds.sort_by_key(|(_, bytes)| std::cmp::Reverse(**bytes));
+        for (kind, bytes) in kinds {
+            let share = *bytes as f64 * 100.0 / total as f64;
+            out.push_str(&format!("  {kind} {share:.0}%"));
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// One summary per session, then what was dropped or not read.
 fn render_text(scan: &Scan) -> String {
     let w = scan
         .sessions
@@ -270,6 +301,7 @@ fn render_text(scan: &Scan) -> String {
             s.compactions,
             s.helpers,
         ));
+        out.push_str(&measurements(s, requests));
     }
     out.push_str(&render_checks(scan, w));
     let other: u64 = scan.other_types.values().sum();
@@ -360,6 +392,19 @@ fn render_json(scan: &Scan, waits: bool) -> String {
                                 .with("effort_changes", s.effort_changes),
                         ),
                     )
+                    .with(
+                        "context",
+                        s.context.as_ref().map_or(Value::Null, |c| {
+                            Value::Object(
+                                Object::new()
+                                    .with("requests", c.requests)
+                                    .with("first", c.first)
+                                    .with("mean", c.mean)
+                                    .with("peak", c.peak),
+                            )
+                        }),
+                    )
+                    .with("tool_output_bytes", counts(&s.tool_output_bytes))
                     .with("tools", counts(&s.tools))
                     .with("skills", counts(&s.skills))
                     .with("groups", groups),

@@ -178,3 +178,67 @@ fn concurrent_revocations_preserve_both_answers() {
     let text = std::fs::read_to_string(file).unwrap();
     assert!(!text.contains("today"));
 }
+
+#[test]
+fn sessions_measure_context_and_tool_text_without_echoing_results() {
+    use agora_model::agora_json::{self, Value};
+    let (records, config, state) = sessions_setup("sessions-metrics");
+    let file = records.join("proj-a/s2.jsonl");
+    let mut lines = std::fs::read_to_string(&file).unwrap();
+    lines.push_str(concat!(
+        r#"{"type":"assistant","sessionId":"s2-second-session","requestId":"early","timestamp":"2026-12-16T14:00:01.000Z","message":{"usage":{"input_tokens":10}}}"#, "\n",
+        r#"{"type":"assistant","sessionId":"s2-second-session","requestId":"missing","message":{"usage":{"output_tokens":5}}}"#, "\n",
+        r#"{"type":"user","sessionId":"s2-second-session","message":{"content":[{"type":"tool_result","tool_use_id":"t10","content":[{"type":"text","text":"ø"},{"type":"image","text":"IGNORED"}]},{"type":"tool_result","tool_use_id":"t15","content":"HIDDEN"}]}}"#, "\n",
+    ));
+    std::fs::write(file, lines).unwrap();
+    let allow = records.to_str().unwrap();
+    let result = run(
+        &config,
+        Some(&state),
+        &["sessions", "--allow", allow, "--json"],
+    );
+    let table = run(&config, Some(&state), &["sessions", "--allow", allow]);
+    for out in [&result, &table] {
+        assert!(out.status.success());
+        for stream in [&out.stdout, &out.stderr] {
+            let body = text(stream);
+            assert!(!body.contains("HIDDEN") && !body.contains("IGNORED"));
+        }
+    }
+    let report = agora_json::parse_bytes(&result.stdout).unwrap();
+    let s = &report.get("sessions").unwrap().as_array().unwrap()[1];
+    let expected =
+        agora_json::parse(r#"{"requests":2,"first":10,"mean":6165,"peak":12320}"#).unwrap();
+    assert_eq!(s.get("context"), Some(&expected));
+    let bytes = s.get("tool_output_bytes").unwrap();
+    assert_eq!(bytes.get("Read").and_then(Value::as_u64), Some(2));
+    assert_eq!(bytes.get("Bash").and_then(Value::as_u64), Some(6));
+    let table = text(&table.stdout);
+    assert!(
+        table.contains("Read 25%") && table.contains("Bash 75%"),
+        "{table}"
+    );
+    assert!(!state.join("sessions-grants.json").exists());
+}
+
+#[test]
+fn sessions_use_fixed_output_labels_and_distinguish_unknown_context_from_zero() {
+    use agora_model::agora_json::{self, Value};
+    let (records, config, state) = sessions_setup("sessions-partial");
+    let file = records.join("proj-a/s2.jsonl");
+    let records_text = std::fs::read_to_string(&file).unwrap();
+    let start = records_text.lines().next().unwrap();
+    std::fs::write(file, format!("{start}\n{}", r#"{"type":"user","sessionId":"s2-second-session","message":{"content":[{"type":"tool_result","tool_use_id":"u","content":"abc"},{"type":"tool_result","tool_use_id":"orphan","content":"x"}]}}
+{"type":"assistant","sessionId":"s2-second-session","message":{"content":[{"type":"tool_use","id":"u","name":"odd\u001b[0m"}]}}"#)).unwrap();
+    grant(&state, &records);
+    let json = run(&config, Some(&state), &["sessions", "--json"]);
+    let report = agora_json::parse_bytes(&json.stdout).unwrap();
+    let s = &report.get("sessions").unwrap().as_array().unwrap()[1];
+    assert_eq!(s.get("context"), Some(&Value::Null));
+    let bytes = s.get("tool_output_bytes").unwrap();
+    assert_eq!(bytes.get("Other").and_then(Value::as_u64), Some(3));
+    assert_eq!(bytes.get("Unmatched").and_then(Value::as_u64), Some(1));
+    let table = run(&config, Some(&state), &["sessions"]);
+    let table = text(&table.stdout);
+    assert!(!table.contains("odd") && table.contains("Other 75%"));
+}

@@ -16,6 +16,15 @@
         "rereads": 1,
         "effort_changes": 1
       },
+      "context": {
+        "requests": 4,
+        "first": 40010,
+        "mean": 21505,
+        "peak": 40010
+      },
+      "tool_output_bytes": {
+        "Bash": 18
+      },
       "tools": {
         "Agent": 1,
         "Bash": 2,
@@ -69,6 +78,13 @@
         "rereads": 0,
         "effort_changes": 0
       },
+      "context": {
+        "requests": 1,
+        "first": 12320,
+        "mean": 12320,
+        "peak": 12320
+      },
+      "tool_output_bytes": {},
       "tools": {
         "Bash": 1,
         "Edit": 1,

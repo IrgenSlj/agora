@@ -6,8 +6,11 @@
 //! written over several lines, each with a copy of the same usage, so usage counts once per
 //! request. A file stops at its first record from outside every mapped repository.
 
+mod metrics;
+
 use crate::RepoConfig;
 use agora_model::agora_json::{self, Value};
+pub use metrics::Context;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::io::BufRead;
@@ -56,6 +59,10 @@ pub struct Session {
     pub compactions: u64,
     /// Helper agents started.
     pub helpers: u64,
+    /// Context per request, absent when no request reports input.
+    pub context: Option<Context>,
+    /// UTF-8 bytes of tool result text by kind.
+    pub tool_output_bytes: BTreeMap<String, u64>,
     /// Calls per tool.
     pub tools: BTreeMap<String, u64>,
     /// Calls per skill.
@@ -140,13 +147,13 @@ impl std::error::Error for SessionError {}
 struct Acc {
     repo: String,
     stamps: Vec<u64>,
-    seen: HashSet<String>,
+    requests: metrics::Requests,
+    tool_output: metrics::ToolOutput,
     prompts: u64,
     compactions: u64,
     helper_ids: BTreeSet<String>,
     tools: BTreeMap<String, u64>,
     skills: BTreeMap<String, u64>,
-    groups: BTreeMap<(String, String, bool), Group>,
     reads: HashMap<(String, String), u32>,
     touched: BTreeMap<String, (u64, u64)>,
     waits: u64,
@@ -293,13 +300,10 @@ fn text<'v>(v: &'v Value, key: &str) -> Option<&'v str> {
     v.get(key).and_then(Value::as_str)
 }
 
-fn count(v: Option<&Value>) -> u64 {
-    v.and_then(Value::as_u64).unwrap_or(0)
-}
-
 /// Takes the names and counts from one record of a read type.
 fn take(acc: &mut Acc, kind: &str, record: &Value, inspect_waits: bool) {
-    if let Some(at) = text(record, "timestamp").and_then(seconds) {
+    let at = text(record, "timestamp").and_then(seconds);
+    if let Some(at) = at {
         acc.stamps.push(at);
     }
     let helper = record.get("isSidechain").and_then(Value::as_bool) == Some(true);
@@ -313,15 +317,14 @@ fn take(acc: &mut Acc, kind: &str, record: &Value, inspect_waits: bool) {
                 acc.compactions += 1;
             }
         }
-        "user" => {
-            let typed = message
-                .and_then(|m| m.get("content"))
-                .and_then(Value::as_str);
-            if !helper && typed.is_some() {
-                acc.prompts += 1;
-            }
-        }
-        _ => take_reply(acc, record, message, helper, inspect_waits),
+        "user" => match message.and_then(|m| m.get("content")) {
+            Some(Value::String(_)) if !helper => acc.prompts += 1,
+            Some(Value::Array(blocks)) => acc
+                .tool_output
+                .results(text(record, "agentId").unwrap_or(""), blocks),
+            _ => {}
+        },
+        _ => take_reply(acc, record, message, helper, inspect_waits, at),
     }
 }
 
@@ -331,6 +334,7 @@ fn take_reply(
     message: Option<&Value>,
     helper: bool,
     inspect_waits: bool,
+    at: Option<u64>,
 ) {
     let Some(message) = message else { return };
     if let Some(blocks) = message.get("content").and_then(Value::as_array) {
@@ -339,6 +343,8 @@ fn take_reply(
                 continue;
             }
             let name = tool_name(text(b, "name").unwrap_or("?"));
+            acc.tool_output
+                .register(text(record, "agentId").unwrap_or(""), b, &name);
             watch_tool(acc, record, &name, b.get("input"), inspect_waits);
             if name == "Skill" {
                 let skill = b.get("input").and_then(|i| text(i, "skill")).unwrap_or("?");
@@ -347,36 +353,15 @@ fn take_reply(
             *acc.tools.entry(name).or_default() += 1;
         }
     }
-    let request = text(record, "requestId").or_else(|| text(message, "id"));
-    if let Some(r) = request
-        && !acc.seen.insert(r.to_string())
-    {
+    if !acc.requests.record(record, message, helper, at) {
         return;
     }
-    let model = text(message, "model").unwrap_or("?").to_string();
     if let Some(e) = text(record, "effort").filter(|_| !helper) {
         if acc.effort.as_deref().is_some_and(|last| last != e) {
             acc.effort_changes += 1;
         }
         acc.effort = Some(e.to_string());
     }
-    let effort = text(record, "effort").unwrap_or("default").to_string();
-    let g = acc
-        .groups
-        .entry((model.clone(), effort.clone(), helper))
-        .or_insert_with(|| Group {
-            model,
-            effort,
-            helper,
-            ..Group::default()
-        });
-    let usage = message.get("usage");
-    let field = |k: &str| count(usage.and_then(|u| u.get(k)));
-    g.requests += 1;
-    g.input += field("input_tokens");
-    g.output += field("output_tokens");
-    g.cache_read += field("cache_read_input_tokens");
-    g.cache_write += field("cache_creation_input_tokens");
 }
 
 /// Tools served by an outside server are counted per server: `mcp__srv__tool` becomes `mcp:srv`.
@@ -403,6 +388,7 @@ fn session(id: String, mut acc: Acc) -> Session {
         .map(|w| w[1] - w[0])
         .filter(|gap| *gap < IDLE_SECS)
         .sum();
+    let (groups, context) = acc.requests.finish();
     Session {
         id,
         repo: acc.repo,
@@ -412,9 +398,11 @@ fn session(id: String, mut acc: Acc) -> Session {
         prompts: acc.prompts,
         compactions: acc.compactions,
         helpers: acc.helper_ids.len() as u64,
+        context,
+        tool_output_bytes: acc.tool_output.finish(),
         tools: acc.tools,
         skills: acc.skills,
-        groups: acc.groups.into_values().collect(),
+        groups,
         waits: acc.waits,
         rereads: acc.rereads,
         effort_changes: acc.effort_changes,
@@ -632,6 +620,28 @@ mod tests {
             (g.model.as_str(), g.effort.as_str(), g.helper),
             ("m1", "high", false)
         );
+    }
+
+    #[test]
+    fn late_usage_and_explicit_zero_each_measure_one_request() {
+        let s = read(&[
+            r#"{"type":"assistant","cwd":"/w/app","requestId":"r","message":{"model":"m"}}"#,
+            r#"{"type":"assistant","requestId":"r","message":{"usage":{"input_tokens":0}}}"#,
+            r#"{"type":"assistant","requestId":"r","message":{"usage":{"input_tokens":0}}}"#,
+            r#"{"type":"assistant","requestId":"r","agentId":"h","isSidechain":true,"message":{"usage":{"cache_read_input_tokens":9}}}"#,
+        ]);
+        let session = &s.sessions[0];
+        assert_eq!(
+            session.context,
+            Some(Context {
+                requests: 2,
+                first: 0,
+                mean: 4,
+                peak: 9
+            })
+        );
+        assert_eq!(session.groups.len(), 2);
+        assert!(session.groups.iter().all(|g| g.requests == 1));
     }
 
     #[test]
