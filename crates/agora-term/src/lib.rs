@@ -9,6 +9,7 @@ mod find;
 mod format;
 mod home;
 mod matrix;
+mod neon;
 mod part;
 mod screens;
 mod stack;
@@ -28,6 +29,8 @@ pub use status::render_status;
 pub struct Style {
     /// Use the terminal's own colour palette.
     pub colour: bool,
+    /// The terminal takes 24-bit colour, for the neon wordmark. Counts only with `colour`.
+    pub truecolor: bool,
     /// Use `+ - |` and ASCII glyphs.
     pub ascii: bool,
     /// Width in columns.
@@ -529,6 +532,7 @@ pub(crate) mod tests {
     pub(crate) fn style() -> Style {
         Style {
             colour: false,
+            truecolor: false,
             ascii: false,
             width: 100,
         }

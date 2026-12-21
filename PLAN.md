@@ -73,13 +73,6 @@ up as S17 and E23 and are closed.
 The neon theme and both audiences carry through every new view. Project public data before
 computing geometry. See [the presentation trial](docs/presentations.md#acceptance-trial).
 
-- **S19. Wordmark** (gear 2, then 3). AGORA in two layers: solid letters, and a curved neon
-  outline on top, each outline in the next letter's colour; SOFTWARE FACTORY below. On the home
-  screen with truecolor only, and embedded in every `draw` page's header with no network
-  request. The typeface is the owner's own, under the SIL Open Font License, which travels with
-  it. *Done when* the home screen's golden shows it, plain output gives the name as text, and a
-  page with it makes no request. *Draw half built:* `scripts/wordmark.py` draws the SVG from the
-  Confu sources; every page's header carries it. Left: the terminal art, from the same script.
 - **S15. Cube in draw** (gear 2, then 3; S11 up on 2026-12-21). `agora draw --cube [--view SPEC]`,
   rewritten from the sketch: layout and names in Rust from the spec, the viewer as
   `docs/architecture.md` describes it under Views, the theme's variables, a golden for the
@@ -188,6 +181,9 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **S19. Wordmark.** AGORA from the Confu sources: inline SVG in every page's header; on the
+  home screen, neon pixels on a truecolor terminal, the block logo on other colour terminals,
+  the name as text in plain output. One script, `scripts/wordmark.py`, draws both.
 - **S18. Slides.** `agora draw --slides`: title, shape, a sheet per repository, one journey; no
   script; goldens for the fixture and the public deck; `slides.html` on the deploy.
 - **E14. Formats on the map.** The configuration's `formats` become `format:ID@V` parts with

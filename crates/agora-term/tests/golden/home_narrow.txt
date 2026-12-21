@@ -1,13 +1,7 @@
-     ▄       ▄▄▄█▄▄      ▄▄██▄▄   ████████▄▄      ▄
-    ██▄    ▄████████▄  ▄████████▄ ██████████     ██▄
-   ████▄   █████       ██████████ █████████▀    ████▄
-  ██████▄  █████▄▄███  ██████████ ████▄▄       ██████▄
- ████████▄  ████████▀   ▀███████▀ ███████▄    ████████▄
-▀▀▀▀▀▀▀▀▀▀    ▀▀▀▀        ▀▀▀▀    ▀▀▀▀▀▀▀▀▀▀ ▀▀▀▀▀▀▀▀▀▀
-MAP · CHECK · DRAW
-Rust workspaces across repositories.
-Reads every repo, changes none.
-version 0.1.0
+         MAP · CHECK · DRAW
+AGORA    Rust workspaces across repositories.
+         Reads every repo, changes none.
+         version 0.1.0
 
 3 repos   7 crates   4 labelled   1 described   1 layer violation
 

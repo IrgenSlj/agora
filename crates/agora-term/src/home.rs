@@ -2,21 +2,40 @@
 
 use super::*;
 
-/// The home screen: wordmark, counts, status table, next steps and footer.
+/// The home screen: wordmark, counts, status table, next steps and footer. The wordmark is
+/// neon on a truecolor terminal wide enough for it, solid blocks on other colour terminals,
+/// and the name as text in plain output.
 pub fn render_home(graph: &Graph, summary: &ScanSummary, style: &Style) -> String {
+    if !style.colour || style.ascii {
+        return render_home_with(graph, summary, style, &["AGORA"]);
+    }
+    if style.truecolor && neon::width() <= style.width {
+        return home_screen(graph, summary, style, &neon::board(), neon::width());
+    }
     render_home_with(graph, summary, style, &LOGO)
 }
 
+/// The home screen with a logo of plain lines, painted bright.
 fn render_home_with(graph: &Graph, summary: &ScanSummary, style: &Style, logo: &[&str]) -> String {
+    let logo_w = logo.iter().map(|l| len(l)).max().unwrap_or(0);
+    let painted: Vec<String> = logo
+        .iter()
+        .map(|l| style.paint(Tone::Bright, &pad(l, logo_w)))
+        .collect();
+    home_screen(graph, summary, style, &painted, logo_w)
+}
+
+/// The home screen around a painted logo whose lines are `logo_w` columns wide.
+fn home_screen(
+    graph: &Graph,
+    summary: &ScanSummary,
+    style: &Style,
+    logo: &[String],
+    logo_w: usize,
+) -> String {
     let t = totals(graph);
     let mut out = String::new();
 
-    let logo_lines: Vec<&str> = if style.ascii {
-        vec!["AGORA"]
-    } else {
-        logo.to_vec()
-    };
-    let logo_w = logo_lines.iter().map(|l| len(l)).max().unwrap_or(0);
     let side: Vec<Cell> = vec![
         cell(
             &format!("MAP {s} CHECK {s} DRAW", s = style.sep()),
@@ -28,16 +47,15 @@ fn render_home_with(graph: &Graph, summary: &ScanSummary, style: &Style, logo: &
     ];
     let side_w = side.iter().map(|c| len(&c.0)).max().unwrap_or(0);
     if logo_w + 4 + side_w <= style.width {
-        let rows = logo_lines.len().max(side.len());
-        let logo_top = (rows - logo_lines.len()) / 2;
+        let rows = logo.len().max(side.len());
+        let logo_top = (rows - logo.len()) / 2;
         let side_top = (rows - side.len()) / 2;
         for row in 0..rows {
-            let l = row
+            let mut line = row
                 .checked_sub(logo_top)
-                .and_then(|i| logo_lines.get(i))
-                .copied()
-                .unwrap_or("");
-            let mut line = style.paint(Tone::Bright, &pad(l, logo_w));
+                .and_then(|i| logo.get(i))
+                .cloned()
+                .unwrap_or_else(|| " ".repeat(logo_w));
             if let Some(c) = row.checked_sub(side_top).and_then(|i| side.get(i)) {
                 line.push_str("    ");
                 line.push_str(&style.paint(c.1, &c.0));
@@ -46,8 +64,8 @@ fn render_home_with(graph: &Graph, summary: &ScanSummary, style: &Style, logo: &
             out.push('\n');
         }
     } else {
-        for l in &logo_lines {
-            out.push_str(&style.paint(Tone::Bright, l));
+        for l in logo {
+            out.push_str(l.trim_end());
             out.push('\n');
         }
         for c in &side {
@@ -171,6 +189,54 @@ mod tests {
         let out = render_home(&graph(), &summary(), &st);
         assert!(out.is_ascii());
         golden("home_ascii.txt", &out);
+    }
+
+    #[test]
+    fn home_neon_golden() {
+        let st = Style {
+            colour: true,
+            truecolor: true,
+            ..style()
+        };
+        golden("home_neon.txt", &render_home(&graph(), &summary(), &st));
+    }
+
+    #[test]
+    fn home_picks_its_wordmark_by_terminal() {
+        let s = summary();
+        let home = |st: Style| render_home(&graph(), &s, &st);
+        let first = |st: Style| home(st).lines().next().unwrap_or("").to_string();
+        // Plain output gives the name as text.
+        assert!(
+            home(style())
+                .lines()
+                .any(|l| l.starts_with("AGORA    Rust"))
+        );
+        let colour = Style {
+            colour: true,
+            ..style()
+        };
+        assert!(first(colour).contains(LOGO[0]));
+        // Truecolor draws the neon board, unless it does not fit.
+        let neon = Style {
+            truecolor: true,
+            ..colour
+        };
+        assert!(first(neon).contains("\x1b[38;2;") && first(neon).contains('▀'));
+        let narrow = Style { width: 80, ..neon };
+        assert!(first(narrow).contains(LOGO[0]));
+        // Wide enough, the side text sits beside the board.
+        let wide = Style { width: 130, ..neon };
+        let out = home(wide);
+        let beside = out.lines().find(|l| l.contains("MAP")).unwrap_or("");
+        assert!(beside.contains('▀'));
+        // Without colour, truecolor changes nothing.
+        let off = Style {
+            colour: false,
+            truecolor: true,
+            ..style()
+        };
+        assert_eq!(home(off), home(style()));
     }
 
     #[test]

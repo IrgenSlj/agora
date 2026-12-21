@@ -109,7 +109,10 @@ top, inset and leaning left, glowing and flickering (still when the reader asks 
 motion), and SOFTWARE FACTORY as the line alone; drawn from the typeface sources by
 `scripts/wordmark.py` into `crates/agora-draw/src/wordmark.svg` (generated; the licence notice
 travels in its first line). Its letter colours are the `wordmark` entry of `theme.json`.
-The terminal uses the corresponding standard colour slots. Pipes remain plain.
+The terminal uses the corresponding standard colour slots. Pipes remain plain. On the home
+screen a truecolor terminal (`COLORTERM`) shows the same wordmark as neon pixels, two a cell,
+from `crates/agora-term/src/wordmark.txt` (drawn by the same script, notice first); other
+colour terminals show the block logo, and plain output the name as text.
 
 A single dependency pair produces one graph edge even if declared more than once. Forward and
 reverse adjacency lists support queries. Two iterative passes group mutually dependent packages

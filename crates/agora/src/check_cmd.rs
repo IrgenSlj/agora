@@ -70,6 +70,7 @@ mod tests {
     fn style() -> Style {
         Style {
             colour: false,
+            truecolor: false,
             ascii: false,
             width: 100,
         }

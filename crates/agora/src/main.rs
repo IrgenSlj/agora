@@ -460,9 +460,15 @@ fn style_of(args: &Args) -> Style {
         .unwrap_or(120);
     Style {
         colour,
+        truecolor: full_colour(env("COLORTERM").as_deref()),
         ascii: args.ascii,
         width,
     }
+}
+
+/// Whether the terminal says it takes 24-bit colour, as `COLORTERM` does by convention.
+fn full_colour(colorterm: Option<&str>) -> bool {
+    matches!(colorterm, Some("truecolor" | "24bit"))
 }
 
 /// Colour on a terminal, or through a pipe when `CLICOLOR_FORCE` asks. A flag,
@@ -874,7 +880,7 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMANDS, Flag, wants_colour};
+    use super::{COMMANDS, Flag, full_colour, wants_colour};
 
     #[test]
     fn every_flag_has_a_command_and_every_command_one_row() {
@@ -899,5 +905,13 @@ mod tests {
         assert!(!wants_colour(true, false, false, true, false));
         assert!(!wants_colour(false, false, true, true, false));
         assert!(!wants_colour(false, true, false, false, true));
+    }
+
+    #[test]
+    fn full_colour_comes_from_colorterm() {
+        assert!(full_colour(Some("truecolor")));
+        assert!(full_colour(Some("24bit")));
+        assert!(!full_colour(Some("256")));
+        assert!(!full_colour(None));
     }
 }
