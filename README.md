@@ -137,8 +137,9 @@ checks shell command text for waits, for that run alone. Only `y` or `yes` grant
 folder, and `agora sessions forget` takes it back. Grants use the resolved directory. A changed
 link target or an old grant stored under an alias can require a new grant. Overlapping folders
 count each resolved record file once. Without a terminal it refuses, unless
-`--allow FOLDER` grants that folder for one run. Sessions from outside your mapped repositories
-are dropped, and the summaries are never stored or sent.
+`--allow FOLDER` grants that folder for one run. Reading a file stops at an invalid or unmapped working
+directory. Paths containing `..` cannot establish a match, even for file activity. Summaries
+are never stored or sent.
 
 `agora show --spend` and `agora draw --spend` add a SPEND row to each card: the reads and edits
 agents made in that crate's files, and in how many sessions. They read granted folders only and

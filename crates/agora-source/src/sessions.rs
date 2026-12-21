@@ -77,7 +77,7 @@ pub struct Scan {
     pub sessions: Vec<Session>,
     /// Files opened.
     pub files: u64,
-    /// Files dropped at their first record because it came from outside the mapped repositories.
+    /// Files stopped at an invalid or unmapped working directory.
     pub unmapped_files: u64,
     /// Lines that were not JSON objects.
     pub bad_lines: u64,
@@ -198,6 +198,17 @@ impl<'a> Reader<'a> {
             self.scan.bad_lines += 1;
             return Next::More;
         };
+        // A working directory limits the whole file, even on an unfamiliar record.
+        let mapped = match record.get("cwd") {
+            Some(cwd) => {
+                let Some(repo) = cwd.as_str().and_then(|path| self.repo_of(path)) else {
+                    self.scan.unmapped_files += 1;
+                    return Next::Stop;
+                };
+                Some(repo)
+            }
+            None => None,
+        };
         let Some(kind) = record.get("type").and_then(Value::as_str) else {
             self.scan.bad_lines += 1;
             return Next::More;
@@ -209,36 +220,36 @@ impl<'a> Reader<'a> {
         let id = text(&record, "sessionId")
             .unwrap_or(fallback_id)
             .to_string();
-        let repo = match text(&record, "cwd") {
-            Some(cwd) => match self.repo_of(cwd) {
-                Some(r) => r.to_string(),
-                None => {
-                    self.scan.unmapped_files += 1;
-                    return Next::Stop;
-                }
-            },
-            None => match self.sessions.get(&id) {
-                Some(acc) => acc.repo.clone(),
+        let acc = match mapped {
+            Some(repo) => self.sessions.entry(id).or_insert_with(|| Acc {
+                repo: repo.to_owned(),
+                ..Acc::default()
+            }),
+            None => match self.sessions.get_mut(&id) {
+                Some(acc) => acc,
                 None => return Next::More,
             },
         };
-        let acc = self.sessions.entry(id).or_default();
-        if acc.repo.is_empty() {
-            acc.repo = repo;
-        }
         take(acc, kind, &record, self.inspect_waits);
         Next::More
     }
 
     /// The repository whose folder holds `cwd`; the deepest wins.
-    fn repo_of(&self, cwd: &str) -> Option<&str> {
+    fn repo_of(&self, cwd: &str) -> Option<&'a str> {
         self.repo_and_rest(cwd).map(|(r, _)| r)
     }
 
     /// The repository whose folder holds `path`, the deepest, and the rest of the path
     /// with `/` between its parts.
-    fn repo_and_rest(&self, path: &str) -> Option<(&str, String)> {
+    fn repo_and_rest(&self, path: &str) -> Option<(&'a str, String)> {
         let path = Path::new(plain(path));
+        // Records describe past paths. Never consult the filesystem to resolve them.
+        if path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            return None;
+        }
         let root = |r: &RepoConfig| PathBuf::from(plain(&r.path.to_string_lossy()));
         let (repo, root) = self
             .repos
@@ -634,6 +645,39 @@ mod tests {
         assert_eq!(s.other_types["ai-title"], 1);
         assert_eq!(s.bad_lines, 2);
         assert_eq!(s.sessions.len(), 1);
+    }
+
+    #[test]
+    fn parent_components_do_not_establish_repository_membership() {
+        let outside = REPLY.replace("/w/app/src", "/w/app/../other");
+        let s = read(&[&outside, REPLY]);
+        assert_eq!(s.unmapped_files, 1);
+        assert!(s.sessions.is_empty());
+    }
+
+    #[test]
+    fn touches_cannot_escape_through_a_parent_component() {
+        let outside = REPLY.replace("/w/app/a.rs", "/w/app/src/../../other/a.rs");
+        let s = read(&[&outside]);
+        assert!(s.touches.is_empty());
+    }
+
+    #[test]
+    fn even_an_unknown_record_can_end_an_unmapped_file() {
+        let s = read(&[r#"{"type":"elsewhere","cwd":"/w/other"}"#, REPLY]);
+        assert_eq!(s.unmapped_files, 1);
+        assert!(s.other_types.is_empty());
+        assert!(s.sessions.is_empty());
+    }
+
+    #[test]
+    fn a_malformed_working_directory_cannot_inherit_a_session() {
+        let s = read(&[
+            REPLY,
+            r#"{"type":"user","sessionId":"s1","cwd":false,"message":{"content":"x"}}"#,
+        ]);
+        assert_eq!(s.sessions[0].prompts, 0);
+        assert_eq!(s.unmapped_files, 1);
     }
 
     #[test]
