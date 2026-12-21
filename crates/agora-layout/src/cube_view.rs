@@ -1,0 +1,374 @@
+//! The cube on the page: four views, each one linear projection, and where names fit.
+//!
+//! Page units are world units times [`UNIT`]. A name is drawn at a fixed screen size
+//! ([`NAME_PX`]), so it fits its block only from some zoom on: the page shows it from there.
+//! A name that a block drawn later would cover is held back while that block is shown.
+
+use crate::cube::{Block, SIDE};
+
+/// Page units per world unit.
+pub const UNIT: f64 = 20.0;
+/// A name's size on screen, in pixels, whatever the zoom.
+pub const NAME_PX: f64 = 10.5;
+/// Room for callout names on each side of the cube, in world units.
+pub const NAME_ROOM: f64 = 17.0;
+/// Room above and below the cube, in world units.
+const EDGE: f64 = 3.0;
+/// How far x and y run sideways in the iso view: cos 30°.
+const C30: f64 = 0.866;
+/// How far x and y drop in the iso view.
+const KD: f64 = 0.36;
+
+/// Where the eye stands: the iso view, or one of three flat ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    /// From above and in front, at an angle: the whole cube.
+    Iso,
+    /// An elevation: the floors as lines, the strips side by side.
+    Front,
+    /// A section across the strips, seen from the side.
+    Side,
+    /// A plan, seen from above.
+    Top,
+}
+
+impl View {
+    /// Every view, in menu order.
+    pub const ALL: [View; 4] = [View::Iso, View::Front, View::Side, View::Top];
+
+    /// Its name in a view spec.
+    pub fn id(self) -> &'static str {
+        match self {
+            View::Iso => "iso",
+            View::Front => "front",
+            View::Side => "side",
+            View::Top => "top",
+        }
+    }
+
+    /// Where one unit of x, of y and of z goes on the page: [x.0, x.1, y.0, y.1, z.0, z.1].
+    pub fn axes(self) -> [f64; 6] {
+        match self {
+            View::Iso => [C30, KD, -C30, KD, 0.0, -1.0],
+            View::Front => [1.0, 0.0, 0.0, 0.0, 0.0, -1.0],
+            View::Side => [0.0, 0.0, -1.0, 0.0, 0.0, -1.0],
+            View::Top => [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+        }
+    }
+}
+
+/// A point on the page.
+pub type Point = (f64, f64);
+
+/// One view of the cube on a page: the cube's eight corners, with room around, set its size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Projection {
+    /// The view.
+    pub view: View,
+    /// The page's width.
+    pub width: f64,
+    /// The page's height.
+    pub height: f64,
+    /// The cube's projected left and right edges, before the shift onto the page.
+    left: f64,
+    right: f64,
+    /// The shift onto the page, in world units.
+    ox: f64,
+    oy: f64,
+}
+
+impl Projection {
+    /// The view on a page with room for callout names on both sides.
+    pub fn new(view: View) -> Projection {
+        let flat = flat(view);
+        let (mut x0, mut x1, mut y0, mut y1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+        for k in 0..8 {
+            let at = |bit: usize| if k & bit > 0 { SIDE } else { 0.0 };
+            let (a, b) = flat(at(1), at(2), at(4));
+            (x0, x1, y0, y1) = (x0.min(a), x1.max(a), y0.min(b), y1.max(b));
+        }
+        Projection {
+            view,
+            width: (x1 - x0 + 2.0 * NAME_ROOM) * UNIT,
+            height: (y1 - y0 + 2.0 * EDGE) * UNIT,
+            left: x0,
+            right: x1,
+            ox: NAME_ROOM - x0,
+            oy: EDGE - y0,
+        }
+    }
+
+    /// The page box around the cube alone, without the callouts' room: x, y, width, height.
+    pub fn cube_box(&self) -> [f64; 4] {
+        let x = (self.ox + self.left - EDGE) * UNIT;
+        [
+            x,
+            0.0,
+            (self.right - self.left + 2.0 * EDGE) * UNIT,
+            self.height,
+        ]
+    }
+
+    /// Where a point of the cube lands on the page.
+    pub fn at(&self, x: f64, y: f64, z: f64) -> Point {
+        let (a, b) = flat(self.view)(x, y, z);
+        ((self.ox + a) * UNIT, (self.oy + b) * UNIT)
+    }
+
+    /// The block's outline: the convex hull of its eight corners, counter-clockwise.
+    pub fn outline(&self, b: &Block) -> Vec<Point> {
+        let corner = |k: usize| {
+            let d = |bit: usize, len: f64| if k & bit > 0 { len } else { 0.0 };
+            self.at(b.x + d(1, b.side), b.y + d(2, b.side), b.z + d(4, b.height))
+        };
+        hull((0..8).map(corner).collect())
+    }
+
+    /// Where the block's name sits: the lid's centre, or the facing side's centre in an elevation.
+    pub fn anchor(&self, b: &Block) -> Point {
+        let half = b.side / 2.0;
+        match self.view {
+            View::Iso | View::Top => self.at(b.x + half, b.y + half, b.z + b.height),
+            View::Front => self.at(b.x + half, b.y + b.side, b.z + b.height / 2.0),
+            View::Side => self.at(b.x + b.side, b.y + half, b.z + b.height / 2.0),
+        }
+    }
+
+    /// How far back the block stands: on one floor, blocks are drawn far first.
+    fn depth(&self, b: &Block) -> f64 {
+        match self.view {
+            View::Iso => b.x + b.y,
+            View::Front => b.y,
+            View::Side => b.x,
+            View::Top => 0.0,
+        }
+    }
+
+    /// The zoom (screen pixels per page unit) from which a name of `chars` characters fits on
+    /// the block's named face: the lid in iso and plan, the facing side in the elevations.
+    pub fn name_zoom(&self, chars: usize, b: &Block) -> f64 {
+        let (w, t) = name_box(chars);
+        let (side, height) = (b.side * UNIT, b.height * UNIT);
+        match self.view {
+            // The largest box inside the lid's rhombus: w / width + t / height <= 1.
+            View::Iso => w / (2.0 * C30 * side) + t / (2.0 * KD * side),
+            View::Top => (w / (0.92 * side)).max(t / (0.92 * side)),
+            View::Front | View::Side => (w / (0.92 * side)).max(t / (0.92 * height)),
+        }
+    }
+
+    /// The order to draw blocks in: floor by floor, far first, then by index.
+    pub fn draw_order(&self, blocks: &[Block]) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..blocks.len()).collect();
+        order.sort_by(|&a, &b| {
+            let (p, q) = (&blocks[a], &blocks[b]);
+            p.floor
+                .cmp(&q.floor)
+                .then(self.depth(p).total_cmp(&self.depth(q)))
+                .then(a.cmp(&b))
+        });
+        order
+    }
+
+    /// Each block's name: the zoom from which it fits, and the floor and strip of every block
+    /// drawn later that covers it there. `chars` is each name's length in characters.
+    pub fn names(&self, blocks: &[Block], chars: &[usize]) -> Vec<Name> {
+        let order = self.draw_order(blocks);
+        let outlines: Vec<Vec<Point>> = blocks.iter().map(|b| self.outline(b)).collect();
+        let mut names: Vec<Name> = blocks
+            .iter()
+            .zip(chars)
+            .map(|(b, &n)| Name {
+                zoom: self.name_zoom(n, b),
+                covers: Vec::new(),
+            })
+            .collect();
+        for (r, &i) in order.iter().enumerate() {
+            let (cx, cy) = self.anchor(&blocks[i]);
+            let zoom = names[i].zoom;
+            let (w, t) = name_box(chars[i]);
+            let (half, up) = (w / zoom / 2.0, t / 2.0 / zoom);
+            let corners: Vec<Point> = [-half, 0.0, half]
+                .iter()
+                .flat_map(|&dx| [-up, up].map(|dy| (cx + dx, cy + dy)))
+                .collect();
+            for &j in &order[r + 1..] {
+                let key = (blocks[j].floor, blocks[j].strip);
+                if !names[i].covers.contains(&key)
+                    && corners.iter().any(|&q| inside(&outlines[j], q))
+                {
+                    names[i].covers.push(key);
+                }
+            }
+        }
+        names
+    }
+}
+
+/// Where a block's name shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Name {
+    /// The zoom from which it fits.
+    pub zoom: f64,
+    /// The floor and strip of every block that covers it, in draw order.
+    pub covers: Vec<(u8, usize)>,
+}
+
+/// A name's width and height on screen, in pixels.
+fn name_box(chars: usize) -> (f64, f64) {
+    (0.6 * NAME_PX * chars as f64 + 4.0, 1.15 * NAME_PX)
+}
+
+fn flat(view: View) -> impl Fn(f64, f64, f64) -> Point {
+    let a = view.axes();
+    move |x, y, z| {
+        (
+            x * a[0] + y * a[2] + z * a[4],
+            x * a[1] + y * a[3] + z * a[5],
+        )
+    }
+}
+
+/// The convex hull of points, counter-clockwise on the page (monotone chain).
+pub fn hull(mut points: Vec<Point>) -> Vec<Point> {
+    points.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let cross =
+        |o: Point, a: Point, b: Point| (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0);
+    let mut h: Vec<Point> = Vec::new();
+    for pass in 0..2 {
+        let start = h.len();
+        let mut add = |q: Point| {
+            while h.len() >= start + 2 && cross(h[h.len() - 2], h[h.len() - 1], q) <= 0.0 {
+                h.pop();
+            }
+            h.push(q);
+        };
+        if pass == 0 {
+            points.iter().copied().for_each(&mut add);
+        } else {
+            points.iter().rev().copied().for_each(&mut add);
+        }
+        h.pop();
+    }
+    h
+}
+
+/// Whether a point lies inside a convex hull, not on its edge: a small tolerance keeps a
+/// shared edge from counting.
+pub fn inside(hull: &[Point], q: Point) -> bool {
+    hull.len() >= 3
+        && (0..hull.len()).all(|k| {
+            let (a, b) = (hull[k], hull[(k + 1) % hull.len()]);
+            (b.0 - a.0) * (q.1 - a.1) - (b.1 - a.1) * (q.0 - a.0) > 0.5
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn block(floor: u8, strip: usize, x: f64, y: f64, side: f64, height: f64) -> Block {
+        let z = f64::from(floor) * crate::cube::floor_gap();
+        Block {
+            floor,
+            strip,
+            x,
+            y,
+            z,
+            side,
+            height,
+        }
+    }
+
+    #[test]
+    fn every_view_holds_the_cube_inside_its_page() {
+        for view in View::ALL {
+            let p = Projection::new(view);
+            for k in 0..8 {
+                let at = |bit: usize| if k & bit > 0 { SIDE } else { 0.0 };
+                let (x, y) = p.at(at(1), at(2), at(4));
+                assert!(
+                    x >= 0.0 && x <= p.width && y >= 0.0 && y <= p.height,
+                    "{view:?}"
+                );
+                let [bx, by, bw, bh] = p.cube_box();
+                assert!(
+                    x >= bx && x <= bx + bw && y >= by && y <= by + bh,
+                    "{view:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn each_view_moves_the_axes_its_own_way() {
+        let iso = Projection::new(View::Iso);
+        let (o, x) = (iso.at(0.0, 0.0, 0.0), iso.at(1.0, 0.0, 0.0));
+        assert!(((x.0 - o.0) - C30 * UNIT).abs() < 1e-9 && ((x.1 - o.1) - KD * UNIT).abs() < 1e-9);
+        let up = iso.at(0.0, 0.0, 1.0);
+        assert_eq!((up.0, up.1 + UNIT), o);
+        let top = Projection::new(View::Top);
+        assert_eq!(top.at(3.0, 4.0, 0.0), top.at(3.0, 4.0, 5.0));
+        let front = Projection::new(View::Front);
+        assert_eq!(front.at(3.0, 0.0, 2.0), front.at(3.0, 9.0, 2.0));
+        let side = Projection::new(View::Side);
+        assert_eq!(side.at(0.0, 3.0, 2.0), side.at(9.0, 3.0, 2.0));
+    }
+
+    #[test]
+    fn a_hull_keeps_the_outer_points_counter_clockwise() {
+        let h = hull(vec![
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (5.0, 5.0),
+            (10.0, 10.0),
+            (0.0, 10.0),
+        ]);
+        assert_eq!(h.len(), 4);
+        assert!(!h.contains(&(5.0, 5.0)));
+        assert!(inside(&h, (5.0, 5.0)));
+        assert!(!inside(&h, (20.0, 5.0)));
+        assert!(!inside(&h, (5.0, 0.0)), "a point on the edge is not inside");
+    }
+
+    #[test]
+    fn a_longer_name_needs_more_zoom_and_a_bigger_face_less() {
+        let p = Projection::new(View::Iso);
+        let b = block(0, 0, 1.0, 1.0, 4.0, 1.0);
+        assert!(p.name_zoom(12, &b) > p.name_zoom(4, &b));
+        let big = block(0, 0, 1.0, 1.0, 8.0, 1.0);
+        assert!(p.name_zoom(12, &big) < p.name_zoom(12, &b));
+        let front = Projection::new(View::Front);
+        let tall = block(0, 0, 1.0, 1.0, 4.0, 2.5);
+        assert!(front.name_zoom(4, &tall) < front.name_zoom(4, &b));
+    }
+
+    #[test]
+    fn blocks_are_drawn_floor_by_floor_far_first() {
+        let blocks = [
+            block(1, 0, 0.0, 0.0, 1.0, 1.0),
+            block(0, 0, 5.0, 5.0, 1.0, 1.0),
+            block(0, 0, 1.0, 1.0, 1.0, 1.0),
+        ];
+        assert_eq!(Projection::new(View::Iso).draw_order(&blocks), [2, 1, 0]);
+        assert_eq!(Projection::new(View::Top).draw_order(&blocks), [1, 2, 0]);
+    }
+
+    #[test]
+    fn a_name_waits_for_the_blocks_in_front_of_it() {
+        // Two blocks on floor 2: the second stands in front of the first and hides its lid.
+        let blocks = [
+            block(2, 0, 5.0, 5.0, 2.0, 0.5),
+            block(2, 1, 6.5, 6.5, 4.0, 2.5),
+        ];
+        let names = Projection::new(View::Iso).names(&blocks, &[6, 6]);
+        assert_eq!(names[0].covers, [(2, 1)]);
+        assert!(names[1].covers.is_empty());
+        let apart = [
+            block(2, 0, 1.0, 1.0, 2.0, 0.5),
+            block(2, 1, 30.0, 1.0, 2.0, 0.5),
+        ];
+        let names = Projection::new(View::Iso).names(&apart, &[6, 6]);
+        assert!(names.iter().all(|n| n.covers.is_empty()));
+    }
+}

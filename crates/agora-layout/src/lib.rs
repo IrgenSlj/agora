@@ -1,11 +1,15 @@
-//! The stack layout: parts placed by layer and repository.
+//! Layouts: the stack (parts placed by layer and repository), the cube and the matrix.
 #![forbid(unsafe_code)]
 
 use agora_graph::Graph;
 use agora_model::NodeId;
 use std::collections::BTreeMap;
 
+mod cube;
+mod cube_view;
 mod matrix;
+pub use cube::{Block, Cube, CubeLayout, FLOORS, Group, MIX, Part, Role, SIDE, Size, floor_gap};
+pub use cube_view::{NAME_PX, NAME_ROOM, Name, Point, Projection, UNIT, View, hull, inside};
 pub use matrix::{Mark, Matrix};
 
 /// One layer across all repositories.
