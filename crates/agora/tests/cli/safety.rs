@@ -672,3 +672,38 @@ fn home_policy_is_explicit_and_keeps_privacy_and_input_failures() {
     assert!(report.contains("privacy.environment-file") && report.contains("\"fail\": 1"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn practice_skips_linked_workflow_and_test_ancestors() {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    let dir = scratch("practice-links");
+    let root = workspace(&dir, "repo", "app", "go");
+    let external = dir.join("external");
+    fs::create_dir_all(external.join("workflows")).unwrap();
+    fs::write(external.join("workflows/outside.yml"), "on: push\n").unwrap();
+    fs::write(external.join("main.rs"), "fn main() {}").unwrap();
+    symlink(&external, root.join(".github")).unwrap();
+    fs::create_dir_all(root.join("tests")).unwrap();
+    symlink(&external, root.join("tests/linked")).unwrap();
+    let config = config_of(&dir, &[("example", &root, false)]);
+    let out = run(&config, None, &["draft", "practice"]);
+    assert!(out.status.success(), "{out:?}");
+    let body = text(&out.stdout);
+    assert!(
+        !body.contains("outside.yml") && body.contains("no CI workflows"),
+        "{body}"
+    );
+    assert!(body.contains("0 in all"), "{body}");
+}
+
+#[test]
+fn practice_counts_the_last_line_without_a_newline() {
+    let dir = scratch("practice-lines");
+    let root = workspace(&dir, "repo", "app", "go");
+    std::fs::write(root.join("guide.md"), format!("{}end", "x\n".repeat(1000))).unwrap();
+    let config = config_of(&dir, &[("example", &root, false)]);
+    let out = run(&config, None, &["draft", "practice"]);
+    assert!(text(&out.stdout).contains("guide.md 1001 lines"));
+}

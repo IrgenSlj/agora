@@ -43,7 +43,8 @@ keeps no history. See [the JSON fields](json.md#agora-sessions---json-v-1).
 | `ci-deploy-path` | The workflow a deploy waits on (`workflow_run`) has no slow step: browsers, `macos` runners, release builds, mutants, kani, miri, loom, fuzzing | The deploy waits on every job, advice or not; slow suites go in their own workflow beside it |
 | `ci-pins` | Every `uses:` names a full commit | A tag can move; a commit cannot |
 
-A rule with nothing to read says `unknown`, never `ok`. Nothing is built or run. Each private
+The reader skips links below the configured root, including linked parent folders. A rule
+with nothing to read says `unknown`. Nothing is built or run. Each private
 `agora diff` keeps the answers in the log as `practice.RULE` on the repository (`fix 23` carries
 the count for `test-files` and `file-size`), so the brief names a rule that moved:
 `practice file-size fix 23→fix 21`.
@@ -79,9 +80,10 @@ the count for `test-files` and `file-size`), so the brief names a rule that move
 A sweep brings one practice to every repository at once, when the owner asks for it.
 
 1. **Scan.** `agora draft practice` names what each repository lacks; pick the rules to fix.
-   `agora draft sweep RULE` then prints one prompt per repository to fix, smallest first: the
-   finding, the steps below and a done-when test. Agora only reads; agent sessions make the
-   changes.
+   `agora draft sweep RULE` prints one prompt per repository to fix, smallest first.
+   Prompts include the rule, a count where available, the steps below and a done-when test.
+   Read the detailed findings separately in `draft practice`. Filenames and file contents
+   belong to the repository and can contain arbitrary text. Agora only reads the repositories.
 2. **General first.** Shared rules change in every `AGENTS.md` at once; then settings every
    repository takes the same way (build profile, CI); last, work particular to one repository
    (splitting files, folding tests).

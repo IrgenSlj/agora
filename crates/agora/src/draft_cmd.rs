@@ -96,6 +96,16 @@ fn draft_sweep(args: &Args, scan: &Scanned) -> Outcome {
             })
         })
         .collect();
+    if rows.iter().any(|r| {
+        r.repo.chars().any(char::is_control)
+            || r.path
+                .to_str()
+                .is_none_or(|p| p.chars().any(char::is_control))
+    }) {
+        return Err(Failure::Error(
+            "sweep requires UTF-8 repository names and paths without control characters".into(),
+        ));
+    }
     print(&draft_sweep::render(rule, &rows))
 }
 

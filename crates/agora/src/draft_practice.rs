@@ -118,20 +118,29 @@ pub(crate) struct Finding {
 /// Reads what the rules need from one repository. Links, folders that cannot be listed and
 /// files over 1 MiB count as absent.
 pub(crate) fn read(root: &Path, crates: &[(String, String)]) -> Files {
-    let workflows = list(&root.join(".github/workflows"))
+    let workflows = directory(root, ".github/workflows")
         .into_iter()
-        .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
-        .filter_map(|n| Some((n.clone(), text(&root.join(".github/workflows").join(&n))?)))
+        .flat_map(|folder| {
+            list(&folder)
+                .into_iter()
+                .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
+                .filter_map(move |n| Some((n.clone(), text(&folder.join(n))?)))
+        })
+        .collect();
+    let crates: Vec<_> = crates
+        .iter()
+        .filter_map(|(name, dir)| Some((name, directory(root, dir)?)))
         .collect();
     let tests = crates
         .iter()
-        .map(|(name, dir)| {
-            let folder = root.join(dir).join("tests");
+        .map(|&(name, ref dir)| {
+            let folder = dir.join("tests");
             let n = list(&folder)
                 .iter()
                 .filter(|e| {
                     let p = folder.join(e);
-                    (e.ends_with(".rs") && plain(&p)) || plain(&p.join("main.rs"))
+                    (e.ends_with(".rs") && plain(&p))
+                        || (is_directory(&p) && plain(&p.join("main.rs")))
                 })
                 .count();
             (name.clone(), n)
@@ -139,11 +148,11 @@ pub(crate) fn read(root: &Path, crates: &[(String, String)]) -> Files {
         .collect();
     let members = crates
         .iter()
-        .filter_map(|(name, dir)| Some((name.clone(), text(&root.join(dir).join("Cargo.toml"))?)))
+        .filter_map(|&(name, ref dir)| Some((name.clone(), text(&dir.join("Cargo.toml"))?)))
         .collect();
     let mut sizes = std::collections::BTreeMap::new();
     for (_, dir) in crates {
-        walk(root, &root.join(dir), "rs", 0, &mut sizes);
+        walk(root, &dir, "rs", 0, &mut sizes);
     }
     for name in list(root).iter().filter(|n| n.ends_with(".md")) {
         let path = root.join(name);
@@ -193,14 +202,39 @@ fn walk(root: &Path, folder: &Path, ext: &str, depth: usize, out: &mut Sizes) {
 /// only up to 1 MiB; past that the bytes alone are over the limit.
 fn measure(root: &Path, path: &Path, bytes: u64, out: &mut Sizes) {
     let lines = match bytes <= MOST_BYTES {
-        true => std::fs::read(path).map_or(0, |b| b.iter().filter(|&&c| c == b'\n').count()),
+        true => std::fs::read(path).map_or(0, |b| {
+            b.iter().filter(|&&c| c == b'\n').count()
+                + usize::from(!b.is_empty() && !b.ends_with(b"\n"))
+        }),
         false => 0,
     };
     let name = path.strip_prefix(root).unwrap_or(path);
     out.insert(name.to_string_lossy().into_owned(), (lines, bytes));
 }
 
-/// A regular file, not reached through a link.
+/// Check each component before descending. Checking just the last one would
+/// still allow a linked parent to redirect the read outside the repository.
+fn directory(root: &Path, relative: &str) -> Option<std::path::PathBuf> {
+    use std::path::Component;
+    let mut path = root.to_path_buf();
+    for component in Path::new(relative).components() {
+        match component {
+            Component::CurDir => continue,
+            Component::Normal(name) => path.push(name),
+            _ => return None,
+        }
+        if !is_directory(&path) {
+            return None;
+        }
+    }
+    Some(path)
+}
+
+fn is_directory(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
+}
+
+/// A regular file in a directory already checked above.
 fn plain(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
 }
@@ -214,7 +248,7 @@ fn text(path: &Path) -> Option<String> {
 
 /// The names in a real folder, sorted; none when it is missing or a link.
 fn list(folder: &Path) -> Vec<String> {
-    if !std::fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir()) {
+    if !is_directory(folder) {
         return Vec::new();
     }
     let mut names: Vec<String> = std::fs::read_dir(folder)
@@ -447,6 +481,19 @@ fn too_big((_, lines, bytes): &&(String, usize, u64)) -> bool {
     *lines > MOST_LINES || *bytes > MOST_FILE_BYTES
 }
 
+/// Show control characters from repository names and file contents as text.
+pub(crate) fn one_line(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        if c.is_control() {
+            out.extend(c.escape_debug());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// One block per repository, the totals, then what each rule keeps.
 pub(crate) fn render(all: &[(String, Vec<Finding>)]) -> String {
     let mut out = format!(
@@ -457,7 +504,7 @@ pub(crate) fn render(all: &[(String, Vec<Finding>)]) -> String {
     );
     let mut counts = [0usize; 3];
     for (repo, findings) in all {
-        out.push_str(repo);
+        out.push_str(&one_line(repo));
         out.push('\n');
         for f in findings {
             counts[match f.state {
@@ -466,7 +513,11 @@ pub(crate) fn render(all: &[(String, Vec<Finding>)]) -> String {
                 State::Ok => 2,
             }] += 1;
             let word = f.state.word();
-            out.push_str(&format!("  {word:7}  {:14}  {}\n", f.rule, f.note));
+            out.push_str(&format!(
+                "  {word:7}  {:14}  {}\n",
+                f.rule,
+                one_line(&f.note)
+            ));
         }
     }
     out.push_str(&format!(
@@ -482,6 +533,16 @@ pub(crate) fn render(all: &[(String, Vec<Finding>)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn practice_keeps_repository_text_on_one_terminal_line() {
+        let f = Files {
+            workflows: vec![("odd\n\x1b[0m.yml".into(), "on: push".into())],
+            ..Files::default()
+        };
+        let report = render(&[("r".into(), assess(&f))]);
+        assert!(!report.contains("odd\n") && !report.contains('\x1b'));
+    }
 
     #[test]
     fn facts_keep_each_state_and_the_count_while_it_is_fix() {

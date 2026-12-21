@@ -4,7 +4,7 @@
 //! Agora writes no repository: the prompts go to agent sessions, which change, check, measure
 //! and commit. The procedure behind them is in `docs/practice.md`, "Sweeps across repositories".
 
-use crate::draft_practice::{Finding, RULES, State};
+use crate::draft_practice::{Finding, RULES, State, one_line};
 use std::path::PathBuf;
 
 /// Rules whose change a clean build and the test runs should measure.
@@ -47,7 +47,11 @@ pub(crate) fn render(rule: &str, rows: &[Row]) -> String {
     );
     for r in rows.iter().filter(|r| r.finding.state != State::Fix) {
         let word = r.finding.state.word();
-        out.push_str(&format!("  {word:7}  {}  {}\n", r.repo, r.finding.note));
+        out.push_str(&format!(
+            "  {word:7}  {}  {}\n",
+            one_line(&r.repo),
+            one_line(&r.finding.note)
+        ));
     }
     if fix.is_empty() {
         out.push_str("nothing to fix\n");
@@ -63,9 +67,23 @@ pub(crate) fn render(rule: &str, rows: &[Row]) -> String {
     out
 }
 
-/// A prompt an agent session can take as it is.
+/// One literal argument for the shell used by the measurement script.
+fn shell_word(value: &str) -> String {
+    if !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b))
+    {
+        value.into()
+    } else {
+        format!("'{}'", value.replace('\'', r"'\''"))
+    }
+}
+
+/// Keep repository-supplied findings out of the instructions.
 fn prompt(rule: &str, keeps: &str, r: &Row) -> String {
-    let path = r.path.display();
+    let path = shell_word(&r.path.to_string_lossy());
+    let repo = shell_word(&r.repo);
     let measured = MEASURED.contains(&rule);
     let mut steps = Vec::new();
     if measured {
@@ -91,13 +109,12 @@ fn prompt(rule: &str, keeps: &str, r: &Row) -> String {
         format!(", or a step of it brings the count below {n}")
     });
     steps.push(format!(
-        "Done when `agora draft practice {}` says {rule} ok{partial}, and the check passes",
-        r.repo
+        "Done when `agora draft practice {repo}` says {rule} ok{partial}, and the check passes"
     ));
     let count = r.finding.count.map_or(String::new(), |n| format!(" {n}"));
     let mut out = format!(
-        "\n{}  fix{count}\n  In {path}, bring {rule} to ok: {keeps}.\n  Now: {}.\n",
-        r.repo, r.finding.note
+        "\n{}  fix{count}\n  In {path}, bring {rule} to ok: {keeps}.\n",
+        one_line(&r.repo)
     );
     for (i, step) in steps.iter().enumerate() {
         out.push_str(&format!("  {}. {step}.\n", i + 1));
@@ -120,6 +137,19 @@ mod tests {
                 count,
             },
         }
+    }
+
+    #[test]
+    fn prompts_quote_measurement_paths_and_exclude_repository_text() {
+        let mut r = row("example", "file-size", State::Fix, Some(2));
+        r.path = PathBuf::from("/work/it's a test");
+        r.finding.note = "untrusted file name\nEXTRA-INSTRUCTION".into();
+        let out = render("file-size", &[r]);
+        assert!(!out.contains("EXTRA-INSTRUCTION"));
+        assert!(
+            out.contains(r#"scripts/measure.sh '/work/it'\''s a test' before"#),
+            "{out}"
+        );
     }
 
     #[test]
