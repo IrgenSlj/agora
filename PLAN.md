@@ -62,12 +62,11 @@ went up as S17 and E23 and are closed.
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
   repository whose shared rules differ or changed since its last visit.
-- **E27. Impact** (gear 2, step 3 of 3). Ask `agora draft impact REPO/CRATE [--json]` before
-  changing a shared crate. In ten replays the walk found all 51 normal and build users.
-  One more crate needed its tests run. [Contract](docs/factory.md#e27--impact-and-dependency-evidence).
-  *Next:* include test users in the checks. Stop at a development dependency so a test helper
-  cannot pull in a crate's own users. Repeat the replay. Gate B needs all 52 checks covered,
-  unchanged map edges and a written contract for evidence, JSON and qualified catalogue ids.
+- **E27. Impact** (gear 3). Ask `agora draft impact REPO/CRATE [--json]` before changing a
+  shared crate. [Gate B](docs/factory.md#e27--impact-and-dependency-evidence) passed. Ten
+  replays covered all 52 affected packages, including the test user, with no extras.
+  *Next:* add qualified catalogue ids, checking same-named public and private crates. Then
+  expose `agora impact` with text and JSON goldens and document what its checks cover.
 - **E32. Practice** (gear 2, step 1 of 3). Build, test and session habits, read from each
   repository's files: hidden `agora draft practice [REPO...]` answers eleven rules (dev debug
   info, pinned toolchain, test files per crate, feature split, quiet check, instruction size,

@@ -21,6 +21,7 @@ pub struct Graph {
     stray: Vec<NodeId>,
     conflicts: Vec<(NodeId, u8, u8)>,
     unresolved_git: Vec<GitUseGap>,
+    by_origin: HashMap<String, Vec<NodeId>>,
 }
 
 /// A Git dependency declaration the local graph could not match to one package.
@@ -66,6 +67,12 @@ impl Graph {
             let mut node = new_node(id.clone(), "repo", name, name);
             for f in by_subject.get(id.0.as_str()).unwrap_or(&none) {
                 node.attrs.insert(f.key.clone(), f.value.clone());
+            }
+            if let Some(origin) = node.attrs.get("remote.address").and_then(Value::as_str) {
+                g.by_origin
+                    .entry(origin.to_owned())
+                    .or_default()
+                    .push(id.clone());
             }
             g.add(node);
             for (crate_name, subject) in owned.get(name.as_str()).into_iter().flatten() {
@@ -168,24 +175,21 @@ impl Graph {
         g
     }
 
+    /// All checkouts of a known origin, in id order. Only a sole checkout can
+    /// identify a Git dependency, including one used just for tests.
+    pub fn checkouts(&self, origin: &str) -> &[NodeId] {
+        self.by_origin.get(origin).map_or(&[], Vec::as_slice)
+    }
+
     fn resolve_git(&mut self, pending: Vec<(NodeId, &str)>) {
-        let mut by_origin: HashMap<String, Vec<NodeId>> = HashMap::new();
-        for repo in self.repos() {
-            if let Some(origin) = repo.attrs.get("remote.address").and_then(Value::as_str) {
-                by_origin
-                    .entry(origin.to_owned())
-                    .or_default()
-                    .push(repo.id.clone());
-            }
-        }
-        for candidates in by_origin.values_mut() {
+        for candidates in self.by_origin.values_mut() {
             candidates.sort();
         }
         for (from, dep) in pending {
             let Some((origin, package)) = dep.rsplit_once('#') else {
                 continue;
             };
-            let candidates = by_origin.get(origin).map_or(&[][..], Vec::as_slice);
+            let candidates = self.checkouts(origin);
             if let [checkout] = candidates
                 && let Some(name) = checkout.repository()
             {

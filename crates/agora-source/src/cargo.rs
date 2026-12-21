@@ -157,18 +157,23 @@ impl Cargo {
                 }
                 put("cargo.kind", value.clone());
             }
-            let deps: Vec<&Value> = field(p, "dependencies")
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|d| {
-                    field(d, "kind").is_null() || field(d, "kind").as_str() == Some("build")
-                })
-                .collect();
+            let deps = field(p, "dependencies").as_array().into_iter().flatten();
+            // A development dependency can affect this package's tests. Keep its
+            // declaration without adding a use to the map or the outside count.
+            let mut mapped = Vec::new();
+            for d in deps {
+                if let Some(value) = evidence(d, &root) {
+                    put("cargo.dep", value);
+                }
+                if field(d, "kind").is_null() || field(d, "kind").as_str() == Some("build") {
+                    mapped.push(d);
+                }
+            }
             put(
                 "cargo.third_party",
                 json!(
-                    deps.iter()
+                    mapped
+                        .iter()
                         .filter(|d| !field(d, "source").is_null())
                         .count()
                 ),
@@ -188,10 +193,7 @@ impl Cargo {
                 put("rust.items", items);
                 put("rust.lines", json!(lines));
             }
-            for d in deps {
-                if let Some(evidence) = evidence(d, &root) {
-                    put("cargo.dep", evidence);
-                }
+            for d in mapped {
                 let from = field(d, "source").as_str().unwrap_or_default();
                 if let (true, Some(address), Some(dep)) = (
                     from.starts_with("git+"),
@@ -218,7 +220,7 @@ impl Cargo {
 }
 
 /// How a path or Git dependency was declared, kept apart from the edge it makes: the
-/// package asked for, the local name, `normal` or `build`, the optional flag, the
+/// package asked for, the local name, `normal`, `build` or `dev`, the optional flag, the
 /// platform condition and where it comes from: a folder written from the repository's
 /// root, or a Git address and its pin (`rev=…`, `tag=…` or `branch=…`). `None` for a
 /// registry dependency.

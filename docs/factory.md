@@ -27,17 +27,27 @@ role in turn; only the readers each change affects see it.
 
 ## E27 · Impact and dependency evidence
 
-`agora impact REPO/CRATE` answers who is affected by a change to a crate. It only reads the map.
+`agora impact REPO/CRATE` answers who is affected by a change to a crate. It reads the map,
+the declarations and, for a missing crate, the newest private log entry that held it.
 
-Each dependency keeps its evidence apart from the edge the graph walks: who declared it, the
-local name, the package asked for, any condition or optional flag, and where it comes from.
-Unmatched and ambiguous declarations are kept. The catalogue gains qualified use ids beside its
-bare names.
+**Gate B.** The Cargo source records one `cargo.dep` fact per path or Git declaration on its
+declaring crate. Its value has `package`, local `name`, `kind` (normal, build or dev), `optional`,
+`when` and either `path` from the repository root or normalized `git` and `pin`. It stays private.
+The graph matches Git origins. The command walks normal and build edges and adds test users
+once, at the end. No writes or builds in mapped repositories. Older entries can only explain
+declarations they recorded.
 
-The walk goes backwards from the crate over users, with a visited set. Direct users come
-first, then indirect ones with the shortest path and a count of other paths; ties go by id. A
-removed crate is still found through the older entry. Zero results from an incomplete scan
-says "unknown", never "none". JSON carries coverage, the kind of evidence and checks to run.
+Impact JSON v1 holds `crate` (`REPO/CRATE`), `entry` (null for a live walk), `answer`, `users`,
+`test_users`, `maybe`, `coverage` and `checks`. Each user has a `crate`, `distance`, shortest
+`via` from user towards target, `others` (other first hops) and `evidence` (declarations with
+`from` and nulls for absent fields). Sort by distance then id. A test user's evidence describes
+its first hop. A possible Git user has `crate`, `checkouts` and `evidence`. Coverage counts
+`repos` and names `unread`. The answer in order is `users` for either confirmed list, `maybe`
+for possible users, `unknown` for unread repositories, else `none`. Checks pair `repo` with a
+suggested `run` command for packages still on the map.
+
+Catalogue v1 keeps the distinct bare names in `uses`. Add sorted `use_ids` in the map's
+`crate:REPO/CRATE` form, from the same public projection. No test edges or private ids.
 
 **Trial.** For ten past changes in four workspaces, read each parent snapshot in isolation.
 Use workspace membership and a separate walk of the manifests as the reference. For plain
@@ -46,10 +56,11 @@ per change. The walk found all 34 direct and 17 indirect normal and build users 
 alarms. Search missed 14 indirect users and picked up one extra crate, a real test user.
 Neither method here measures whether a particular change breaks a build.
 
-| First draft, ten changes | Missed checks out of 52 | Extra checks | Median ms (range) | Median text bytes (range) |
+| Ten changes | Missed checks out of 52 | Extra checks | Median ms (range) | Median text bytes (range) |
 |---|---:|---:|---:|---:|
 | Plain search | 14 | 0 | 7 (7–9) | 312 (46–663) |
-| Impact | 1 | 0 | 84 (58–126) | 347 (111–1,240) |
+| First draft | 1 | 0 | 84 (58–126) | 347 (111–1,240) |
+| With test users | 0 | 0 | 87 (60–124) | 347 (111–1,240) |
 
 Time the whole command six times per change after warming both, alternating order. Take the
 median for each change. Input size is the text an agent would read. All samples completed.

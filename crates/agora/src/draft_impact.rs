@@ -21,6 +21,8 @@ pub(crate) struct Report {
     /// The log entry the walk used, when the crate is gone from the map.
     pub entry: Option<usize>,
     pub users: Vec<User>,
+    /// Additional packages to check. Only their first hop is a development dependency.
+    pub test_users: Vec<User>,
     pub maybe: Vec<Maybe>,
     /// Repositories on the map.
     pub repos: usize,
@@ -37,7 +39,7 @@ pub(crate) struct User {
     pub via: Vec<NodeId>,
     /// Its other dependencies that also lead to the target.
     pub others: usize,
-    /// How a direct user declared the target: its `cargo.dep` values.
+    /// Direct declarations of the target, or the first test hop for a test user.
     pub evidence: Vec<Value>,
 }
 
@@ -94,7 +96,8 @@ pub(crate) fn report(scan: &Scanned, target: &NodeId, log: Option<&Log>) -> Resu
         .as_ref()
         .map_or((&scan.graph, &scan.facts[..]), |(_, g, f)| (g, &f[..]));
     let users = users(graph, facts, &scan.roots, target);
-    let maybe = maybe(&scan.graph, &scan.facts, target, &users);
+    let test_users = test_users(graph, facts, &scan.roots, target, &users);
+    let maybe = maybe(&scan.graph, &scan.facts, target);
 
     let mut unread: Vec<String> = scan
         .problems
@@ -108,6 +111,7 @@ pub(crate) fn report(scan: &Scanned, target: &NodeId, log: Option<&Log>) -> Resu
     let mut tests: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
     let on_map = std::iter::once(target)
         .chain(users.iter().map(|u| &u.id))
+        .chain(test_users.iter().map(|u| &u.id))
         .chain(maybe.iter().map(|m| &m.id))
         .filter(|id| scan.graph.node(id).is_some());
     for id in on_map {
@@ -127,6 +131,7 @@ pub(crate) fn report(scan: &Scanned, target: &NodeId, log: Option<&Log>) -> Resu
         target: target.clone(),
         entry: older.map(|(entry, _, _)| entry),
         users,
+        test_users,
         maybe,
         repos: scan.repos.len(),
         unread,
@@ -199,30 +204,101 @@ fn users(graph: &Graph, facts: &[Fact], roots: &[(String, PathBuf)], target: &No
         .collect()
 }
 
-/// Git declarations of the target's package with an ambiguous or unknown origin.
-fn maybe(graph: &Graph, facts: &[Fact], target: &NodeId, users: &[User]) -> Vec<Maybe> {
+/// Visit the target and its normal and build users in walk order. A test user
+/// never joins the frontier, even when it is itself a library.
+fn test_users(
+    graph: &Graph,
+    facts: &[Fact],
+    roots: &[(String, PathBuf)],
+    target: &NodeId,
+    users: &[User],
+) -> Vec<User> {
+    let mut by_package: HashMap<&str, Vec<(NodeId, &Value)>> = HashMap::new();
+    let reached: HashSet<_> = std::iter::once(target)
+        .chain(users.iter().map(|u| &u.id))
+        .collect();
+    for f in facts {
+        if f.key == "cargo.dep"
+            && text(&f.value, "kind") == Some("dev")
+            && let Some(package) = text(&f.value, "package")
+        {
+            let id = NodeId(f.subject.clone());
+            if !reached.contains(&id) {
+                by_package.entry(package).or_default().push((id, &f.value));
+            }
+        }
+    }
+    let mut found = BTreeMap::<NodeId, User>::new();
+    let hops =
+        std::iter::once((target, &[][..])).chain(users.iter().map(|u| (&u.id, u.via.as_slice())));
+    for (hop, tail) in hops {
+        let Some(deps) = by_package.get(name(hop)) else {
+            continue;
+        };
+        let declared = Declared::of(graph, roots, hop);
+        let mut matched = BTreeMap::<&NodeId, Vec<Value>>::new();
+        for (id, dep) in deps {
+            if declared.matches(id, dep) {
+                matched.entry(id).or_default().push((*dep).clone());
+            }
+        }
+        for (id, evidence) in matched {
+            found
+                .entry(id.clone())
+                .and_modify(|u| u.others += 1)
+                .or_insert_with(|| User {
+                    id: id.clone(),
+                    via: if hop == target {
+                        vec![]
+                    } else {
+                        std::iter::once(hop.clone())
+                            .chain(tail.iter().cloned())
+                            .collect()
+                    },
+                    others: 0,
+                    evidence,
+                });
+        }
+    }
+    let mut result: Vec<_> = found.into_values().collect();
+    result.sort_by_key(|u| u.via.len());
+    result
+}
+
+/// Group live declarations by origin as well as package. The same package name
+/// can refer to unrelated Git repositories. Test declarations have no map edge.
+fn maybe(graph: &Graph, facts: &[Fact], target: &NodeId) -> Vec<Maybe> {
     let repo = NodeId(format!("repo:{}", target.repository().unwrap_or_default()));
     let package = name(target);
-    graph
-        .unresolved_git_uses()
-        .iter()
-        .filter(|g| g.package == package)
-        .filter(|g| g.candidates.is_empty() || g.candidates.contains(&repo))
-        .filter(|g| !users.iter().any(|u| u.id == g.from))
-        .map(|g| Maybe {
-            id: g.from.clone(),
-            checkouts: g
-                .candidates
-                .iter()
-                .filter_map(NodeId::repository)
-                .map(str::to_string)
-                .collect(),
-            evidence: declarations(facts, &g.from)
-                .filter(|v| text(v, "package") == Some(package) && text(v, "git").is_some())
-                .cloned()
-                .collect(),
-        })
-        .collect()
+    let mut gaps = BTreeMap::new();
+    for f in facts {
+        if f.key != "cargo.dep" || text(&f.value, "package") != Some(package) {
+            continue;
+        }
+        let Some(git) = text(&f.value, "git") else {
+            continue;
+        };
+        let candidates = graph.checkouts(git);
+        if !candidates.is_empty()
+            && (!candidates.contains(&repo)
+                || (candidates.len() == 1 && graph.node(target).is_some()))
+        {
+            continue;
+        }
+        gaps.entry((&f.subject, git))
+            .or_insert_with(|| Maybe {
+                id: NodeId(f.subject.clone()),
+                checkouts: candidates
+                    .iter()
+                    .filter_map(NodeId::repository)
+                    .map(str::to_string)
+                    .collect(),
+                evidence: vec![],
+            })
+            .evidence
+            .push(f.value.clone());
+    }
+    gaps.into_values().collect()
 }
 
 /// Where the target can be declared from: its folder and its repository's Git address.
@@ -243,6 +319,7 @@ impl<'a> Declared<'a> {
         let origin = graph
             .node(&NodeId(format!("repo:{repo}")))
             .and_then(|r| r.attrs.get("remote.address")?.as_str())
+            .filter(|origin| graph.checkouts(origin).len() == 1)
             .map(str::to_string);
         Declared {
             roots,
@@ -254,17 +331,21 @@ impl<'a> Declared<'a> {
 
     /// The declarations by which `user` asked for the target.
     fn by(&self, facts: &[Fact], user: &NodeId) -> Vec<Value> {
-        let repo = user.repository().unwrap_or_default();
         declarations(facts, user)
-            .filter(|v| match (text(v, "path"), text(v, "git")) {
-                (Some(path), _) => self.dir.is_some() && folder(self.roots, repo, path) == self.dir,
-                (None, Some(git)) => {
-                    text(v, "package") == Some(&self.package) && Some(git) == self.origin.as_deref()
-                }
-                _ => false,
-            })
+            .filter(|v| text(v, "kind") != Some("dev") && self.matches(user, v))
             .cloned()
             .collect()
+    }
+
+    fn matches(&self, user: &NodeId, v: &Value) -> bool {
+        let repo = user.repository().unwrap_or_default();
+        match (text(v, "path"), text(v, "git")) {
+            (Some(path), _) => self.dir.is_some() && folder(self.roots, repo, path) == self.dir,
+            (None, Some(git)) => {
+                text(v, "package") == Some(&self.package) && Some(git) == self.origin.as_deref()
+            }
+            _ => false,
+        }
     }
 }
 
@@ -306,7 +387,7 @@ fn name(id: &NodeId) -> &str {
 
 /// What the report concludes: users, maybe, unknown or none.
 fn answer(r: &Report) -> &'static str {
-    if !r.users.is_empty() {
+    if !r.users.is_empty() || !r.test_users.is_empty() {
         "users"
     } else if !r.maybe.is_empty() {
         "maybe"
@@ -328,8 +409,8 @@ fn declared(v: &Value) -> String {
         },
         _ => {}
     }
-    if text(v, "kind") == Some("build") {
-        parts.push("build".into());
+    if let Some(kind @ ("build" | "dev")) = text(v, "kind") {
+        parts.push(kind.into());
     }
     if v.get("optional") == Some(&Value::from(true)) {
         parts.push("optional".into());
@@ -355,6 +436,7 @@ pub(crate) fn render(r: &Report) -> String {
     let width = r
         .users
         .iter()
+        .chain(&r.test_users)
         .map(|u| short(&u.id).len())
         .chain(r.maybe.iter().map(|m| short(&m.id).len()))
         .max()
@@ -373,22 +455,15 @@ pub(crate) fn render(r: &Report) -> String {
         )),
     }
     for u in &r.users {
-        let mut why = if u.via.is_empty() {
-            let said: Vec<String> = u.evidence.iter().map(declared).collect();
-            if said.is_empty() {
-                "declared".to_string()
-            } else {
-                said.join("; ")
-            }
-        } else {
-            let hops: Vec<&str> = u.via.iter().map(short).collect();
-            format!("via {}", hops.join(" → "))
-        };
-        if u.others > 0 {
-            let s = if u.others == 1 { "" } else { "s" };
-            why.push_str(&format!(" · {} other route{s}", u.others));
+        out.push_str(&user_line(u, width));
+    }
+    if !r.test_users.is_empty() {
+        let count = r.test_users.len();
+        let s = if count == 1 { "" } else { "s" };
+        out.push_str(&format!("tests    {count} additional package{s}\n"));
+        for u in &r.test_users {
+            out.push_str(&user_line(u, width));
         }
-        out.push_str(&format!("  {:width$}  {why}\n", short(&u.id)));
     }
     if !r.maybe.is_empty() {
         out.push_str(&format!("maybe    {}\n", r.maybe.len()));
@@ -424,6 +499,29 @@ pub(crate) fn render(r: &Report) -> String {
     out
 }
 
+fn user_line(u: &User, width: usize) -> String {
+    let mut why = u
+        .evidence
+        .iter()
+        .map(declared)
+        .collect::<Vec<_>>()
+        .join("; ");
+    if !u.via.is_empty() {
+        let hops: Vec<&str> = u.via.iter().map(short).collect();
+        if !why.is_empty() {
+            why.push(' ');
+        }
+        why.push_str(&format!("via {}", hops.join(" → ")));
+    } else if why.is_empty() {
+        why.push_str("declared");
+    }
+    if u.others > 0 {
+        let s = if u.others == 1 { "" } else { "s" };
+        why.push_str(&format!(" · {} other route{s}", u.others));
+    }
+    format!("  {:width$}  {why}\n", short(&u.id))
+}
+
 /// The report as JSON with a final newline. A path is written from the declaring
 /// repository's root.
 pub(crate) fn render_json(r: &Report) -> String {
@@ -451,20 +549,21 @@ pub(crate) fn render_json(r: &Report) -> String {
             })
             .collect()
     };
-    let users: Vec<Value> = r
-        .users
-        .iter()
-        .map(|u| {
-            Value::Object(
-                Object::new()
-                    .with("crate", short(&u.id))
-                    .with("distance", u.via.len() + 1)
-                    .with("via", u.via.iter().map(short).collect::<Vec<_>>())
-                    .with("others", u.others)
-                    .with("evidence", evidence(&u.evidence)),
-            )
-        })
-        .collect();
+    let rows = |users: &[User]| -> Vec<Value> {
+        users
+            .iter()
+            .map(|u| {
+                Value::Object(
+                    Object::new()
+                        .with("crate", short(&u.id))
+                        .with("distance", u.via.len() + 1)
+                        .with("via", u.via.iter().map(short).collect::<Vec<_>>())
+                        .with("others", u.others)
+                        .with("evidence", evidence(&u.evidence)),
+                )
+            })
+            .collect()
+    };
     let maybe: Vec<Value> = r
         .maybe
         .iter()
@@ -488,7 +587,8 @@ pub(crate) fn render_json(r: &Report) -> String {
             .with("crate", short(&r.target))
             .with("entry", r.entry)
             .with("answer", answer(r))
-            .with("users", users)
+            .with("users", rows(&r.users))
+            .with("test_users", rows(&r.test_users))
             .with("maybe", maybe)
             .with(
                 "coverage",
@@ -569,6 +669,40 @@ mod tests {
             .map(|(id, via, n)| (id.into(), via.into_iter().map(Into::into).collect(), n))
             .collect();
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn a_path_user_does_not_confirm_a_second_ambiguous_git_declaration() {
+        let origin = "example.invalid/team/kit";
+        let facts = [
+            krate("r", "low"),
+            krate("r", "app"),
+            f("repo:r", "remote.address", json!(origin)),
+            f("repo:copy", "remote.address", json!(origin)),
+            f("crate:r/low", "cargo.manifest_dir", json!("low")),
+            uses("r/app", "r/low"),
+            f(
+                "crate:r/app",
+                "cargo.dep",
+                Value::Object(Object::new().with("package", "low").with("path", "low")),
+            ),
+            f(
+                "crate:r/app",
+                "cargo.dep",
+                Value::Object(Object::new().with("package", "low").with("git", origin)),
+            ),
+        ];
+        let roots = [
+            ("r".into(), PathBuf::from("/r")),
+            ("copy".into(), PathBuf::from("/copy")),
+        ];
+        let graph = Graph::from_facts(&facts, &roots);
+        let target = NodeId("crate:r/low".into());
+        let found = users(&graph, &facts, &roots, &target);
+        assert_eq!(found[0].evidence.len(), 1);
+        assert_eq!(declared(&found[0].evidence[0]), "path");
+        let gaps = maybe(&graph, &facts, &target);
+        assert_eq!(gaps[0].checkouts, ["copy", "r"]);
     }
 
     #[test]

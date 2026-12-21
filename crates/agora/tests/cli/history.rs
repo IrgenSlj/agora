@@ -91,6 +91,124 @@ run      app: cargo test -p one -p three -p two
 }
 
 #[test]
+fn impact_picks_one_shortest_test_route_and_keeps_history() {
+    let (config, dir) = impact_fixture("test-history");
+    let file = dir.join("app/three/Cargo.toml");
+    let manifest = std::fs::read_to_string(&file).expect("manifest");
+    let package = manifest
+        .split_once("[dependencies]")
+        .expect("dependencies")
+        .0;
+    std::fs::write(&file, format!("{package}[dev-dependencies]\nextra = {{ path = '../../kit/extra' }}\ncore = {{ path = '../../kit/core' }}\n"))
+        .expect("test routes");
+    let state = dir.join("state");
+    assert!(run(&config, Some(&state), &["diff"]).status.success());
+    let before = run(&config, Some(&state), &["draft", "impact", "kit/core"]);
+    let got = text(&before.stdout);
+    assert!(
+        got.contains("app/three  path · dev · 1 other route\n"),
+        "{got}"
+    );
+    assert_eq!(got.matches("app/three").count(), 1);
+    std::fs::write(&file, package).expect("drop test dependencies");
+    std::fs::write(
+        dir.join("kit/Cargo.toml"),
+        "[workspace]\nmembers = ['core']\nresolver = '3'\n",
+    )
+    .expect("remove extra");
+    let after = run(&config, Some(&state), &["draft", "impact", "kit/extra"]);
+    let got = text(&after.stdout);
+    assert!(got.contains("as of entry 1"), "{got}");
+    assert!(got.contains("app/three  path · dev"), "{got}");
+}
+
+#[test]
+fn impact_keeps_a_pinned_test_dependency_uncertain_until_its_origin_is_unique() {
+    let (config, dir) = impact_fixture("test-git");
+    let file = dir.join("app/three/Cargo.toml");
+    let manifest = std::fs::read_to_string(&file).expect("manifest");
+    std::fs::write(
+        file,
+        manifest.replace("[dependencies]", "[dev-dependencies]"),
+    )
+    .expect("test dependency");
+    let report = || {
+        let out = run(&config, None, &["draft", "impact", "kit/core"]);
+        assert!(out.status.success(), "{out:?}");
+        text(&out.stdout)
+    };
+    let uncertain = report();
+    assert!(
+        uncertain.contains("rev=0ld · dev · its origin has 2 checkouts"),
+        "{uncertain}"
+    );
+    std::fs::remove_dir_all(dir.join("kit-old/.git")).expect("remove fixture remote");
+    let certain = report();
+    assert!(certain.contains("rev=0ld · dev"), "{certain}");
+    assert!(certain.contains("tests    1"), "{certain}");
+    assert!(!certain.contains("maybe"));
+}
+
+#[test]
+fn impact_stops_at_test_users_and_keeps_them_off_the_map() {
+    let dir = scratch("impact-tests");
+    let _ = std::fs::remove_dir_all(&dir);
+    let kit = workspace(&dir, "kit", "kit", "base");
+    let mid = workspace(&dir, "mid", "mid", "middle");
+    let app = workspace(&dir, "app", "app", "run");
+    let top = workspace(&dir, "top", "top", "start");
+    let config = config_of(
+        &dir,
+        &[
+            ("kit", &kit, true),
+            ("mid", &mid, true),
+            ("app", &app, true),
+            ("top", &top, true),
+        ],
+    );
+    let add = |root: &Path, deps: &str| {
+        let file = root.join("Cargo.toml");
+        let manifest = std::fs::read_to_string(&file).expect("manifest");
+        std::fs::write(file, format!("{manifest}\n{deps}\n")).expect("dependencies");
+    };
+    add(&mid, "[dependencies]\nkit = { path = '../kit' }");
+    add(&top, "[dependencies]\napp = { path = '../app' }");
+    let read = |args: &[&str]| {
+        let out = run(&config, None, args);
+        assert!(out.status.success(), "{out:?}");
+        text(&out.stdout)
+    };
+    let map = read(&["map", "--json"]);
+    let catalogue = read(&["catalogue"]);
+    add(
+        &app,
+        "[dev-dependencies]\nhelper = { package = 'mid', path = '../mid' }",
+    );
+    let direct = read(&["draft", "impact", "mid/mid", "--json"]);
+    let v = agora_model::agora_json::parse_bytes(direct.as_bytes()).expect("JSON");
+    assert_eq!(v.get("answer").and_then(|a| a.as_str()), Some("users"));
+    let tests = v
+        .get("test_users")
+        .and_then(|u| u.as_array())
+        .expect("test users");
+    assert_eq!(tests.len(), 1);
+    assert_eq!(
+        tests[0].get("crate").and_then(|c| c.as_str()),
+        Some("app/app")
+    );
+    assert!(direct.contains(r#""kind": "dev""#));
+    let indirect = read(&["draft", "impact", "kit/kit"]);
+    assert!(
+        indirect.contains("path · dev · as helper via mid/mid"),
+        "{indirect}"
+    );
+    assert!(indirect.contains("app: cargo test -p app"));
+    assert!(!indirect.contains("top"));
+    assert_eq!(read(&["map", "--json"]), map);
+    assert_eq!(read(&["catalogue"]), catalogue);
+}
+
+#[test]
 fn impact_finds_a_removed_crate_in_the_log_and_says_unknown_when_a_repository_is_unread() {
     let (config, dir) = impact_fixture("gone");
     let state = dir.join("state");
