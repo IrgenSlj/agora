@@ -1,4 +1,4 @@
-//! `agora draft impact REPO/CRATE`: who a change to one crate reaches, and why (gear 2).
+//! `agora impact REPO/CRATE`: who a change to one crate reaches, and why.
 //!
 //! The walk goes backwards over uses with a visited set. Direct users come first, then the
 //! others by distance; ties go by id. Each user keeps its shortest path, the count of its other
@@ -7,7 +7,8 @@
 //! from the map is walked in the newest log entry that held it. When nothing is found and a
 //! repository went unread, the answer is "unknown", never "none".
 
-use crate::Scanned;
+use crate::cli::Args;
+use crate::{Failure, Outcome, Scanned, Setup, print};
 use agora_graph::Graph;
 use agora_log::Log;
 use agora_model::agora_json::{self, Object};
@@ -15,44 +16,69 @@ use agora_model::{Fact, NodeId, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
+pub(crate) fn check(args: &Args) -> Result<(), Failure> {
+    if args.names.len() != 1 {
+        return Err(Failure::Usage("impact takes one crate, REPO/CRATE".into()));
+    }
+    Ok(())
+}
+
+/// Both spellings end with the crate. Only a missing crate needs private history.
+pub(crate) fn run(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
+    let word = args.names.last().expect("impact arguments checked");
+    let id = target(&scan.graph, word).map_err(Failure::Error)?;
+    let log = if scan.graph.node(&id).is_some() {
+        None
+    } else {
+        let path = s.history.path(false).map_err(Failure::Error)?;
+        Some(Log::open(&path).map_err(|e| Failure::Error(e.to_string()))?)
+    };
+    let report = report(&scan, &id, log.as_ref()).map_err(Failure::Error)?;
+    print(&if args.json {
+        render_json(&report)
+    } else {
+        render(&report)
+    })
+}
+
 /// Who a change to one crate reaches.
-pub(crate) struct Report {
-    pub target: NodeId,
+struct Report {
+    target: NodeId,
     /// The log entry the walk used, when the crate is gone from the map.
-    pub entry: Option<usize>,
-    pub users: Vec<User>,
+    entry: Option<usize>,
+    users: Vec<User>,
     /// Additional packages to check. Only their first hop is a development dependency.
-    pub test_users: Vec<User>,
-    pub maybe: Vec<Maybe>,
+    test_users: Vec<User>,
+    maybe: Vec<Maybe>,
     /// Repositories on the map.
-    pub repos: usize,
+    repos: usize,
     /// Repositories whose Cargo or remote source could not read them.
-    pub unread: Vec<String>,
+    unread: Vec<String>,
     /// One test command per repository: `(repository, command)`.
-    pub checks: Vec<(String, String)>,
+    checks: Vec<(String, String)>,
 }
 
 /// A crate that uses the target, directly or through others.
-pub(crate) struct User {
-    pub id: NodeId,
+struct User {
+    id: NodeId,
     /// The crates between it and the target on its shortest path, nearest to it first.
-    pub via: Vec<NodeId>,
+    via: Vec<NodeId>,
     /// Its other dependencies that also lead to the target.
-    pub others: usize,
+    others: usize,
     /// Direct declarations of the target, or the first test hop for a test user.
-    pub evidence: Vec<Value>,
+    evidence: Vec<Value>,
 }
 
 /// A Git declaration of the target's package that the map could not match to one checkout.
-pub(crate) struct Maybe {
-    pub id: NodeId,
+struct Maybe {
+    id: NodeId,
     /// Checkouts on the map with the declared origin; none when the origin is not on the map.
-    pub checkouts: Vec<String>,
-    pub evidence: Vec<Value>,
+    checkouts: Vec<String>,
+    evidence: Vec<Value>,
 }
 
 /// The crate a word names: `REPO/CRATE`, or a crate name that only one repository holds.
-pub(crate) fn target(graph: &Graph, word: &str) -> Result<NodeId, String> {
+fn target(graph: &Graph, word: &str) -> Result<NodeId, String> {
     if word.contains('/') {
         return Ok(NodeId(format!("crate:{word}")));
     }
@@ -80,7 +106,7 @@ pub(crate) fn target(graph: &Graph, word: &str) -> Result<NodeId, String> {
 }
 
 /// The report for a crate on the map, or for one the log still holds.
-pub(crate) fn report(scan: &Scanned, target: &NodeId, log: Option<&Log>) -> Result<Report, String> {
+fn report(scan: &Scanned, target: &NodeId, log: Option<&Log>) -> Result<Report, String> {
     let older = match log {
         None => None,
         Some(log) => {
@@ -427,7 +453,7 @@ fn declared(v: &Value) -> String {
 }
 
 /// The report as text for agents.
-pub(crate) fn render(r: &Report) -> String {
+fn render(r: &Report) -> String {
     let mut out = format!("IMPACT  {}", short(&r.target));
     if let Some(entry) = r.entry {
         out.push_str(&format!("  gone from the map; users as of entry {entry}"));
@@ -524,7 +550,7 @@ fn user_line(u: &User, width: usize) -> String {
 
 /// The report as JSON with a final newline. A path is written from the declaring
 /// repository's root.
-pub(crate) fn render_json(r: &Report) -> String {
+fn render_json(r: &Report) -> String {
     let evidence = |list: &[Value]| -> Vec<Value> {
         list.iter()
             .map(|v| {

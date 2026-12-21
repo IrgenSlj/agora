@@ -1,0 +1,125 @@
+{
+  "v": 1,
+  "crate": "kit/core",
+  "entry": null,
+  "answer": "users",
+  "users": [
+    {
+      "crate": "app/one",
+      "distance": 1,
+      "via": [],
+      "others": 0,
+      "evidence": [
+        {
+          "package": "core",
+          "name": "kcore",
+          "kind": "normal",
+          "optional": true,
+          "when": null,
+          "from": "path",
+          "path": "../kit/core",
+          "git": null,
+          "pin": null
+        },
+        {
+          "package": "core",
+          "name": "core",
+          "kind": "build",
+          "optional": false,
+          "when": null,
+          "from": "path",
+          "path": "../kit/core",
+          "git": null,
+          "pin": null
+        }
+      ]
+    },
+    {
+      "crate": "kit/extra",
+      "distance": 1,
+      "via": [],
+      "others": 0,
+      "evidence": [
+        {
+          "package": "core",
+          "name": "core",
+          "kind": "normal",
+          "optional": false,
+          "when": null,
+          "from": "path",
+          "path": "core",
+          "git": null,
+          "pin": null
+        }
+      ]
+    },
+    {
+      "crate": "app/two",
+      "distance": 2,
+      "via": [
+        "kit/extra"
+      ],
+      "others": 0,
+      "evidence": []
+    }
+  ],
+  "test_users": [
+    {
+      "crate": "app/four",
+      "distance": 2,
+      "via": [
+        "kit/extra"
+      ],
+      "others": 0,
+      "evidence": [
+        {
+          "package": "extra",
+          "name": "extra",
+          "kind": "dev",
+          "optional": false,
+          "when": null,
+          "from": "path",
+          "path": "../kit/extra",
+          "git": null,
+          "pin": null
+        }
+      ]
+    }
+  ],
+  "maybe": [
+    {
+      "crate": "app/three",
+      "checkouts": [
+        "kit",
+        "kit-old"
+      ],
+      "evidence": [
+        {
+          "package": "core",
+          "name": "core",
+          "kind": "normal",
+          "optional": false,
+          "when": null,
+          "from": "git",
+          "path": null,
+          "git": "example.invalid/team/kit",
+          "pin": "rev=0ld"
+        }
+      ]
+    }
+  ],
+  "coverage": {
+    "repos": 3,
+    "unread": []
+  },
+  "checks": [
+    {
+      "repo": "app",
+      "run": "cargo test -p four -p one -p three -p two"
+    },
+    {
+      "repo": "kit",
+      "run": "cargo test -p core -p extra"
+    }
+  ]
+}

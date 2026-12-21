@@ -22,6 +22,7 @@ agora            the home screen: every repository at a glance
 agora status     branch, changes and crates per repository
 agora map        the stack: every crate by layer and repository; `--matrix` for who uses whom
 agora show       one card per named crate; `--spend` adds what agents read and edited there
+agora impact     who depends on REPO/CRATE and which packages to test (`--json`)
 agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)
 agora diff       scan, show what changed since the last scan, and log it; `--public` logs the catalogue
 agora brief REPO what changed here, upstream and elsewhere since the saved position
@@ -47,6 +48,16 @@ one over. See [Log format](docs/architecture.md#log-format).
 `agora diff`, `agora check`, `agora catalogue` and `agora draw --public` need a complete scan. If a
 repository or a file they need cannot be read, they say which, exit 1 and write nothing. The
 other commands show what they could read and print a warning.
+
+Before changing a shared crate, try `agora impact agora/agora-graph`. A bare crate name
+works when it is unique on the map. The report shows a shortest route for each user and
+suggests a test command per repository. It includes packages whose tests depend on an
+affected crate. It never runs those commands. A Git pin may still select older code when
+you run them. Check the reported revision before relying on a passing test.
+
+Use the full `REPO/CRATE` for a removed crate. Agora looks up its last recorded users in the
+private log and suggests checks for packages still present. An unread repository can hide
+users. Check the coverage line even when you get results.
 
 `agora diff --public` keeps a second log, `public-log.jsonl`, of only what the catalogue may
 publish, including relative source filenames. Local roots, branches and heads stay private.

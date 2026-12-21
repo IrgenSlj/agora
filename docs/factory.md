@@ -37,16 +37,8 @@ The graph matches Git origins. The command walks normal and build edges and adds
 once, at the end. No writes or builds in mapped repositories. Older entries can only explain
 declarations they recorded.
 
-Impact JSON v1 holds `crate` (`REPO/CRATE`), `entry` (null for a live walk), `answer`, `users`,
-`test_users`, `maybe`, `coverage` and `checks`. Each user has a `crate`, `distance`, shortest
-`via` from user towards target, `others` (other first hops) and `evidence` (declarations with
-`from` and nulls for absent fields). Sort by distance then id. A test user's evidence describes
-its first hop. A possible Git user has `crate`, `checkouts` and `evidence`. Coverage counts
-`repos` and names `unread`. The answer in order is `users` for either confirmed list, `maybe`
-for possible users, `unknown` for unread repositories, else `none`. Checks pair `repo` with a
-suggested `run` command for packages still on the map.
-
-Catalogue v1 keeps the distinct bare names in `uses`. Add sorted `use_ids` in the map's
+[Machine output](json.md#agora-impact-repocrate---json-v-1) defines the report. Catalogue v1
+keeps the distinct bare names in `uses` and adds sorted `use_ids` in the map's
 `crate:REPO/CRATE` form, from the same public projection. No test edges or private ids.
 
 **Trial.** For ten past changes in four workspaces, read each parent snapshot in isolation.

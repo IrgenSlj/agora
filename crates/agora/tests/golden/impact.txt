@@ -1,0 +1,12 @@
+IMPACT  kit/core
+users    3: 2 direct, 1 through others
+  app/one    path · optional · as kcore; path · build
+  kit/extra  path
+  app/two    via kit/extra
+tests    1 additional package
+  app/four   path · dev via kit/extra
+maybe    1
+  app/three  git example.invalid/team/kit rev=0ld · its origin has 2 checkouts: kit, kit-old
+read     3 of 3 repositories
+run      app: cargo test -p four -p one -p three -p two
+         kit: cargo test -p core -p extra

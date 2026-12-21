@@ -7,12 +7,12 @@ mod check_cmd;
 mod cli;
 mod config;
 mod draft_cmd;
-mod draft_impact;
 mod draft_practice;
 mod draft_sweep;
 mod draft_view;
 mod dupes_cmd;
 mod find_cmd;
+mod impact_cmd;
 mod log_cmd;
 mod privacy;
 mod scan;
@@ -43,6 +43,8 @@ commands:
                    both axes, a use that points up a layer above the diagonal
   show [--json] [--spend] <crate>...
                    one card per crate: kind, layer, uses, used by
+  impact [--json] REPO/CRATE
+                   who depends on a crate and which packages to test
   draw [--local | --public] [--spend] [-o FILE]
                    the stack and a card for every crate, as one HTML page;
                    --local is the private default, --public shares structure only
@@ -115,7 +117,7 @@ enum Run {
 /// words after it and what it reads. Any other name runs `agora-<name>` from
 /// PATH. `draft` is hidden: it holds work in the develop gear. The nameless
 /// row is the home view.
-const COMMANDS: [Command<Run>; 15] = [
+const COMMANDS: [Command<Run>; 16] = [
     Command::new(
         "brief",
         &[Flag::Since, Flag::Through, Flag::Full, Flag::Advance],
@@ -130,6 +132,8 @@ const COMMANDS: [Command<Run>; 15] = [
         Words::Need("show needs at least one crate name"),
         scan(show),
     ),
+    Command::new("impact", &[Flag::Json], Words::Any, scan(impact_cmd::run))
+        .with_check(impact_cmd::check),
     Command::new(
         "draw",
         &[Flag::Public, Flag::Local, Flag::Spend, Flag::Output],

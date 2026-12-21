@@ -51,6 +51,26 @@ repository and their messages give counts and remedies. They omit matching text 
   (the count of outside dependencies), `modules`, `version`, `license`, `items`, and `spend`.
 - `spend` is `null` unless `--spend` was given; then `reads`, `edits`, `sessions`.
 
+## `agora impact REPO/CRATE --json` (v 1)
+
+- `crate` names the target. Crates here use `REPO/CRATE`. A null `entry` means a live walk.
+  Otherwise it identifies the newest private log entry that held the target.
+- `users` follows normal and build dependencies. `test_users` adds packages whose development
+  dependencies reach the target or one of its users. The walk stops at a development dependency.
+  Both lists sort by `distance` in edges, then by `crate`. Each row includes the intermediate
+  crates `via` in order from user towards target and the number of other first hops in `others`.
+- `evidence` lists declarations for a direct user or the first hop for a test user. Each gives
+  `package`, local `name`, `kind` (normal, build or dev), `optional`, platform condition `when`,
+  `from` (path or git), repository-relative `path`, Git address `git` and requested `pin`.
+  An older log entry may lack evidence or test users. Treat this report as private.
+- `maybe` groups unresolved Git declarations of the target package by `crate` and origin.
+  Each row lists possible repository names in `checkouts` and the matching `evidence`.
+- `coverage` counts configured `repos` and lists those `unread` in the current scan. The first
+  applicable `answer` wins. Either confirmed list gives `users`, possible users give `maybe`,
+  an incomplete scan gives `unknown`, and an empty complete result gives `none`.
+- `checks` pairs each `repo` with a suggested `run` command for the target, users and possible
+  users still on the map. These commands do not change Git pins or select optional features.
+
 ## `agora diff --json` (v 1), also with `--public`
 
 - `seq`: the number of the entry written, or `null` when nothing changed.
@@ -96,5 +116,6 @@ Always JSON, written canonically (sorted members, no spaces), so the same map gi
 bytes.
 
 - `repos`: the public repositories: `name`, `crates`. Each crate: `name`, `kind`, `layer`,
-  `description`, `licence`, `version`, `edition`, `targets`, `modules`, `uses` (public crate
-  names, without their repository), `items` (without `line`, so the catalogue changes less often).
+  `description`, `licence`, `version`, `edition`, `targets`, `modules`, `uses` (distinct public
+  crate names), `use_ids` (sorted public crate ids including their repository), `items`
+  (without `line`, so the catalogue changes less often).

@@ -62,11 +62,6 @@ went up as S17 and E23 and are closed.
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
   repository whose shared rules differ or changed since its last visit.
-- **E27. Impact** (gear 3). Ask `agora draft impact REPO/CRATE [--json]` before changing a
-  shared crate. [Gate B](docs/factory.md#e27--impact-and-dependency-evidence) passed. Ten
-  replays covered all 52 affected packages, including the test user, with no extras.
-  The catalogue keeps qualified public ids beside bare names. *Next:* expose `agora impact`
-  with text and JSON goldens and document what its checks cover.
 - **E32. Practice** (gear 2, step 1 of 3). Build, test and session habits, read from each
   repository's files: hidden `agora draft practice [REPO...]` answers eleven rules (dev debug
   info, pinned toolchain, test files per crate, feature split, quiet check, instruction size,
@@ -213,6 +208,9 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **E27. Impact.** `agora impact REPO/CRATE [--json]` before a shared change. Ten
+  [replays](docs/factory.md#e27--impact-and-dependency-evidence) covered all 52 affected
+  packages with no extras. Catalogue v1 keeps qualified public ids beside bare names.
 - **E31. Command table.** Each command is one row: its flags, words and what it reads; flag
   errors and conflicts come from the table; `run()` is 20 lines.
 - **E26. Identity and policy.** One scoped check report; checkout revisions and dirty flags;

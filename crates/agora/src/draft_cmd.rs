@@ -2,12 +2,12 @@
 
 use crate::cli::Args;
 use crate::{
-    Failure, Outcome, Scanned, Setup, draft_impact, draft_practice, draft_sweep, draft_view, print,
+    Failure, Outcome, Scanned, Setup, draft_practice, draft_sweep, draft_view, impact_cmd, print,
 };
 
 pub(crate) fn draft(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     if args.names.first().is_some_and(|n| n == "impact") {
-        return draft_impact(args, s, &scan);
+        return impact_cmd::run(args, s, scan);
     }
     if args.names.first().is_some_and(|n| n == "practice") {
         return draft_practice(args, &scan);
@@ -22,8 +22,7 @@ pub(crate) fn draft(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     print(&text)
 }
 
-/// The drafts: `view SPEC` (text only), `impact REPO/CRATE`, `practice [REPO...]` and
-/// `sweep RULE [REPO...]`.
+/// The drafts and the original spelling of `impact`.
 pub(crate) fn draft_check(args: &Args) -> Result<(), Failure> {
     match args.names.first().map(String::as_str) {
         Some("impact") if args.names.len() == 2 && args.tokens.is_none() => Ok(()),
@@ -45,23 +44,6 @@ pub(crate) fn draft_check(args: &Args) -> Result<(), Failure> {
         Some("view") if args.json => Err(Failure::Usage("draft view has no JSON shape".into())),
         _ => draft_spec(args).map(drop),
     }
-}
-
-/// A crate gone from the map is looked up in the private log.
-fn draft_impact(args: &Args, s: &Setup, scan: &Scanned) -> Outcome {
-    let id = draft_impact::target(&scan.graph, &args.names[1]).map_err(Failure::Error)?;
-    let log = if scan.graph.node(&id).is_some() {
-        None
-    } else {
-        let path = s.history.path(false).map_err(Failure::Error)?;
-        Some(agora_log::Log::open(&path).map_err(|e| Failure::Error(e.to_string()))?)
-    };
-    let report = draft_impact::report(scan, &id, log.as_ref()).map_err(Failure::Error)?;
-    print(&if args.json {
-        draft_impact::render_json(&report)
-    } else {
-        draft_impact::render(&report)
-    })
 }
 
 /// Each repository's habits, read from its own files; names keep only those repositories.

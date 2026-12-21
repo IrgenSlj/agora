@@ -46,6 +46,47 @@ fn diff_public_logs_the_catalogue_only_in_a_log_of_its_own() {
 }
 
 #[test]
+fn impact_command_pins_the_report_and_keeps_the_draft_spelling() {
+    let (config, dir) = impact_fixture("golden");
+    let app = dir.join("app");
+    let four = workspace(&app, "four", "four", "run");
+    let manifest = four.join("Cargo.toml");
+    let package = std::fs::read_to_string(&manifest).expect("package");
+    std::fs::write(
+        manifest,
+        format!("{package}\n[dev-dependencies]\nextra = {{ path = '../../kit/extra' }}\n"),
+    )
+    .expect("test user");
+    std::fs::write(
+        app.join("Cargo.toml"),
+        "[workspace]\nmembers = ['one', 'two', 'three', 'four']\nresolver = '3'\n",
+    )
+    .expect("members");
+    for (name, args) in [
+        ("impact.txt", &["impact", "kit/core"][..]),
+        ("impact.json", &["impact", "kit/core", "--json"]),
+    ] {
+        let out = run(&config, None, args);
+        assert!(out.status.success(), "{out:?}");
+        let draft = run(&config, None, &[&["draft"][..], args].concat());
+        assert_eq!(out.stdout, draft.stdout);
+        golden(name, &text(&out.stdout));
+    }
+}
+
+#[test]
+fn impact_requires_one_crate_before_scanning() {
+    for args in [&["impact"][..], &["impact", "alpha", "beta"]] {
+        let out = agora(args);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(text(&out.stderr).contains("impact takes one crate"));
+    }
+    let out = agora(&["impact", "alpha", "--public"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).contains("--public belongs to"));
+}
+
+#[test]
 fn impact_explains_each_user_and_keeps_the_ambiguous_one() {
     let (config, dir) = impact_fixture("users");
     let out = run(
