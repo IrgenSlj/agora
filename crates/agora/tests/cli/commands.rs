@@ -927,7 +927,11 @@ fn speed_shows_todays_checks_and_ci_and_no_row_for_a_day_with_neither() {
         "{asked}"
     );
 
-    let none = speed("/bin:/usr/bin", &empty, &["rp"]);
+    // An empty folder as PATH hides gh wherever the machine keeps it.
+    let nothing = dir.join("nothing");
+    std::fs::create_dir_all(&nothing).expect("empty folder");
+    let nothing = nothing.to_string_lossy().into_owned();
+    let none = speed(&nothing, &empty, &["rp"]);
     assert_eq!(none.status.code(), Some(1), "{none:?}");
     let none = text(&none.stdout);
     assert!(none.contains("check: no granted session folder"), "{none}");
@@ -935,7 +939,7 @@ fn speed_shows_todays_checks_and_ci_and_no_row_for_a_day_with_neither() {
         none.contains("rp · cannot read CI: could not run gh"),
         "{none}"
     );
-    let unknown = speed("/bin:/usr/bin", &empty, &["absent"]);
+    let unknown = speed(&nothing, &empty, &["absent"]);
     assert_eq!(unknown.status.code(), Some(2), "{unknown:?}");
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
