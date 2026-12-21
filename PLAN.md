@@ -85,7 +85,13 @@ up as S17 and E23 and are closed.
   check is one shell call that runs `xtask check` without `--fast`, or both `cargo clippy` and
   `cargo test`; background calls do not count; the command is matched, never kept. Naming the
   slow tests stays out. *Done when* the column agrees with the sketch's check-by-day medians
-  for the same days, and a day with checks but no CI has a row.
+  for the same days, and a day with checks but no CI has a row. Done on 2026-12-22, with the
+  owner's grant of the session folder: the sketch run with agora's rule gives the same middle
+  in all 20 days with checks. With its own rule it differs on 4 days by 1 to 4 s: it also
+  counts calls that only mention the commands (35 in 7 days: heredocs, `pgrep`, sleep loops),
+  keeps fractions of a second, and averages the two middles. Agora's rule still counts a
+  heredoc that only mentions both commands; dropping heredoc bodies would also drop gate
+  scripts written and run in one call, the longest checks, so the rule stays.
 - **E25. Shared rules** (the `rules` sketch when a slot frees, then gear 3). Do the shared rules
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
