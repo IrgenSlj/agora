@@ -707,3 +707,34 @@ fn practice_counts_the_last_line_without_a_newline() {
     let out = run(&config, None, &["draft", "practice"]);
     assert!(text(&out.stdout).contains("guide.md 1001 lines"));
 }
+
+#[test]
+fn practice_selects_before_reading_and_keeps_paths_out_of_json() {
+    let dir = scratch("practice-selected");
+    let root = workspace(&dir, "private-root", "sample", "go");
+    std::fs::write(root.join("private-finding.md"), "x\n".repeat(1001)).unwrap();
+    let missing = dir.join("absent");
+    let config = config_of(&dir, &[("good", &root, true), ("unread", &missing, false)]);
+    let state = dir.join("state");
+    for args in [
+        &["practice", "--json", "good"][..],
+        &["sweep", "file-size", "good"],
+        &["draft", "practice", "good"],
+        &["draft", "sweep", "file-size", "good"],
+    ] {
+        let out = run(&config, Some(&state), args);
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+        let report = text(&out.stdout);
+        assert!(!report.contains("unread"));
+        if args.contains(&"--json") {
+            assert!(report.contains("\"count\": 1"));
+            assert!(!report.contains("private-") && !report.contains("guide.md"));
+        }
+    }
+    for args in [&["practice", "--json"][..], &["sweep", "file-size"]] {
+        let out = run(&config, Some(&state), args);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+    }
+    assert!(!state.exists());
+}

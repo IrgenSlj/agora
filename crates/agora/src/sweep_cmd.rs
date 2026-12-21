@@ -1,17 +1,56 @@
-//! `agora draft sweep RULE [REPO...]`: one practice rule brought to every repository, as a plan
-//! and one prompt per repository to fix (gear 2).
+//! `agora sweep RULE [REPO...]`: one practice rule brought to every repository, as a plan
+//! and one prompt per repository to fix.
 //!
 //! Agora writes no repository: the prompts go to agent sessions, which change, check, measure
 //! and commit. The procedure behind them is in `docs/practice.md`, "Sweeps across repositories".
 
-use crate::draft_practice::{Change, Finding, RULES, Rule, State, one_line};
+use crate::practice::{self, Change, Finding, RULES, Rule, State, one_line};
+use crate::{Failure, Outcome, Scanned, Setup, cli::Args, print};
 use std::path::PathBuf;
 
+pub(crate) fn check(args: &Args) -> Result<(), Failure> {
+    keeps(&args.names[0]).map(drop).map_err(Failure::Usage)
+}
+
+pub(crate) fn run(args: &Args, _: &Setup, scan: Scanned) -> Outcome {
+    let rule = &args.names[0];
+    let rows: Vec<_> = practice::answers(&scan)
+        .into_iter()
+        .zip(&scan.repos)
+        .map(|((repo, findings), config)| {
+            let finding = findings
+                .into_iter()
+                .find(|f| f.rule == rule)
+                .expect("one finding per rule");
+            Row {
+                repo,
+                path: config.path.clone(),
+                finding,
+            }
+        })
+        .collect();
+    if rows.iter().any(|r| {
+        r.repo.chars().any(char::is_control)
+            || r.path
+                .to_str()
+                .is_none_or(|p| p.chars().any(char::is_control))
+    }) {
+        return Err(Failure::Error(
+            "sweep requires UTF-8 repository names and paths without control characters".into(),
+        ));
+    }
+    if args.command.as_deref() == Some("draft") {
+        print(&render_with(rule, &rows, "agora draft practice"))
+    } else {
+        print(&render(rule, &rows))
+    }
+}
+
 /// One repository's answer to the rule.
-pub(crate) struct Row {
-    pub repo: String,
-    pub path: PathBuf,
-    pub finding: Finding,
+struct Row {
+    repo: String,
+    path: PathBuf,
+    finding: Finding,
 }
 
 /// What the rule keeps, or the refusal that names the rules.
@@ -27,7 +66,11 @@ fn lookup(rule: &str) -> Result<&'static Rule, String> {
 }
 
 /// The repositories that are not `fix`, then one prompt per repository to fix, smallest first.
-pub(crate) fn render(rule: &str, rows: &[Row]) -> String {
+fn render(rule: &str, rows: &[Row]) -> String {
+    render_with(rule, rows, "agora practice")
+}
+
+fn render_with(rule: &str, rows: &[Row], command: &str) -> String {
     let spec = lookup(rule).expect("sweep rule checked before rendering");
     let keeps = spec.keeps;
     let mut fix: Vec<&Row> = rows
@@ -58,7 +101,7 @@ pub(crate) fn render(rule: &str, rows: &[Row]) -> String {
          each repository's own AGENTS.md comes first\n",
     );
     for r in fix {
-        out.push_str(&prompt(spec, r));
+        out.push_str(&prompt(spec, r, command));
     }
     out
 }
@@ -77,7 +120,7 @@ fn shell_word(value: &str) -> String {
 }
 
 /// Keep repository-supplied findings out of the instructions.
-fn prompt(spec: &Rule, r: &Row) -> String {
+fn prompt(spec: &Rule, r: &Row, command: &str) -> String {
     let rule = spec.id;
     let keeps = spec.keeps;
     let path = shell_word(&r.path.to_string_lossy());
@@ -107,7 +150,7 @@ fn prompt(spec: &Rule, r: &Row) -> String {
         format!(", or a step of it brings the count below {n}")
     });
     steps.push(format!(
-        "Done when `agora draft practice {repo}` says {rule} ok{partial}, and the check passes"
+        "Done when `{command} {repo}` says {rule} ok{partial}, and the check passes"
     ));
     let count = r.finding.count.map_or(String::new(), |n| format!(" {n}"));
     let mut out = format!(

@@ -23,6 +23,8 @@ agora status     branch, changes and crates per repository
 agora map        the stack: every crate by layer and repository; `--matrix` for who uses whom
 agora show       one card per named crate; `--spend` adds what agents read and edited there
 agora impact     who depends on REPO/CRATE and which packages to test (`--json`)
+agora practice   check build, test and session habits in selected repositories (`--json`)
+agora sweep RULE print private instructions for repositories that need a fix
 agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)
 agora diff       scan, show what changed since the last scan, and log it; `--public` logs the catalogue
 agora brief REPO what changed here, upstream and elsewhere since the saved position
@@ -31,7 +33,7 @@ agora check      run the checks over the map; exit 1 when one fails; `agora chec
 agora catalogue  write the public crates as JSON (`-o FILE`); needs `"public": true` on a repository
 agora dupes      code that appears in more than one crate (`--min N` tokens); `agora dupes <repo>` for one
 agora find       public items whose name holds every word (`--json`); exit 1 when none
-agora sessions   what coding agents spent, one row per session; asks before it reads
+agora sessions   what coding agents spent, grouped by session; asks before it reads
 ```
 
 [Propose an idea](CONTRIBUTING.md) · [Factory contracts](docs/factory.md) · [Presentation scopes](docs/presentations.md)
@@ -129,6 +131,11 @@ Only enable this for workspaces whose full inventory may be shared.
   "repos": [ { "name": "alpha", "path": "~/alpha" } ],
   "font": "~/fonts/YourFont.woff2" }
 ```
+
+`agora practice [REPO...]` checks [eleven rules](docs/practice.md#the-rules-practice-reads).
+Use `agora practice --json` for names, states and counts. Text reports can include filenames.
+`agora sweep RULE [REPO...]` prints private prompts that can contain local paths. Neither
+command edits a repository or reads session records.
 
 `agora sessions` reads the session records coding agents keep on disk, from folders you name
 under `sessions`. Before asking it counts files and bytes. With permission it parses complete

@@ -1,20 +1,20 @@
 //! `agora draft`: the hidden drafts, each a command still earning its place (gear 2).
 
 use crate::cli::Args;
-use crate::{
-    Failure, Outcome, Scanned, Setup, draft_practice, draft_sweep, draft_view, impact_cmd, print,
-};
+use crate::{Failure, Outcome, Scanned, Setup, draft_view, print, sweep_cmd};
 
-pub(crate) fn draft(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
-    if args.names.first().is_some_and(|n| n == "impact") {
-        return impact_cmd::run(args, s, scan);
-    }
-    if args.names.first().is_some_and(|n| n == "practice") {
-        return draft_practice(args, &scan);
-    }
-    if args.names.first().is_some_and(|n| n == "sweep") {
-        return draft_sweep(args, &scan);
-    }
+/// Route validated legacy spellings through the same command table and scan policy.
+/// Keep the original command name for prompts used by existing scripts.
+pub(crate) fn promoted(args: &mut Args) -> Option<String> {
+    (args.command.as_deref() == Some("draft")
+        && matches!(
+            args.names.first().map(String::as_str),
+            Some("impact" | "practice" | "sweep")
+        ))
+    .then(|| args.names.remove(0))
+}
+
+pub(crate) fn draft(args: &Args, _: &Setup, scan: Scanned) -> Outcome {
     let spec = draft_spec(args)?;
     let text = draft_view::select(&scan.graph, &spec)
         .and_then(|rows| draft_view::render(&spec, &rows))
@@ -22,7 +22,7 @@ pub(crate) fn draft(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     print(&text)
 }
 
-/// The drafts and the original spelling of `impact`.
+/// Validate the draft and legacy spellings before dispatch.
 pub(crate) fn draft_check(args: &Args) -> Result<(), Failure> {
     match args.names.first().map(String::as_str) {
         Some("impact") if args.names.len() == 2 && args.tokens.is_none() => Ok(()),
@@ -38,79 +38,13 @@ pub(crate) fn draft_check(args: &Args) -> Result<(), Failure> {
                 "draft sweep takes one rule, then repository names, and no flags".into(),
             ))
         }
-        Some("sweep") => draft_sweep::keeps(&args.names[1])
+        Some("sweep") => sweep_cmd::keeps(&args.names[1])
             .map(drop)
             .map_err(Failure::Usage),
         Some("view") if args.json => Err(Failure::Usage("draft view has no JSON shape".into())),
         _ => draft_spec(args).map(drop),
     }
 }
-
-/// Each repository's habits, read from its own files; names keep only those repositories.
-fn draft_practice(args: &Args, scan: &Scanned) -> Outcome {
-    let all = practice(scan, &args.names[1..])?;
-    print(&draft_practice::render(&all))
-}
-
-/// Each repository's practice answers, in configuration order; no names means all.
-pub(crate) fn practice(scan: &Scanned, wanted: &[String]) -> Result<Answers, Failure> {
-    if let Some(name) = wanted
-        .iter()
-        .find(|w| !scan.repos.iter().any(|r| &r.name == *w))
-    {
-        return Err(Failure::Usage(format!("no repository named {name}")));
-    }
-    Ok(scan
-        .repos
-        .iter()
-        .filter(|r| wanted.is_empty() || wanted.contains(&r.name))
-        .map(|r| {
-            let crates: Vec<(String, String)> = scan
-                .graph
-                .nodes()
-                .iter()
-                .filter(|n| !n.id.is_repo() && n.id.repository() == Some(r.name.as_str()))
-                .filter_map(|n| {
-                    let dir = n.attrs.get("cargo.manifest_dir")?.as_str()?;
-                    Some((n.name.clone(), dir.to_string()))
-                })
-                .collect();
-            let files = draft_practice::read(&r.path, &crates);
-            (r.name.clone(), draft_practice::assess(&files))
-        })
-        .collect())
-}
-
-/// One rule's answer in each wanted repository, with the prompts to fix it.
-fn draft_sweep(args: &Args, scan: &Scanned) -> Outcome {
-    let rule = &args.names[1];
-    let rows: Vec<draft_sweep::Row> = practice(scan, &args.names[2..])?
-        .into_iter()
-        .filter_map(|(repo, findings)| {
-            let path = scan.repos.iter().find(|r| r.name == repo)?.path.clone();
-            let finding = findings.into_iter().find(|f| f.rule == rule)?;
-            Some(draft_sweep::Row {
-                repo,
-                path,
-                finding,
-            })
-        })
-        .collect();
-    if rows.iter().any(|r| {
-        r.repo.chars().any(char::is_control)
-            || r.path
-                .to_str()
-                .is_none_or(|p| p.chars().any(char::is_control))
-    }) {
-        return Err(Failure::Error(
-            "sweep requires UTF-8 repository names and paths without control characters".into(),
-        ));
-    }
-    print(&draft_sweep::render(rule, &rows))
-}
-
-/// Repository names with their answers.
-pub(crate) type Answers = Vec<(String, Vec<draft_practice::Finding>)>;
 
 /// The spec of `agora draft view`, with `--tokens` folded in.
 fn draft_spec(args: &Args) -> Result<draft_view::Spec, Failure> {

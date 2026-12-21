@@ -7,17 +7,17 @@ mod check_cmd;
 mod cli;
 mod config;
 mod draft_cmd;
-mod draft_practice;
-mod draft_sweep;
 mod draft_view;
 mod dupes_cmd;
 mod find_cmd;
 mod impact_cmd;
 mod log_cmd;
+mod practice;
 mod privacy;
 mod scan;
 mod sessions_cmd;
 mod spend;
+mod sweep_cmd;
 
 use agora_graph::Graph;
 use agora_layout::StackLayout;
@@ -45,6 +45,10 @@ commands:
                    one card per crate: kind, layer, uses, used by
   impact [--json] REPO/CRATE
                    who depends on a crate and which packages to test
+  practice [--json] [REPO...]
+                   build, test and session habits in the selected repositories
+  sweep RULE [REPO...]
+                   print private instructions for repositories that need a fix
   draw [--local | --public] [--spend] [-o FILE]
                    the stack and a card for every crate, as one HTML page;
                    --local is the private default, --public shares structure only
@@ -100,6 +104,11 @@ enum Complete {
     /// Every source that ran.
     All,
     Only(&'static [&'static str]),
+    /// Read only these sources in the repositories named after any leading arguments.
+    Selected {
+        sources: &'static [&'static str],
+        first_repo: usize,
+    },
     /// The public scan, always complete; `--public` asks for it too.
     Public,
 }
@@ -117,7 +126,7 @@ enum Run {
 /// words after it and what it reads. Any other name runs `agora-<name>` from
 /// PATH. `draft` is hidden: it holds work in the develop gear. The nameless
 /// row is the home view.
-const COMMANDS: [Command<Run>; 16] = [
+const COMMANDS: [Command<Run>; 18] = [
     Command::new(
         "brief",
         &[Flag::Since, Flag::Through, Flag::Full, Flag::Advance],
@@ -134,6 +143,31 @@ const COMMANDS: [Command<Run>; 16] = [
     ),
     Command::new("impact", &[Flag::Json], Words::Any, scan(impact_cmd::run))
         .with_check(impact_cmd::check),
+    Command::new(
+        "practice",
+        &[Flag::Json],
+        Words::Repos,
+        Run::Scan(
+            Complete::Selected {
+                sources: &["cargo"],
+                first_repo: 0,
+            },
+            practice::run,
+        ),
+    ),
+    Command::new(
+        "sweep",
+        &[],
+        Words::Need("sweep needs a rule"),
+        Run::Scan(
+            Complete::Selected {
+                sources: &["cargo"],
+                first_repo: 1,
+            },
+            sweep_cmd::run,
+        ),
+    )
+    .with_check(sweep_cmd::check),
     Command::new(
         "draw",
         &[Flag::Public, Flag::Local, Flag::Spend, Flag::Output],
@@ -428,11 +462,13 @@ fn wants_colour(flag_off: bool, terminal: bool, no_colour: bool, force: bool, du
 }
 
 fn run() -> Outcome {
-    let args = cli::parse(std::env::args_os().skip(1).collect(), &COMMANDS, &CONFLICTS)?;
+    let mut args = cli::parse(std::env::args_os().skip(1).collect(), &COMMANDS, &CONFLICTS)?;
     if args.version {
         return print(&format!("agora {}\n", env!("CARGO_PKG_VERSION")));
     }
-    let Some(command) = cli::lookup(&COMMANDS, args.command.as_deref()) else {
+    let alias = draft_cmd::promoted(&mut args);
+    let name = alias.as_deref().or(args.command.as_deref());
+    let Some(command) = cli::lookup(&COMMANDS, name) else {
         let name = args.command.as_deref().unwrap_or_default();
         return external(name, &args.rest)
             .ok_or_else(|| Failure::Usage(format!("unknown command: {name}")));
@@ -494,9 +530,13 @@ fn scan_for(args: &Args, s: &Setup, words: Words, complete: Complete) -> Result<
     if public && config.public.is_empty() {
         return Err(Failure::Error(catalogue_cmd::NO_PUBLIC.into()));
     }
-    if matches!(words, Words::Repos) {
+    let selected = match complete {
+        Complete::Selected { first_repo, .. } => Some(&args.names[first_repo..]),
+        _ => None,
+    };
+    if selected.is_some() || matches!(words, Words::Repos) {
         let known: Vec<String> = config.repos.iter().map(|r| r.name.clone()).collect();
-        if let Some(m) = check_cmd::unknown_repos(&args.names, &known) {
+        if let Some(m) = check_cmd::unknown_repos(selected.unwrap_or(&args.names), &known) {
             return Err(Failure::Usage(m));
         }
     }
@@ -504,6 +544,15 @@ fn scan_for(args: &Args, s: &Setup, words: Words, complete: Complete) -> Result<
     let started = Instant::now();
     let mut repos = config.repos.clone();
     let mut sources = agora_source::builtin();
+    if let Some(selected) = selected.filter(|names| !names.is_empty()) {
+        repos.retain(|r| selected.contains(&r.name));
+    }
+    if let Complete::Selected {
+        sources: wanted, ..
+    } = complete
+    {
+        sources.retain(|source| wanted.contains(&source.name()));
+    }
     let mut plates = config::plate_facts(&config.plates);
     if public {
         repos.retain(|r| config.public.contains(&r.name));
@@ -555,7 +604,7 @@ fn scan_for(args: &Args, s: &Setup, words: Words, complete: Complete) -> Result<
     let needs = match complete {
         _ if public => Some(names.as_slice()),
         Complete::All => Some(names.as_slice()),
-        Complete::Only(only) => Some(only),
+        Complete::Only(only) | Complete::Selected { sources: only, .. } => Some(only),
         Complete::Any | Complete::Public => None,
     };
     if let Some(needs) = needs {
@@ -682,10 +731,10 @@ fn diff(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
         (catalogue_cmd::facts(&scan.graph, public), public.len())
     } else {
         let at = now_rfc3339();
-        let answers = draft_cmd::practice(&scan, &[])?;
+        let answers = practice::answers(&scan);
         let mut facts = scan.facts;
         for (repo, findings) in &answers {
-            facts.extend(draft_practice::facts(repo, findings, &at));
+            facts.extend(practice::facts(repo, findings, &at));
         }
         (facts, scan.repos.len())
     };

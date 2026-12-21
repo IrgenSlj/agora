@@ -1,7 +1,7 @@
 # Practice: fast builds, tests and agent sessions
 
 How we keep the loop of editing, testing and reviewing short, for people and for agents. Each
-rule has a reason and, where we have one, a number from our own machines. `agora draft practice
+rule has a reason and, where we have one, a number from our own machines. `agora practice
 [REPO...]` reads eleven of these rules from each repository's files; the rest are habits.
 
 ## What costs time and tokens
@@ -27,7 +27,7 @@ largest sources of tool text. The shares measure UTF-8 bytes, a guide to where t
 A session with missing input counts reports how many requests were measured. The command
 keeps no history. See [the JSON fields](json.md#agora-sessions---json-v-1).
 
-## The rules `draft practice` reads
+## The rules `practice` reads
 
 | Rule | Ok when | Why |
 |---|---|---|
@@ -51,20 +51,20 @@ the count for `test-files` and `file-size`), so the brief names a rule that move
 
 ## Practice command contract
 
-Gate B passed. The same eleven checks produced identical text across five repositories after
-the rule table replaced separate lists of names, checks, counts and sweep instructions.
-One row owns a stable id, reason, check and choice of instructions. The command layer reads
-files and renders answers. The checks run on the data in memory. Private history keeps its
-existing `practice.RULE` facts. No configuration change or edit to another repository is needed.
+Each rule has a stable id, reason, check and choice of instructions. A comparison across
+five repositories found the same answers before and after the move to one rule table.
+The command layer reads files and renders answers. The checks run on the data in memory.
+Private history keeps its existing `practice.RULE` facts. No configuration change or edit to
+another repository is needed.
 
-- `agora practice [--json] [REPO...]` reads the named repositories in configuration order.
-  With no names it reads all. Reject an unknown name before scanning. Require a complete
-  Cargo scan of the selected repositories. A missing optional input gives an unknown answer.
-- JSON v1 contains `repos`. Each repository has `name` and `findings`. Each finding has
-  `rule`, `state` and `count`. Include counts for test files, feature splits and oversized
-  files only when measured. Use `null` otherwise. Keep paths, notes and file contents out.
-- `agora sweep RULE [REPO...]` prints private instructions only. Neither command grants
-  access to session records or offers public output. Keep the hidden spellings for scripts.
+- `agora practice [--json] [REPO...]` checks the named repositories in configuration order.
+  With no names it checks all. Both commands reject unknown names before scanning and
+  require a complete Cargo scan of the selected repositories.
+- [JSON v1](json.md#agora-practice---json-repo-v-1) includes the repository name, rule,
+  state and count. It omits free-form notes, paths and file contents.
+- `agora sweep RULE [REPO...]` prints private instructions. Neither command grants access
+  to session records or offers public output. The original `draft practice` and `draft sweep`
+  spellings remain available for text reports.
 
 ## Habits
 
@@ -96,10 +96,10 @@ existing `practice.RULE` facts. No configuration change or edit to another repos
 
 A sweep brings one practice to every repository at once, when the owner asks for it.
 
-1. **Scan.** `agora draft practice` names what each repository lacks; pick the rules to fix.
-   `agora draft sweep RULE` prints one prompt per repository to fix, smallest first.
+1. **Scan.** `agora practice` names what each repository lacks; pick the rules to fix.
+   `agora sweep RULE` prints one prompt per repository to fix, smallest first.
    Prompts include the rule, a count where available, the steps below and a done-when test.
-   Read the detailed findings separately in `draft practice`. Filenames and file contents
+   Read the detailed findings separately in `practice`. Filenames and file contents
    belong to the repository and can contain arbitrary text. Agora only reads the repositories.
 2. **General first.** Shared rules change in every `AGENTS.md` at once; then settings every
    repository takes the same way (build profile, CI); last, work particular to one repository
@@ -118,7 +118,7 @@ A sweep brings one practice to every repository at once, when the owner asks for
    than a week into one archive, test it and compare the counts before removing them. Anything
    outside the repositories and the agent tools' own folders (apps, models, virtual machines,
    caches) is listed for the owner, never removed unasked.
-7. **Rescan** with `agora draft practice`. Keep no list of what is still `fix`: the scan prints it.
+7. **Rescan** with `agora practice`. Keep no list of what is still `fix`: the scan prints it.
 
 ## Measuring tools
 

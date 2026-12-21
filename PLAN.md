@@ -62,19 +62,6 @@ went up as S17 and E23 and are closed.
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
   repository whose shared rules differ or changed since its last visit.
-- **E32. Practice** (gear 3). Build, test and session habits, read from each
-  repository's files: hidden `agora draft practice [REPO...]` answers eleven rules (dev debug
-  info, pinned toolchain, test files per crate, feature split, quiet check, instruction size,
-  file size, CI cancel, CI advice, CI deploy path, CI pins) with ok, fix or unknown. Each
-  private `agora diff` logs the answers, so the brief names a rule that moved (`dev-debug
-  fix→ok`); hidden `agora draft sweep RULE [REPO...]` prints one prompt per repository to fix,
-  for agent sessions to carry out. [Habits and reasons](docs/practice.md). First sweep waiting:
-  `test-files` in Confustudio (58 files) once its ledger batches land, since ledger rows name
-  test files; Ludwig (93) any time. `agora sessions` measures first, mean and peak
-  request input and the share of tool text by kind. Compare tokens per finished step on
-  comparable work. The goal is to halve them. The rules now share one table. *Next:* Ship
-  [practice and sweep](docs/practice.md#practice-command-contract). Pin both reports and
-  verify selected reads and JSON privacy.
 - **E14. Formats on the map** (gear 3). The configuration declares `formats`, each with an
   `id`, a `name`, a `v`, its `writers` and its `readers` (crate ids). They become parts of kind
   `format` with `writes` and `reads` edges in `show`, `map --json` and `draw`; `check` warns on
@@ -137,6 +124,11 @@ the cube, slides and efficiency (the limit of three).
 ## Later
 
 Each starts when a step needs it; the written contracts stay in `docs/factory.md`.
+
+- **Practice follow-up**, when the owner asks for the first sweep. Use `agora sweep test-files`
+  for current counts. Ludwig can go first. In Confustudio wait for the ledger batches because
+  the rows name test files. Compare tokens per finished step on similar work. The goal is to
+  halve them.
 
 - **Scan cost**, only when 200 ms per command starts to matter: two thirds of the scan's own time
   lexes every Rust file again, so keep each file's items by size and change time; and one
@@ -209,6 +201,9 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **E32. Practice.** [Eleven checks](docs/practice.md#practice-command-contract) in
+  `agora practice [--json]`, private history and `agora sweep RULE`. Sessions report context
+  per request and tool text by kind.
 - **E27. Impact.** `agora impact REPO/CRATE [--json]` before a shared change. Ten
   [replays](docs/factory.md#e27--impact-and-dependency-evidence) covered all 52 affected
   packages with no extras. Catalogue v1 keeps qualified public ids beside bare names.

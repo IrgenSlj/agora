@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "repos": [
+    {
+      "name": "fx",
+      "findings": [
+        {
+          "rule": "dev-debug",
+          "state": "fix",
+          "count": null
+        },
+        {
+          "rule": "toolchain",
+          "state": "ok",
+          "count": null
+        },
+        {
+          "rule": "test-files",
+          "state": "ok",
+          "count": 0
+        },
+        {
+          "rule": "feature-split",
+          "state": "ok",
+          "count": 0
+        },
+        {
+          "rule": "quiet-check",
+          "state": "unknown",
+          "count": null
+        },
+        {
+          "rule": "rules-size",
+          "state": "unknown",
+          "count": null
+        },
+        {
+          "rule": "file-size",
+          "state": "ok",
+          "count": 0
+        },
+        {
+          "rule": "ci-cancel",
+          "state": "ok",
+          "count": null
+        },
+        {
+          "rule": "ci-advice",
+          "state": "ok",
+          "count": null
+        },
+        {
+          "rule": "ci-deploy-path",
+          "state": "unknown",
+          "count": null
+        },
+        {
+          "rule": "ci-pins",
+          "state": "ok",
+          "count": null
+        }
+      ]
+    }
+  ]
+}

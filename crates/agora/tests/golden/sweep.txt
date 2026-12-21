@@ -1,0 +1,4 @@
+SWEEP  ci-pins  0 to fix of 1 repository
+keeps  CI actions pinned to a commit, never a movable tag
+  ok       fx  no actions used
+nothing to fix

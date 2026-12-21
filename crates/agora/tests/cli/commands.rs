@@ -701,3 +701,34 @@ fn a_draft_refuses_an_unknown_key_a_small_budget_and_a_wrong_shape() {
         );
     }
 }
+
+#[test]
+fn practice_and_sweep_pin_their_reports() {
+    let help = text(&agora(&["help"]).stdout);
+    assert!(help.contains("practice [--json] [REPO...]"));
+    assert!(help.contains("sweep RULE [REPO...]"));
+    for (name, args) in [
+        ("practice.txt", &["practice", "fx"][..]),
+        ("practice.json", &["practice", "--json"][..]),
+        ("sweep.txt", &["sweep", "ci-pins", "fx"][..]),
+    ] {
+        let out = agora(args);
+        assert!(out.status.success(), "{out:?}");
+        golden(name, &text(&out.stdout));
+    }
+    let fix = agora(&["sweep", "dev-debug"]);
+    assert!(fix.status.success());
+    assert!(text(&fix.stdout).contains("Done when `agora practice fx` says dev-debug ok"));
+    for args in [
+        &["practice", "--public"][..],
+        &["practice", "absent"],
+        &["sweep"],
+        &["sweep", "unknown"],
+        &["sweep", "file-size", "absent"],
+        &["sweep", "file-size", "--json"],
+    ] {
+        let out = agora(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(out.stdout.is_empty());
+    }
+}

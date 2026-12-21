@@ -1,18 +1,76 @@
-//! `agora draft practice [REPO...]`: build, test and agent habits read from each repository's
-//! own files (gear 2).
+//! `agora practice [--json] [REPO...]`: build, test and agent habits read from each repository's
+//! own files.
 //!
 //! Each rule reads text the repository holds: the workspace manifest, the toolchain file, the
 //! agent instructions, the CI workflows, each crate's Rust files and the Markdown docs. Nothing is built or
 //! run, and nothing is followed through a link. A rule with nothing to read says "unknown",
 //! never "ok". The reasons are in `docs/practice.md`.
 
-use agora_model::{Fact, json};
+use crate::{Outcome, Scanned, Setup, cli::Args, print};
+use agora_model::{
+    Fact, Value,
+    agora_json::{self, Object},
+    json,
+};
 use std::path::Path;
 
 mod ci;
 mod features;
 use ci::{ci_advice, ci_cancel, ci_deploy_path, ci_pins};
 use features::feature_split;
+
+pub(crate) fn run(args: &Args, _: &Setup, scan: Scanned) -> Outcome {
+    let report = answers(&scan);
+    print(&if args.json {
+        render_json(&report)
+    } else {
+        render(&report)
+    })
+}
+
+/// All selected repositories, in configuration order.
+pub(crate) fn answers(scan: &Scanned) -> Vec<(String, Vec<Finding>)> {
+    scan.repos
+        .iter()
+        .map(|r| {
+            let crates: Vec<(String, String)> = scan
+                .graph
+                .nodes()
+                .iter()
+                .filter(|n| !n.id.is_repo() && n.id.repository() == Some(r.name.as_str()))
+                .filter_map(|n| {
+                    let dir = n.attrs.get("cargo.manifest_dir")?.as_str()?;
+                    Some((n.name.clone(), dir.to_string()))
+                })
+                .collect();
+            let files = read(&r.path, &crates);
+            (r.name.clone(), assess(&files))
+        })
+        .collect()
+}
+
+/// Keep free-form notes and file paths out of the machine report.
+fn render_json(all: &[(String, Vec<Finding>)]) -> String {
+    let repos: Vec<Value> = all
+        .iter()
+        .map(|(name, findings)| {
+            let findings: Vec<Value> = findings
+                .iter()
+                .map(|f| {
+                    Value::Object(
+                        Object::new()
+                            .with("rule", f.rule)
+                            .with("state", f.state.word())
+                            .with("count", f.count),
+                    )
+                })
+                .collect();
+            Value::Object(Object::new().with("name", name).with("findings", findings))
+        })
+        .collect();
+    let value = Value::Object(Object::new().with("v", 1u8).with("repos", repos));
+    agora_json::to_string_pretty(&value) + "\n"
+}
 
 /// A sweep either runs the usual checks, measures a build change, or also verifies
 /// that a file move preserves the code.
@@ -127,19 +185,19 @@ const MOST_DEPTH: usize = 8;
 
 /// What one repository holds, read at the edge.
 #[derive(Default)]
-pub(crate) struct Files {
-    pub manifest: Option<String>,
-    pub toolchain: bool,
-    pub agents: Option<String>,
+struct Files {
+    manifest: Option<String>,
+    toolchain: bool,
+    agents: Option<String>,
     /// CI workflows: file name and text.
-    pub workflows: Vec<(String, String)>,
+    workflows: Vec<(String, String)>,
     /// Integration-test files per crate, as Cargo finds them: `tests/*.rs` and `tests/*/main.rs`.
-    pub tests: Vec<(String, usize)>,
+    tests: Vec<(String, usize)>,
     /// Each crate's own manifest: crate name and text.
-    pub members: Vec<(String, String)>,
+    members: Vec<(String, String)>,
     /// Hand-written files: each crate's Rust files and the Markdown at the root and in `docs/`,
     /// with their lines and bytes.
-    pub sizes: Vec<(String, usize, u64)>,
+    sizes: Vec<(String, usize, u64)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -171,16 +229,14 @@ pub(crate) struct Finding {
 
 /// Reads what the rules need from one repository. Links, folders that cannot be listed and
 /// files over 1 MiB count as absent.
-pub(crate) fn read(root: &Path, crates: &[(String, String)]) -> Files {
-    let workflows = directory(root, ".github/workflows")
-        .into_iter()
-        .flat_map(|folder| {
-            list(&folder)
-                .into_iter()
-                .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
-                .filter_map(move |n| Some((n.clone(), text(&folder.join(n))?)))
-        })
-        .collect();
+fn read(root: &Path, crates: &[(String, String)]) -> Files {
+    let workflows = directory(root, ".github/workflows").map_or_else(Vec::new, |folder| {
+        list(&folder)
+            .into_iter()
+            .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
+            .filter_map(|name| text(&folder.join(&name)).map(|body| (name, body)))
+            .collect()
+    });
     let crates: Vec<_> = crates
         .iter()
         .filter_map(|(name, dir)| Some((name, directory(root, dir)?)))
@@ -315,7 +371,7 @@ fn list(folder: &Path) -> Vec<String> {
 }
 
 /// Every rule's answer, in the order of `RULES`.
-pub(crate) fn assess(f: &Files) -> Vec<Finding> {
+fn assess(f: &Files) -> Vec<Finding> {
     RULES
         .iter()
         .map(|rule| {
@@ -523,7 +579,7 @@ pub(crate) fn one_line(text: &str) -> String {
 }
 
 /// One block per repository, the totals, then what each rule keeps.
-pub(crate) fn render(all: &[(String, Vec<Finding>)]) -> String {
+fn render(all: &[(String, Vec<Finding>)]) -> String {
     let mut out = format!(
         "PRACTICE  {} repositor{}, {} rules\n",
         all.len(),

@@ -71,6 +71,15 @@ repository and their messages give counts and remedies. They omit matching text 
 - `checks` pairs each `repo` with a suggested `run` command for the target, users and possible
   users still on the map. These commands do not change Git pins or select optional features.
 
+## `agora practice --json [REPO...]` (v 1)
+
+`repos` lists the selected repositories in configuration order. Each has a configured `name`
+and a `findings` array in [rule order](practice.md#the-rules-practice-reads). A finding has
+`rule`, `state` (`ok`, `fix` or `unknown`) and `count`. The count measures all integration test
+files for `test-files`, development dependencies that split features for `feature-split` and
+oversized files for `file-size`. It is `null` for other rules and for missing evidence.
+The private report excludes notes, file paths and file contents.
+
 ## `agora diff --json` (v 1), also with `--public`
 
 - `seq`: the number of the entry written, or `null` when nothing changed.
