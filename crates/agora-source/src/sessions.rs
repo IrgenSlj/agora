@@ -10,6 +10,7 @@ mod metrics;
 
 use crate::RepoConfig;
 use agora_model::agora_json::{self, Value};
+pub use agora_model::seconds;
 pub use metrics::Context;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -457,29 +458,6 @@ pub fn waits(command: &str) -> bool {
                     .and_then(|n| n.trim_end_matches('s').parse::<f64>().ok())
                     .is_some_and(|n| n >= 10.0))
     })
-}
-
-/// Unix seconds from an RFC 3339 time in UTC (`2026-12-16T03:02:11.123Z`); fractions dropped.
-pub fn seconds(at: &str) -> Option<u64> {
-    let b = at.as_bytes();
-    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || !at.ends_with('Z') {
-        return None;
-    }
-    let num = |r: std::ops::Range<usize>| at.get(r)?.parse::<i64>().ok();
-    let (y, m, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
-    let (h, min, s) = (num(11..13)?, num(14..16)?, num(17..19)?);
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || h > 23 || min > 59 || s > 60 {
-        return None;
-    }
-    // Days-from-civil: turns a calendar date into a day count since 1970-01-01.
-    let y = y - i64::from(m <= 2);
-    let era = y.div_euclid(400);
-    let yoe = y.rem_euclid(400);
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    u64::try_from(days * 86_400 + h * 3600 + min * 60 + s).ok()
 }
 
 /// Every `.jsonl` file under `folder`, sorted; symbolic links are not followed.

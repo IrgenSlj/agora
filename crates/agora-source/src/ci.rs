@@ -3,6 +3,7 @@
 
 use crate::{SourceError, failed, run};
 use agora_model::agora_json::{self, Value};
+use agora_model::seconds;
 use std::path::Path;
 
 /// One CI run, its times in seconds since 1970.
@@ -76,88 +77,9 @@ fn one(v: &Value) -> Result<CiRun, String> {
     })
 }
 
-/// Seconds since 1970 for a UTC time such as `2026-12-21T22:28:09Z`.
-pub fn seconds(stamp: &str) -> Option<u64> {
-    let b = stamp.as_bytes();
-    let shape = b.len() == 20
-        && [4, 7].iter().all(|&i| b[i] == b'-')
-        && b[10] == b'T'
-        && [13, 16].iter().all(|&i| b[i] == b':')
-        && b[19] == b'Z';
-    if !shape {
-        return None;
-    }
-    let num = |from: usize, to: usize| stamp.get(from..to)?.parse::<u64>().ok();
-    let (y, m, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let (h, min, s) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
-    let month_ok = (1..=12).contains(&m) && (1..=days_in(y, m)).contains(&d);
-    if y < 1970 || !month_ok || h > 23 || min > 59 || s > 60 {
-        return None;
-    }
-    let days = (1970..y)
-        .map(|y| if leap(y) { 366 } else { 365 })
-        .sum::<u64>()
-        + (1..m).map(|m| days_in(y, m)).sum::<u64>()
-        + (d - 1);
-    Some(days * 86_400 + h * 3_600 + min * 60 + s)
-}
-
-fn leap(y: u64) -> bool {
-    y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400))
-}
-
-fn days_in(y: u64, m: u64) -> u64 {
-    match m {
-        2 if leap(y) => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
-}
-
-/// The UTC day of a time, as `YYYY-MM-DD`.
-pub fn day(seconds: u64) -> String {
-    let mut days = seconds / 86_400;
-    let mut y = 1970;
-    while days >= if leap(y) { 366 } else { 365 } {
-        days -= if leap(y) { 366 } else { 365 };
-        y += 1;
-    }
-    let mut m = 1;
-    while days >= days_in(y, m) {
-        days -= days_in(y, m);
-        m += 1;
-    }
-    format!("{y:04}-{m:02}-{:02}", days + 1)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn times_read_and_days_print_in_utc_across_a_leap_day() {
-        assert_eq!(seconds("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(seconds("2026-12-21T22:28:09Z"), Some(1_797_892_089));
-        assert_eq!(day(1_797_892_089), "2026-12-21");
-        assert_eq!(day(0), "1970-01-01");
-        let leap = seconds("2028-02-29T12:00:00Z").expect("a leap day");
-        assert_eq!(day(leap), "2028-02-29");
-        assert_eq!(day(leap + 86_400), "2028-03-01");
-        assert_eq!(
-            day(seconds("2026-12-31T23:59:59Z").unwrap() + 1),
-            "2027-01-01"
-        );
-        for bad in [
-            "",
-            "2026-12-21",
-            "2026-13-01T00:00:00Z",
-            "2026-12-21T25:00:00Z",
-            "x",
-        ] {
-            assert_eq!(seconds(bad), None, "{bad:?}");
-        }
-    }
 
     #[test]
     fn a_run_list_reads_into_runs_and_a_running_one_has_no_conclusion() {

@@ -7,7 +7,8 @@
 use crate::cli::Args;
 use crate::practice::{one_line, test_workflows, workflows};
 use crate::{Failure, Outcome, Setup, check_cmd, now, write_out};
-use agora_source::ci::{CiRun, day, runs};
+use agora_model::rfc3339;
+use agora_source::ci::{CiRun, runs};
 use std::process::ExitCode;
 
 /// The days shown, today included.
@@ -164,10 +165,17 @@ fn render(repo: &str, tests: &[String], found: Result<Vec<Day>, String>) -> Stri
     out
 }
 
+/// The UTC day of a time, as `YYYY-MM-DD`.
+fn day(secs: u64) -> String {
+    let mut stamp = rfc3339(secs);
+    stamp.truncate(10);
+    stamp
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use agora_source::ci::seconds;
+    use agora_model::seconds;
 
     fn run(workflow: &str, event: &str, conclusion: &str, at: &str, secs: u64) -> CiRun {
         let created = seconds(at).expect("a time");

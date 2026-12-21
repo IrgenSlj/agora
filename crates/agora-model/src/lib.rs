@@ -498,6 +498,30 @@ pub fn rfc3339(secs: u64) -> String {
     )
 }
 
+/// Unix seconds from an RFC 3339 time in UTC (`2026-12-16T03:02:11.123Z`), the inverse of
+/// [`rfc3339`]; fractions are dropped and a time before 1970 is `None`.
+pub fn seconds(at: &str) -> Option<u64> {
+    let b = at.as_bytes();
+    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || !at.ends_with('Z') {
+        return None;
+    }
+    let num = |r: std::ops::Range<usize>| at.get(r)?.parse::<i64>().ok();
+    let (y, m, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
+    let (h, min, s) = (num(11..13)?, num(14..16)?, num(17..19)?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || h > 23 || min > 59 || s > 60 {
+        return None;
+    }
+    // Days-from-civil: turns a calendar date into a day count since 1970-01-01.
+    let y = y - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    u64::try_from(days * 86_400 + h * 3600 + min * 60 + s).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -507,6 +531,26 @@ mod tests {
         assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
         assert_eq!(rfc3339(1_700_000_000), "2023-11-14T22:13:20Z");
         assert_eq!(rfc3339(951_782_400), "2000-02-29T00:00:00Z");
+    }
+
+    #[test]
+    fn seconds_reads_what_rfc3339_writes_across_a_leap_day_and_a_new_year() {
+        assert_eq!(seconds("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(seconds("2026-12-21T22:28:09Z"), Some(1_797_892_089));
+        let leap = seconds("2028-02-29T12:00:00Z").expect("a leap day");
+        assert_eq!(rfc3339(leap + 86_400), "2028-03-01T12:00:00Z");
+        let last = seconds("2026-12-31T23:59:59Z").expect("the year's last second");
+        assert_eq!(rfc3339(last + 1), "2027-01-01T00:00:00Z");
+        for bad in [
+            "",
+            "2026-12-21",
+            "2026-13-01T00:00:00Z",
+            "2026-12-21T25:00:00Z",
+            "0001-01-01T00:00:00Z",
+            "x",
+        ] {
+            assert_eq!(seconds(bad), None, "{bad:?}");
+        }
     }
 
     #[test]
