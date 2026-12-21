@@ -188,6 +188,121 @@ pub(super) fn ci_pins(workflows: &[(String, String)]) -> Answer {
     }
 }
 
+/// A deploy that waits on a workflow (`workflow_run`) waits on every job in it, advice or not:
+/// slow suites (browsers, phones, release builds, mutation, model checking, fuzzing) belong in
+/// their own workflow, beside it.
+pub(super) fn ci_deploy_path(workflows: &[(String, String)]) -> Answer {
+    let waits: Vec<(&str, String)> = workflows
+        .iter()
+        .flat_map(|(file, text)| awaited(text).into_iter().map(move |n| (file.as_str(), n)))
+        .collect();
+    if waits.is_empty() {
+        return (State::Unknown, "no deploy waits on a workflow".into());
+    }
+    let mut ok = Vec::new();
+    let mut slow = Vec::new();
+    for (deploy, name) in waits {
+        let Some((file, text)) = workflows
+            .iter()
+            .find(|(_, t)| top_name(t).as_deref() == Some(name.as_str()))
+        else {
+            return (
+                State::Unknown,
+                format!("{deploy} waits on {name}, which is not here"),
+            );
+        };
+        let hits: Vec<String> = text
+            .lines()
+            .enumerate()
+            .filter_map(|(i, l)| Some(format!("{file}:{} {}", i + 1, slow_word(l)?)))
+            .collect();
+        if hits.is_empty() {
+            ok.push(format!("{deploy} waits on {name} ({file}): no slow step"));
+        } else {
+            let more = match hits.len() {
+                n if n > 3 => format!(" and {} more", n - 3),
+                _ => String::new(),
+            };
+            slow.push(format!(
+                "{deploy} waits on {name} ({file}), which runs slow steps: {}{more}; give them their own workflow",
+                hits[..hits.len().min(3)].join(", ")
+            ));
+        }
+    }
+    if slow.is_empty() {
+        (State::Ok, ok.join("; "))
+    } else {
+        (State::Fix, slow.join("; "))
+    }
+}
+
+/// The workflows a `workflow_run` trigger names: `workflows: [A, B]` or a list below it.
+fn awaited(text: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(run) = lines.iter().position(|l| l.trim() == "workflow_run:") else {
+        return Vec::new();
+    };
+    let clean = |s: &str| s.trim().trim_matches(['"', '\'']).to_string();
+    for (i, line) in lines.iter().enumerate().skip(run + 1) {
+        let Some(value) = line.trim().strip_prefix("workflows:") else {
+            continue;
+        };
+        let value = value.split('#').next().unwrap_or("").trim();
+        if let Some(inner) = value.strip_prefix('[') {
+            let inner = inner.split(']').next().unwrap_or("");
+            return inner
+                .split(',')
+                .map(clean)
+                .filter(|n| !n.is_empty())
+                .collect();
+        }
+        return lines[i + 1..]
+            .iter()
+            .map(|l| l.trim())
+            .take_while(|l| l.starts_with("- "))
+            .map(|l| clean(&l[2..]))
+            .collect();
+    }
+    Vec::new()
+}
+
+/// A workflow's own `name:`, at the top level.
+fn top_name(text: &str) -> Option<String> {
+    text.lines().find_map(|l| {
+        let v = l.strip_prefix("name:")?.split('#').next()?;
+        Some(v.trim().trim_matches(['"', '\'']).to_string())
+    })
+}
+
+/// The slow-suite word on this line of a workflow, if any: the commands, runners and settings,
+/// never a step's name, a comment or a key that only opens a block.
+fn slow_word(line: &str) -> Option<&'static str> {
+    const SLOW: [&str; 13] = [
+        "browser",
+        "playwright",
+        "webdriver",
+        "chromedriver",
+        "geckodriver",
+        "safaridriver",
+        "macos",
+        "release",
+        "mutants",
+        "kani",
+        "miri",
+        "loom",
+        "fuzz",
+    ];
+    let code = line.split('#').next().unwrap_or("").trim();
+    let code = code.trim_start_matches("- ");
+    if code.is_empty() || code.starts_with("name:") || code.ends_with(':') {
+        return None;
+    }
+    let lower = code.to_lowercase();
+    lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .find_map(|w| SLOW.iter().copied().find(|s| *s == w))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,5 +356,46 @@ mod tests {
             (State::Fix, "1 of 2 follow a tag: ci.yml:2".into())
         );
         assert_eq!(ci_pins(&wf("steps:\n  - run: true\n")).0, State::Ok);
+    }
+
+    #[test]
+    fn ci_deploy_path_wants_no_slow_step_before_a_deploy() {
+        let deploy = (
+            "pages.yml".to_string(),
+            "name: Deploy\non:\n  workflow_run:\n    workflows: [CI]\n    types: [completed]\n"
+                .to_string(),
+        );
+        let ci = |body: &str| {
+            (
+                "ci.yml".to_string(),
+                format!("name: CI\non: [push]\njobs:\n  check:\n{body}"),
+            )
+        };
+        let fast = ci(
+            "    runs-on: ubuntu-latest\n    steps:\n      - name: Run the browser host's tests\n        run: cargo xtask check # not --release\n",
+        );
+        assert_eq!(
+            ci_deploy_path(&[deploy.clone(), fast]),
+            (
+                State::Ok,
+                "pages.yml waits on CI (ci.yml): no slow step".into()
+            )
+        );
+        let slow = ci(
+            "    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask ledger verify debug\n        env:\n          CONFU_BROWSER: x\n  phone:\n    runs-on: macos-latest\n    continue-on-error: true\n    steps:\n      - run: cargo test --release\n",
+        );
+        assert_eq!(
+            ci_deploy_path(&[deploy.clone(), slow]),
+            (
+                State::Fix,
+                "pages.yml waits on CI (ci.yml), which runs slow steps: ci.yml:9 browser, ci.yml:11 macos, ci.yml:14 release; give them their own workflow".into()
+            )
+        );
+        let multi = (
+            "pages.yml".to_string(),
+            "on:\n  workflow_run:\n    workflows:\n      - \"Build\"\n".to_string(),
+        );
+        assert_eq!(ci_deploy_path(&[multi]).0, State::Unknown);
+        assert_eq!(ci_deploy_path(&wf("on: [push]\n")).0, State::Unknown);
     }
 }

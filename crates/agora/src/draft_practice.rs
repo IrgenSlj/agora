@@ -10,10 +10,12 @@ use agora_model::{Fact, json};
 use std::path::Path;
 
 mod ci;
-use ci::{ci_advice, ci_cancel, ci_pins};
+mod features;
+use ci::{ci_advice, ci_cancel, ci_deploy_path, ci_pins};
+use features::feature_split;
 
 /// The rules in print order, each with what it keeps.
-pub(crate) const RULES: [(&str, &str); 9] = [
+pub(crate) const RULES: [(&str, &str); 11] = [
     (
         "dev-debug",
         "dev builds keep line tables only: faster links, smaller target",
@@ -25,6 +27,10 @@ pub(crate) const RULES: [(&str, &str); 9] = [
     (
         "test-files",
         "few test binaries: each links alone and is scanned on first run",
+    ),
+    (
+        "feature-split",
+        "a crate's features turned on in one place: each package set builds it once",
     ),
     (
         "quiet-check",
@@ -42,6 +48,10 @@ pub(crate) const RULES: [(&str, &str); 9] = [
     (
         "ci-advice",
         "lints and supply-chain checks advise on a push until a product ships",
+    ),
+    (
+        "ci-deploy-path",
+        "a deploy waits on fast checks only; slow suites run beside it",
     ),
     (
         "ci-pins",
@@ -71,6 +81,8 @@ pub(crate) struct Files {
     pub workflows: Vec<(String, String)>,
     /// Integration-test files per crate, as Cargo finds them: `tests/*.rs` and `tests/*/main.rs`.
     pub tests: Vec<(String, usize)>,
+    /// Each crate's own manifest: crate name and text.
+    pub members: Vec<(String, String)>,
     /// Hand-written files: each crate's Rust files and the Markdown at the root and in `docs/`,
     /// with their lines and bytes.
     pub sizes: Vec<(String, usize, u64)>,
@@ -125,6 +137,10 @@ pub(crate) fn read(root: &Path, crates: &[(String, String)]) -> Files {
             (name.clone(), n)
         })
         .collect();
+    let members = crates
+        .iter()
+        .filter_map(|(name, dir)| Some((name.clone(), text(&root.join(dir).join("Cargo.toml"))?)))
+        .collect();
     let mut sizes = std::collections::BTreeMap::new();
     for (_, dir) in crates {
         walk(root, &root.join(dir), "rs", 0, &mut sizes);
@@ -144,6 +160,7 @@ pub(crate) fn read(root: &Path, crates: &[(String, String)]) -> Files {
         agents: text(&root.join("AGENTS.md")),
         workflows,
         tests,
+        members,
         sizes: sizes.into_iter().map(|(p, (l, b))| (p, l, b)).collect(),
     }
 }
@@ -211,24 +228,29 @@ fn list(folder: &Path) -> Vec<String> {
 
 /// Every rule's answer, in the order of `RULES`.
 pub(crate) fn assess(f: &Files) -> Vec<Finding> {
+    let (split, splits) = feature_split(&f.members);
     let answers = [
         dev_debug(f.manifest.as_deref()),
         toolchain(f.manifest.is_some(), f.toolchain),
         test_files(&f.tests),
+        split,
         quiet_check(f.agents.as_deref()),
         rules_size(f.agents.as_deref()),
         file_size(&f.sizes),
         ci_cancel(&f.workflows),
         ci_advice(&f.workflows),
+        ci_deploy_path(&f.workflows),
         ci_pins(&f.workflows),
     ];
     let counts = [
         None,
         None,
         Some(f.tests.iter().map(|(_, n)| n).sum()),
+        Some(splits),
         None,
         None,
         Some(f.sizes.iter().filter(too_big).count()),
+        None,
         None,
         None,
         None,
@@ -444,7 +466,7 @@ pub(crate) fn render(all: &[(String, Vec<Finding>)]) -> String {
                 State::Ok => 2,
             }] += 1;
             let word = f.state.word();
-            out.push_str(&format!("  {word:7}  {:11}  {}\n", f.rule, f.note));
+            out.push_str(&format!("  {word:7}  {:14}  {}\n", f.rule, f.note));
         }
     }
     out.push_str(&format!(
@@ -452,7 +474,7 @@ pub(crate) fn render(all: &[(String, Vec<Finding>)]) -> String {
         counts[0], counts[1], counts[2]
     ));
     for (rule, keeps) in RULES {
-        out.push_str(&format!("  {rule:11}  {keeps}\n"));
+        out.push_str(&format!("  {rule:14}  {keeps}\n"));
     }
     out
 }
@@ -566,15 +588,15 @@ mod tests {
         let out = render(&[("r".into(), assess(&f))]);
         assert!(
             out.starts_with(
-                "PRACTICE  1 repository, 9 rules\nr\n  ok       dev-debug    debug = 0\n"
+                "PRACTICE  1 repository, 11 rules\nr\n  ok       dev-debug       debug = 0\n"
             ),
             "{out}"
         );
-        assert!(out.contains("fix 0 · unknown 6 · ok 3\n"), "{out}");
+        assert!(out.contains("fix 0 · unknown 8 · ok 3\n"), "{out}");
         let bare = render(&[("r".into(), assess(&Files::default()))]);
-        assert!(bare.contains("fix 0 · unknown 9 · ok 0\n"), "{bare}");
+        assert!(bare.contains("fix 0 · unknown 11 · ok 0\n"), "{bare}");
         assert!(
-            out.ends_with("  ci-pins      CI actions pinned to a commit, never a movable tag\n")
+            out.ends_with("  ci-pins         CI actions pinned to a commit, never a movable tag\n")
         );
     }
 }

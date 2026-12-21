@@ -344,6 +344,14 @@
     {
       "v": 1,
       "subject": "repo:fx",
+      "key": "practice.ci-deploy-path",
+      "value": "unknown",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
       "key": "practice.ci-pins",
       "value": "ok",
       "source": "practice",
@@ -354,6 +362,14 @@
       "subject": "repo:fx",
       "key": "practice.dev-debug",
       "value": "fix",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "practice.feature-split",
+      "value": "ok",
       "source": "practice",
       "at": "<varies>"
     },

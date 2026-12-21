@@ -2,7 +2,7 @@
 
 How we keep the loop of editing, testing and reviewing short, for people and for agents. Each
 rule has a reason and, where we have one, a number from our own machines. `agora draft practice
-[REPO...]` reads nine of these rules from each repository's files; the rest are habits.
+[REPO...]` reads eleven of these rules from each repository's files; the rest are habits.
 
 ## What costs time and tokens
 
@@ -25,11 +25,13 @@ rule has a reason and, where we have one, a number from our own machines. `agora
 | `dev-debug` | `[profile.dev]` sets `debug = "line-tables-only"` (or lower) | Faster links, smaller target; panics keep lines |
 | `toolchain` | `rust-toolchain.toml` pins the compiler | The same compiler on every machine and in CI |
 | `test-files` | No crate holds more than 3 integration-test files | Each file is a binary: one link and one first-run scan. Fold fast ones into `tests/<name>/main.rs` with modules; keep a slow one apart so it runs beside the others |
+| `feature-split` | No crate's dev-dependency turns on a feature of another crate in the workspace | Cargo then builds that crate twice: once for package sets with the tester, once for those without. Testing one crate, or a few, recompiles it. Turn the feature on in one place (a normal dependency, or only in the crate that owns it) |
 | `quiet-check` | Every `cargo test --workspace` in `AGENTS.md` has `-q` | Failures and totals only; the rest is noise to an agent |
 | `rules-size` | `AGENTS.md` is under 32 KiB | Every request reads it; some tools stop reading past 32 KiB |
 | `file-size` | No crate's Rust file and no Markdown file at the root or in `docs/` passes 1000 lines or 40 KiB | An agent reads such a file whole in one go; a reading tool stops at 2000 lines or about 25k tokens. Split by responsibility |
 | `ci-cancel` | Each workflow run on a push sets `concurrency` | A newer push replaces the run still going |
 | `ci-advice` | Each `cargo clippy` or `cargo deny` step in a workflow run on a push sets `continue-on-error` (in the step or its job) | Until a product ships, a lint never stops a push; the scheduled run keeps it strict |
+| `ci-deploy-path` | The workflow a deploy waits on (`workflow_run`) has no slow step: browsers, `macos` runners, release builds, mutants, kani, miri, loom, fuzzing | The deploy waits on every job, advice or not; slow suites go in their own workflow beside it |
 | `ci-pins` | Every `uses:` names a full commit | A tag can move; a commit cannot |
 
 A rule with nothing to read says `unknown`, never `ok`. Nothing is built or run. Each private
