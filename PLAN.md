@@ -81,7 +81,8 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
   screen with truecolor only, and embedded in every `draw` page's header with no network
   request. The typeface is the owner's own, under the SIL Open Font License, which travels with
   it. *Done when* the home screen's golden shows it, plain output gives the name as text, and a
-  page with it makes no request.
+  page with it makes no request. *Draw half built:* `scripts/wordmark.py` draws the SVG from the
+  Confu sources; every page's header carries it. Left: the terminal art, from the same script.
 - **S15. Cube in draw** (gear 2, then 3, after S11 is up). `agora draw --cube [--view SPEC]`,
   rewritten from the sketch: layout and names in Rust from the spec, the viewer as
   `docs/architecture.md` describes it under Views, the theme's variables, a golden for the

@@ -79,12 +79,35 @@ fn colours(css: &mut String, mode: &str) {
     css.push_str("}\n");
 }
 
+/// The wordmark, drawn from the Confu typeface by `scripts/wordmark.py`.
+const WORDMARK: &str = include_str!("wordmark.svg");
+
+/// The wordmark's letter colours from `theme.json`: each letter solid, its line in neon.
+fn wordmark_colours(css: &mut String) {
+    let theme = agora_model::theme("wordmark");
+    for (layer, prop) in [("solid", "fill"), ("neon", "stroke")] {
+        let colours = theme
+            .get(layer)
+            .and_then(|v| v.as_array())
+            .expect("wordmark colours");
+        let class = if layer == "solid" { 's' } else { 'n' };
+        for (i, c) in colours.iter().enumerate() {
+            let c = c.as_str().expect("embedded CSS colour");
+            css.push_str(&format!(".wordmark .{class}{i}{{{prop}:{c}}}\n"));
+        }
+    }
+}
+
 const CSS: &str = "\
 *{box-sizing:border-box}
 body{margin:0;padding:24px;background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace, monospace}
 a{color:var(--accent)}
 h1,h2,h3{font-family:var(--head);font-weight:normal;color:var(--accent);margin:0}
-h1{font-size:44px;letter-spacing:.08em}
+h1{font-size:44px;letter-spacing:.08em;line-height:0}
+.wordmark{display:block;width:min(100%,520px);height:auto;margin:4px 0 14px}
+.wordmark .n{fill:none;stroke-width:72;stroke-miterlimit:12;filter:url(#wm-glow)}
+.wordmark .sub{fill:var(--text)}
+@media (prefers-color-scheme:light),print{.wordmark .n{filter:none}}
 h2{font-size:20px;margin:32px 0 8px}
 h3{font-size:18px}
 .counts{margin:4px 0 0;color:var(--dim)}
@@ -266,13 +289,19 @@ fn page(
     colours(&mut css, "light");
     css.push_str("}\n");
     css.push_str(CSS);
+    wordmark_colours(&mut css);
 
     let mut out = String::new();
     out.push_str("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
     out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
     out.push_str("<title>Agora</title>\n<style>\n");
     out.push_str(&css);
-    out.push_str("</style>\n</head>\n<body>\n<header>\n<h1>AGORA</h1>\n");
+    out.push_str("</style>\n</head>\n<body>\n<header>\n");
+    // The licence notice first, then the drawing as the page's heading.
+    let (notice, svg) = WORDMARK
+        .split_once('\n')
+        .expect("notice line, then the drawing");
+    out.push_str(&format!("{notice}\n<h1>{}</h1>\n", svg.trim_end()));
     out.push_str(if public {
         "<p class=\"scope shared\">PUBLIC · ARCHITECTURE</p>\n"
     } else {

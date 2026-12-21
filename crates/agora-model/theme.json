@@ -1,5 +1,9 @@
 {
   "v": 1,
+  "wordmark": {
+    "solid": ["#098db2", "#9962ca", "#a27905", "#c65085", "#679003"],
+    "neon": ["#c685ff", "#ffc336", "#ff81b6", "#afec32", "#6bd7ff"]
+  },
   "terminal": {
     "accent": 96,
     "text": 39,

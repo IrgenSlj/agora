@@ -179,7 +179,7 @@ fn only_known_font_types_are_embedded() {
 #[test]
 fn the_page_says_what_it_shows() {
     let html = page(&fixture("x"), None);
-    assert!(html.contains("<h1>AGORA</h1>"));
+    assert!(html.contains("<title id=\"wm-title\">Agora, software factory</title>"));
     assert!(html.contains("<b>3</b> repos"));
     assert!(html.contains("<b>6</b> crates"));
     assert!(html.contains("<b>2</b> need a plate"));
@@ -338,4 +338,15 @@ fn session_spend_shows_on_the_private_page_only() {
         !page(&fixture("x"), None).contains("SPEND"),
         "only --spend adds it"
     );
+}
+
+#[test]
+fn the_header_carries_the_wordmark_in_its_own_colours() {
+    let html = page(&fixture("x"), None);
+    let header = &html[html.find("<header>").expect("header")..html.find("</header>").unwrap()];
+    assert!(header.contains("<h1><svg class=\"wordmark\""));
+    assert!(header.contains("<title id=\"wm-title\">Agora, software factory</title>"));
+    assert!(html.contains(".wordmark .s0{fill:#098db2}"));
+    assert!(html.contains(".wordmark .n4{stroke:#6bd7ff}"));
+    assert!(html.contains("SIL Open Font License 1.1"));
 }
