@@ -138,6 +138,46 @@ mod tests {
         fs::remove_dir_all(&dir).expect("cleanup");
     }
 
+    /// A scan starts the same few git calls however many files and commits a repository
+    /// holds: one call per file or per commit would make a scan of five repositories slow.
+    #[test]
+    fn a_scan_starts_five_git_calls_however_big_the_repository() {
+        let dir = std::env::temp_dir().join(format!("agora-git-count-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
+        let repo = RepoConfig {
+            name: "c".into(),
+            path: dir.clone(),
+        };
+        let started = || {
+            let before = crate::STARTED.with(std::cell::Cell::get);
+            Git.scan(&repo).expect("scans");
+            crate::STARTED.with(std::cell::Cell::get) - before
+        };
+        sh(&dir, &["init", "-q", "-b", "main"]);
+        fs::write(dir.join("a.txt"), "a").expect("write");
+        sh(&dir, &["add", "a.txt"]);
+        sh(&dir, &["commit", "-q", "-m", "one"]);
+        fs::write(dir.join("b.txt"), "b").expect("write");
+        let small = started();
+        for i in 0..10 {
+            let name = format!("c{i}.txt");
+            fs::write(dir.join(&name), "c").expect("write");
+            sh(&dir, &["add", &name]);
+            sh(&dir, &["commit", "-q", "-m", &name]);
+        }
+        for i in 0..30 {
+            fs::write(dir.join(format!("u{i}.txt")), "u").expect("write");
+        }
+        let big = started();
+        fs::remove_dir_all(&dir).expect("cleanup");
+        assert_eq!(
+            (small, big),
+            (5, 5),
+            "git calls for 2 files and 1 commit, then 42 and 11"
+        );
+    }
+
     #[test]
     fn missing_path_and_plain_folder() {
         let gone = std::env::temp_dir().join("agora-git-test-gone-dir");

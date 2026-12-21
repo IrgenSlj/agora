@@ -120,12 +120,20 @@ pub(crate) struct Ran {
     pub stderr: String,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Programs this thread has started, for the tests that pin a count.
+    pub(crate) static STARTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Runs a program in a directory.
 pub(crate) fn run(
     program: &'static str,
     args: &[&str],
     dir: &std::path::Path,
 ) -> Result<Ran, SourceError> {
+    #[cfg(test)]
+    STARTED.with(|n| n.set(n.get() + 1));
     let out = Command::new(program)
         .args(args)
         .current_dir(dir)
