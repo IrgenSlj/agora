@@ -21,6 +21,7 @@ SUB_SCALE = 0.2  # subtitle cap height as a share of the wordmark's
 GAP = 150  # space between the wordmark and the subtitle, in font units
 PAD = 40  # room for the glow around the letters
 INSET = 0.88  # the neon line's size against the solid letter, scaled about its centre
+SHIFT = 20  # how much further left than the italic A's own lean every line sits, in font units
 
 POINT = re.compile(r"<point\s+([^>]*?)/>")
 ATTR = re.compile(r'(\w+)="([^"]*)"')
@@ -113,8 +114,8 @@ def main():
         dx = middle(solid) - middle(soft)
         return soft, dx, centre(soft) + dx - centre(solid)
 
-    # The italic A, centred, leans left of its solid letter; every line leans the same way.
-    lean = tube("A")[2]
+    # The italic A, centred, leans left of its solid letter; every line leans that way, and more.
+    lean = tube("A")[2] - SHIFT
 
     letters, defs, x = [], [], PAD
     for i, ch in enumerate(WORD):
