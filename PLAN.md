@@ -58,6 +58,23 @@ up as S17 and E23 and are closed.
 
 ### Engine lane
 
+- **E33. Tests and CI, wave 1** (gear 3). The owner, 2026-12-21, for every repository. Advice
+  (clippy, deny) moves to its own `advice` workflow with no `continue-on-error`, so a red shows;
+  `check` stays the run that must be green. Every workflow gets `permissions: contents: read`.
+  A `repeat` workflow, run by hand, runs the tests 20 times and counts failures per test. The
+  three golden helpers (`agora-draw`, `agora-term`, the CLI tests) become one, which refuses to
+  bless when `CI` is set and prints a line diff for each golden it changes (43 of the last 200
+  commits changed a golden). One test fails on a count, not on time. *Done when* both
+  workflows run on a push, the repeat summary is in the commit, and an injected fault fails
+  the count test.
+- **E34. Touched tests** (gear 2). The owner chose a printed list, not a block: one agora
+  command prints which existing tests and goldens a change touched, against a base commit, in
+  any repository. *Done when* a fixture change that edits one test and one golden prints those
+  two and nothing else.
+- **E35. Speed on the map** (gear 2). The owner chose to build it here: [CI on the
+  map](#later) (item 3) plus the measures of E16, per repository and day: green steps, red
+  pushes, CI minutes, time from push to green. Read only, from git and the CI's run list.
+  *Done when* the four repositories show today's numbers and a day with no CI shows none.
 - **E25. Shared rules** (the `rules` sketch when a slot frees, then gear 3). Do the shared rules
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a
@@ -92,7 +109,16 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
      the strips are repositories, and a role cut stays out of it. `--view` ghosts the crates
      outside the pick in place (faint, their uses hidden), and `floors=` sets the floor
      slider. Parts (a), (b) and (c) done on 2026-12-21.
-  5. *The deploy*: the cube on the preview; then `docs/cube.md`.
+  5. *The deploy*: the cube on the preview, inside S21's bar; then `docs/cube.md`.
+- **S21. The deploy's viewer** (gear 2; the owner, 2026-12-21, from the "Agora views" sketch,
+  wordmark excepted). The preview opens on a bar with the neon wordmark, tabs for Stack, Cube
+  and Slides, a Bright/Dark button and Full screen; each page sits in a frame. Each tool page
+  gains a small script that takes the mode from the bar or from `?theme=`, and still follows
+  the device without it. The stack page takes the sketch's look: sans-serif body (code and
+  drawings stay monospace), headings in the text colour with a small glowing square, a pink
+  glow on the opened card, a glow on the box under the pointer; boxes keep their repository
+  colours. *Done when* the deploy shows the three tabs, the button switches all three pages,
+  and the stack golden shows the new styles.
 - **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
   in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done
   when* a diamond, a cycle and a hidden neighbour pass [the view spec](docs/presentations.md).
