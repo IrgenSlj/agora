@@ -15,6 +15,40 @@
     "agent": 95,
     "person": 35
   },
+  "cube": {
+    "dark": {
+      "role-entry": "#dc593f",
+      "role-worker": "#e0b040",
+      "role-foundation": "#3aa3c8",
+      "role-contract": "#a16ecf",
+      "role-alone": "#8c867f",
+      "reach-low": "#2b2238",
+      "reach-high": "#c39cff",
+      "balance-on": "#4fb063",
+      "balance-off": "#e8553f",
+      "balance-none": "#5a554f",
+      "mix-types": "#3aa3c8",
+      "mix-functions": "#f08f4f",
+      "mix-constants": "#e8c95a",
+      "mix-traits": "#d8d2c8"
+    },
+    "light": {
+      "role-entry": "#c8553d",
+      "role-worker": "#c99a2e",
+      "role-foundation": "#2a7f9e",
+      "role-contract": "#8a5fb0",
+      "role-alone": "#aaaaaa",
+      "reach-low": "#ece7f2",
+      "reach-high": "#3b1f6e",
+      "balance-on": "#3f8f4f",
+      "balance-off": "#c0392b",
+      "balance-none": "#bbbbbb",
+      "mix-types": "#2a7f9e",
+      "mix-functions": "#e07b39",
+      "mix-constants": "#d8b545",
+      "mix-traits": "#333333"
+    }
+  },
   "dark": {
     "bg": "#0d0b08",
     "panel": "#16130f",

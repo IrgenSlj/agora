@@ -1,20 +1,81 @@
 //! The cube page: every crate on a layer is a block on its floor, one strip per repository.
 //! This is the still picture: one view, no script, names where they fit at the still zoom. Rust
 //! places and projects everything (`agora-layout`); this module only writes the SVG and the text.
+//! Each crate carries its colour in every colour mode; the section's class picks the mode.
 
 use crate::text::{esc, plural};
 use agora_graph::Graph;
 use agora_layout::{
-    Block, Cube, CubeLayout, FLOORS, Group, NAME_PX, Projection, Rect, SIDE, STILL_ZOOM, Size,
-    View, floor_gap,
+    Block, Cube, CubeLayout, FLOORS, Group, MIX, NAME_PX, Projection, Rect, Role, SIDE, STILL_ZOOM,
+    Size, View, floor_gap,
 };
 use agora_model::{Node, Vocab};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+/// The cube page's styles and its main content.
+pub(crate) fn page(graph: &Graph, vocab: &Vocab, public: bool) -> (String, String) {
+    let cube = Cube::build(graph);
+    let mut css = css();
+    css.push_str(&theme());
+    css.push_str(&paint(&cube, public));
+    (css, section(graph, vocab, &cube, public))
+}
+
+/// The colour modes' colours from `theme.json`: dark by default, light when the reader asks.
+fn theme() -> String {
+    let cube = agora_model::theme("cube");
+    let vars = |mode: &str| -> String {
+        let colours = cube
+            .get(mode)
+            .and_then(agora_model::Value::as_object)
+            .expect("the theme has cube colours for each mode");
+        colours
+            .iter()
+            .map(|(k, v)| format!("--{k}:{};", v.as_str().expect("embedded CSS colour")))
+            .collect()
+    };
+    format!(
+        ":root{{{}}}\n@media (prefers-color-scheme:light),print{{\n:root{{{}}}\n}}\n",
+        vars("dark"),
+        vars("light")
+    )
+}
+
+/// Each crate's colour in each mode, as a class its block and its uses share (a use takes its
+/// user's repository colour, and a neutral one in other modes): repository, role, reach (a ramp to the crate most depended on) and balance (a ramp to 0.8 from the line).
+/// The public page leaves out balance: it needs item kinds, which the public page does not hold.
+fn paint(cube: &Cube, public: bool) -> String {
+    let most = cube.parts.iter().map(|p| p.reach).max().unwrap_or(0).max(1);
+    let mut out = String::new();
+    for (i, p) in cube.parts.iter().enumerate() {
+        let reach = (p.reach as f64 / most as f64).sqrt() * 100.0;
+        let _ = write!(
+            out,
+            ".i{i}{{--c-repo:var(--repo{});--c-role:var(--role-{});--c-reach:color-mix(in srgb,var(--reach-high) {reach:.0}%,var(--reach-low))",
+            p.repo % 4,
+            p.role.id()
+        );
+        if !public {
+            match p.balance {
+                Some(b) => {
+                    let off = (b / 0.8).clamp(0.0, 1.0) * 100.0;
+                    let _ = write!(
+                        out,
+                        ";--c-balance:color-mix(in srgb,var(--balance-off) {off:.0}%,var(--balance-on))"
+                    );
+                }
+                None => out.push_str(";--c-balance:var(--balance-none)"),
+            }
+        }
+        out.push_str("}\n");
+    }
+    out
+}
+
 /// The cube's styles. Text is sized in page units for the still zoom, so a name that fits its
 /// block at that zoom fits it at any zoom.
-pub(crate) fn css() -> String {
+fn css() -> String {
     let px = |screen: f64| format!("{:.1}px", screen / STILL_ZOOM);
     format!(
         "\
@@ -29,6 +90,18 @@ svg.cube .sy{{filter:brightness(.6)}}
 svg.cube.v-front .sy,svg.cube.v-side .sx{{filter:brightness(1.05)}}
 svg.cube .gl{{fill:var(--bg);fill-opacity:.55;text-anchor:middle}}
 svg.cube .ln{{font-size:{};text-anchor:middle;dominant-baseline:central;fill:var(--text);paint-order:stroke;stroke:var(--bg);stroke-opacity:.75;stroke-width:{}}}
+svg.cube :is(.c,.u){{--series:var(--c-repo)}}
+.m-role svg.cube .c{{--series:var(--c-role)}}
+.m-reach svg.cube .c{{--series:var(--c-reach)}}
+.m-balance svg.cube .c{{--series:var(--c-balance)}}
+#cube:not(.m-repo) svg.cube .u{{--series:var(--dim)}}
+.m-mix svg.cube .c .k0{{--series:var(--mix-types)}}
+.m-mix svg.cube .c .k1{{--series:var(--mix-functions)}}
+.m-mix svg.cube .c .k2{{--series:var(--mix-constants)}}
+.m-mix svg.cube .c .k3{{--series:var(--mix-traits)}}
+#cube .lg{{display:none}}
+#cube.m-repo .lg-repo,#cube.m-role .lg-role,#cube.m-reach .lg-reach,#cube.m-balance .lg-balance,#cube.m-mix .lg-mix{{display:block}}
+.sw{{display:inline-block;width:.9em;height:.9em;margin:0 4px 0 12px;vertical-align:-.1em;border-radius:2px;background:var(--series)}}
 svg.cube .u{{fill:none;stroke:var(--series);stroke-width:.9;stroke-opacity:.45}}
 svg.cube .up{{fill:none;stroke:var(--fail);stroke-width:2.6}}
 svg.cube .dist{{fill:var(--series);font-size:{};font-weight:bold;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}}
@@ -48,8 +121,7 @@ dl.roles{{margin:8px 0 0}}
 
 /// The cube section and the text that stands for it: one still view, then what each crate is
 /// for, floor by floor.
-pub(crate) fn section(graph: &Graph, vocab: &Vocab, public: bool) -> String {
-    let cube = Cube::build(graph);
+fn section(graph: &Graph, vocab: &Vocab, cube: &Cube, public: bool) -> String {
     let nodes: Vec<&Node> = cube
         .parts
         .iter()
@@ -59,7 +131,7 @@ pub(crate) fn section(graph: &Graph, vocab: &Vocab, public: bool) -> String {
                 .expect("every part is a crate of the graph")
         })
         .collect();
-    let mut out = String::from("<section id=\"cube\">\n<h2>CUBE</h2>\n");
+    let mut out = String::from("<section id=\"cube\" class=\"m-repo\">\n<h2>CUBE</h2>\n");
     if cube.parts.is_empty() {
         out.push_str("<p class=\"hint\">No crate has a layer from L0 to L7 yet.</p>\n");
     } else {
@@ -68,7 +140,7 @@ pub(crate) fn section(graph: &Graph, vocab: &Vocab, public: bool) -> String {
         let picture = Picture {
             graph,
             vocab,
-            cube: &cube,
+            cube,
             nodes: &nodes,
             labels: nodes.iter().map(|n| label(vocab, n)).collect(),
             layout: &layout,
@@ -79,7 +151,7 @@ pub(crate) fn section(graph: &Graph, vocab: &Vocab, public: bool) -> String {
         out.push_str("<div class=\"scroll\">\n");
         out.push_str(&picture.svg());
         out.push_str("</div>\n");
-        out.push_str(&legend(vocab, &nodes, public));
+        out.push_str(&legend(vocab, cube, &nodes, public));
     }
     if !cube.off_floor.is_empty() {
         let names: Vec<&str> = cube
@@ -101,7 +173,7 @@ pub(crate) fn section(graph: &Graph, vocab: &Vocab, public: bool) -> String {
         );
     }
     out.push_str("</section>\n");
-    out.push_str(&summary(vocab, &cube, &nodes, public));
+    out.push_str(&summary(vocab, cube, &nodes, public));
     out
 }
 
@@ -259,8 +331,7 @@ impl Picture<'_> {
                 };
                 let _ = writeln!(
                     out,
-                    "<path d=\"M{x1:.1},{y1:.1} Q{mx:.1},{my:.1} {x2:.1},{y2:.1}\" class=\"{class}\" style=\"--series:var(--repo{})\"{end}><title>{} uses {}{why}</title></path>",
-                    cube.parts[a].repo % 4,
+                    "<path d=\"M{x1:.1},{y1:.1} Q{mx:.1},{my:.1} {x2:.1},{y2:.1}\" class=\"{class} i{a}\"{end}><title>{} uses {}{why}</title></path>",
                     esc(&nodes[a].name),
                     esc(&nodes[b].name)
                 );
@@ -351,19 +422,25 @@ impl Picture<'_> {
         if !counts.is_empty() {
             let _ = write!(tip, "\n{}", counts.join(", "));
         }
-        let _ = write!(
-            out,
-            "<g class=\"c\" style=\"--series:var(--repo{})\"><title>{}</title>",
-            part.repo % 4,
-            esc(&tip)
-        );
+        let _ = write!(out, "<g class=\"c i{i}\"><title>{}</title>", esc(&tip));
         let (x, y, z, sd, h) = (b.x, b.y, b.z, b.side, b.height);
-        let mut cells: Vec<Rect> = part.cut(self.size, b).into_iter().map(|(_, r)| r).collect();
+        // Each cell carries its file's main kind for the item-mix mode.
+        let mut cells: Vec<(String, Rect)> = part
+            .cut(self.size, b)
+            .into_iter()
+            .map(|(f, r)| {
+                let kind = part.files[f]
+                    .most()
+                    .map_or(String::new(), |k| format!(" k{k}"));
+                (kind, r)
+            })
+            .collect();
         if cells.is_empty() {
-            cells.push(Rect { x, y, w: sd, d: sd });
+            cells.push((String::new(), Rect { x, y, w: sd, d: sd }));
         }
         let view = proj.view;
-        for r in cells {
+        for (kind, r) in cells {
+            let class = |face: &str| format!("f {face}{kind}");
             let east = (r.x + r.w - (x + sd)).abs() < 1e-6;
             let south = (r.y + r.d - (y + sd)).abs() < 1e-6;
             if matches!(view, View::Iso | View::Side) && east {
@@ -375,7 +452,7 @@ impl Picture<'_> {
                         at(x + sd, r.y + r.d, z + h),
                         at(x + sd, r.y, z + h),
                     ],
-                    "f sx",
+                    &class("sx"),
                 );
             }
             if matches!(view, View::Iso | View::Front) && south {
@@ -387,7 +464,7 @@ impl Picture<'_> {
                         at(r.x + r.w, y + sd, z + h),
                         at(r.x, y + sd, z + h),
                     ],
-                    "f sy",
+                    &class("sy"),
                 );
             }
             if matches!(view, View::Iso | View::Top) {
@@ -399,7 +476,7 @@ impl Picture<'_> {
                         at(r.x + r.w, r.y + r.d, z + h),
                         at(r.x, r.y + r.d, z + h),
                     ],
-                    "f lid",
+                    &class("lid"),
                 );
             }
         }
@@ -427,8 +504,9 @@ impl Picture<'_> {
     }
 }
 
-/// What the picture's marks mean.
-fn legend(vocab: &Vocab, nodes: &[&Node], public: bool) -> String {
+/// What the picture's marks mean, then one line for each colour mode; the section's class
+/// shows the line of the mode in use.
+fn legend(vocab: &Vocab, cube: &Cube, nodes: &[&Node], public: bool) -> String {
     let mut kinds: Vec<String> = Vec::new();
     for k in &vocab.kinds {
         if !k.glyph.is_empty() && nodes.iter().any(|n| n.kind == k.id) {
@@ -447,6 +525,46 @@ A name shows where it fits; hover a block for its name.</p>\n"
     );
     if !kinds.is_empty() {
         let _ = writeln!(out, "<p class=\"legend\">{}</p>", esc(&kinds.join(" · ")));
+    }
+    let sw = |var: &str, name: &str| {
+        format!(
+            "<i class=\"sw\" style=\"--series:var(--{var})\"></i>{}",
+            esc(name)
+        )
+    };
+    let repos: String = cube
+        .repos
+        .iter()
+        .enumerate()
+        .map(|(r, name)| sw(&format!("repo{}", r % 4), name))
+        .collect();
+    let roles: String = Role::ALL
+        .iter()
+        .filter(|r| cube.parts.iter().any(|p| p.role == **r))
+        .map(|r| sw(&format!("role-{}", r.id()), r.id()))
+        .collect();
+    let most = cube.parts.iter().map(|p| p.reach).max().unwrap_or(0);
+    let _ = writeln!(
+        out,
+        "<p class=\"legend lg lg-repo\">Colour = repository:{repos}</p>\n\
+<p class=\"legend lg lg-role\">Colour = role:{roles}</p>\n\
+<p class=\"legend lg lg-reach\">Colour = reach, the crates that depend on it, directly or not:{}{}</p>",
+        sw("reach-low", "none"),
+        sw("reach-high", &plural(most, "crate", "crates")),
+    );
+    if !public {
+        let kinds: String = MIX
+            .iter()
+            .map(|name| sw(&format!("mix-{name}"), name))
+            .collect();
+        let _ = writeln!(
+            out,
+            "<p class=\"legend lg lg-balance\">Colour = balance between abstract and stable:{}{}{}</p>\n\
+<p class=\"legend lg lg-mix\">Colour = the kind of item each file has most of:{kinds}</p>",
+            sw("balance-on", "balanced"),
+            sw("balance-off", "off balance"),
+            sw("balance-none", "no uses"),
+        );
     }
     out
 }

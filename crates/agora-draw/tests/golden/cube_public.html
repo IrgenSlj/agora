@@ -94,6 +94,18 @@ svg.cube .sy{filter:brightness(.6)}
 svg.cube.v-front .sy,svg.cube.v-side .sx{filter:brightness(1.05)}
 svg.cube .gl{fill:var(--bg);fill-opacity:.55;text-anchor:middle}
 svg.cube .ln{font-size:19.1px;text-anchor:middle;dominant-baseline:central;fill:var(--text);paint-order:stroke;stroke:var(--bg);stroke-opacity:.75;stroke-width:4.4px}
+svg.cube :is(.c,.u){--series:var(--c-repo)}
+.m-role svg.cube .c{--series:var(--c-role)}
+.m-reach svg.cube .c{--series:var(--c-reach)}
+.m-balance svg.cube .c{--series:var(--c-balance)}
+#cube:not(.m-repo) svg.cube .u{--series:var(--dim)}
+.m-mix svg.cube .c .k0{--series:var(--mix-types)}
+.m-mix svg.cube .c .k1{--series:var(--mix-functions)}
+.m-mix svg.cube .c .k2{--series:var(--mix-constants)}
+.m-mix svg.cube .c .k3{--series:var(--mix-traits)}
+#cube .lg{display:none}
+#cube.m-repo .lg-repo,#cube.m-role .lg-role,#cube.m-reach .lg-reach,#cube.m-balance .lg-balance,#cube.m-mix .lg-mix{display:block}
+.sw{display:inline-block;width:.9em;height:.9em;margin:0 4px 0 12px;vertical-align:-.1em;border-radius:2px;background:var(--series)}
 svg.cube .u{fill:none;stroke:var(--series);stroke-width:.9;stroke-opacity:.45}
 svg.cube .up{fill:none;stroke:var(--fail);stroke-width:2.6}
 svg.cube .dist{fill:var(--series);font-size:27.3px;font-weight:bold;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
@@ -103,6 +115,12 @@ table.parts{border-collapse:collapse;margin:4px 0 0}
 table.parts td{padding:1px 12px 1px 0;vertical-align:top}
 table.parts td.r{text-align:right;color:var(--dim)}
 dl.roles{margin:8px 0 0}
+:root{--role-entry:#dc593f;--role-worker:#e0b040;--role-foundation:#3aa3c8;--role-contract:#a16ecf;--role-alone:#8c867f;--reach-low:#2b2238;--reach-high:#c39cff;--balance-on:#4fb063;--balance-off:#e8553f;--balance-none:#5a554f;--mix-types:#3aa3c8;--mix-functions:#f08f4f;--mix-constants:#e8c95a;--mix-traits:#d8d2c8;}
+@media (prefers-color-scheme:light),print{
+:root{--role-entry:#c8553d;--role-worker:#c99a2e;--role-foundation:#2a7f9e;--role-contract:#8a5fb0;--role-alone:#aaaaaa;--reach-low:#ece7f2;--reach-high:#3b1f6e;--balance-on:#3f8f4f;--balance-off:#c0392b;--balance-none:#bbbbbb;--mix-types:#2a7f9e;--mix-functions:#e07b39;--mix-constants:#d8b545;--mix-traits:#333333;}
+}
+.i0{--c-repo:var(--repo0);--c-role:var(--role-entry);--c-reach:color-mix(in srgb,var(--reach-high) 0%,var(--reach-low))}
+.i1{--c-repo:var(--repo0);--c-role:var(--role-foundation);--c-reach:color-mix(in srgb,var(--reach-high) 100%,var(--reach-low))}
 </style>
 </head>
 <body>
@@ -113,7 +131,7 @@ dl.roles{margin:8px 0 0}
 <p class="counts"><b>public crates:</b> 3 in 2 repositories</p>
 </header>
 <main>
-<section id="cube">
+<section id="cube" class="m-repo">
 <h2>CUBE</h2>
 <div class="scroll">
 <svg class="cube v-iso" viewBox="280 0 1506 1496" role="img" aria-labelledby="cube-title">
@@ -122,15 +140,15 @@ dl.roles{margin:8px 0 0}
 <polygon points="1032.8,860.0 1725.6,1148.0 1032.8,1436.0 340.0,1148.0" class="pl"/><polygon points="1032.8,760.0 1725.6,1048.0 1032.8,1336.0 340.0,1048.0" class="pl"/><polygon points="1032.8,660.0 1725.6,948.0 1032.8,1236.0 340.0,948.0" class="pl"/><polygon points="1032.8,560.0 1725.6,848.0 1032.8,1136.0 340.0,848.0" class="pl"/><polygon points="1032.8,460.0 1725.6,748.0 1032.8,1036.0 340.0,748.0" class="pl"/><polygon points="1032.8,360.0 1725.6,648.0 1032.8,936.0 340.0,648.0" class="pl"/><polygon points="1032.8,260.0 1725.6,548.0 1032.8,836.0 340.0,548.0" class="pl"/><polygon points="1032.8,160.0 1725.6,448.0 1032.8,736.0 340.0,448.0" class="pl"/>
 <text x="332.0" y="1152.0" class="layer" text-anchor="end">L0<title>L0 Primitives</title></text>
 <text x="332.0" y="1052.0" class="layer" text-anchor="end">L1<title>L1 Contracts</title></text>
-<path d="M1032.8,548.0 Q1008.8,773.0 1032.8,998.0" class="u" style="--series:var(--repo0)"><title>app uses core</title></path>
-<g class="c" style="--series:var(--repo0)"><title>■ core
+<path d="M1032.8,548.0 Q1008.8,773.0 1032.8,998.0" class="u i0"><title>app uses core</title></path>
+<g class="c i1"><title>■ core
 L1 Contracts · alpha · foundation</title><polygon points="1704.8,1048.0 1032.8,1327.4 1032.8,1277.4 1704.8,998.0" class="f sx"/><polygon points="360.8,1048.0 1032.8,1327.4 1032.8,1277.4 360.8,998.0" class="f sy"/><polygon points="1032.8,718.6 1704.8,998.0 1032.8,1277.4 360.8,998.0" class="f lid"/><text x="1032.8" y="998.0" class="ln">■ core</text></g>
 <text x="332.0" y="952.0" class="layer" text-anchor="end">L2<title>L2 Modules and adapters</title></text>
 <text x="332.0" y="852.0" class="layer" text-anchor="end">L3<title>L3 Engines</title></text>
 <text x="332.0" y="752.0" class="layer" text-anchor="end">L4<title>L4 Session</title></text>
 <text x="332.0" y="652.0" class="layer" text-anchor="end">L5<title>L5 Control, surface, render</title></text>
 <text x="332.0" y="552.0" class="layer" text-anchor="end">L6<title>L6 Hosts</title></text>
-<g class="c" style="--series:var(--repo0)"><title>■ app
+<g class="c i0"><title>■ app
 L6 Hosts · alpha · entry</title><polygon points="1704.8,548.0 1032.8,827.4 1032.8,777.4 1704.8,498.0" class="f sx"/><polygon points="360.8,548.0 1032.8,827.4 1032.8,777.4 360.8,498.0" class="f sy"/><polygon points="1032.8,218.6 1704.8,498.0 1032.8,777.4 360.8,498.0" class="f lid"/><text x="1032.8" y="498.0" class="ln">■ app</text></g>
 <text x="332.0" y="452.0" class="layer" text-anchor="end">L7<title>L7 Interface</title></text>
 <text x="1379.2" y="196.0" class="dist" style="--series:var(--repo0)">alpha</text>
@@ -139,6 +157,9 @@ L6 Hosts · alpha · entry</title><polygon points="1704.8,548.0 1032.8,827.4 103
 </div>
 <p class="legend">Floors are layers, strips are repositories; every block the same size (the public page holds no counts). A line joins a crate to each crate it uses; a red arrow points up the layers. A name shows where it fits; hover a block for its name.</p>
 <p class="legend">■ component</p>
+<p class="legend lg lg-repo">Colour = repository:<i class="sw" style="--series:var(--repo0)"></i>alpha</p>
+<p class="legend lg lg-role">Colour = role:<i class="sw" style="--series:var(--role-entry)"></i>entry<i class="sw" style="--series:var(--role-foundation)"></i>foundation</p>
+<p class="legend lg lg-reach">Colour = reach, the crates that depend on it, directly or not:<i class="sw" style="--series:var(--reach-low)"></i>none<i class="sw" style="--series:var(--reach-high)"></i>2 crates</p>
 <p class="note">1 crate has no layer from L0 to L7 and stands outside the cube: beta-one.</p>
 </section>
 <section id="parts">

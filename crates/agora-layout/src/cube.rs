@@ -107,6 +107,13 @@ impl Role {
     }
 }
 
+/// The distance from the main sequence: abstractness (the share of traits among types and
+/// traits) plus instability (the share of uses among uses and users), less one, made positive.
+fn balance(users: usize, uses: usize, abstractness: f64) -> Option<f64> {
+    let all = users + uses;
+    (all > 0).then(|| (abstractness + uses as f64 / all as f64 - 1.0).abs())
+}
+
 /// The item kinds the cube counts: types, functions, constants, traits.
 pub const MIX: [&str; 4] = ["types", "functions", "constants", "traits"];
 
@@ -134,6 +141,13 @@ pub struct File {
 }
 
 impl File {
+    /// The kind it has most of, as an index into [`MIX`]; a tie goes to the kind named first.
+    /// None when it has none of them.
+    pub fn most(&self) -> Option<usize> {
+        let (kind, &n) = self.mix.iter().enumerate().rev().max_by_key(|&(_, n)| n)?;
+        (n > 0).then_some(kind)
+    }
+
     fn size(&self, size: Size) -> f64 {
         let n = match size {
             Size::Items => self.items,
@@ -164,6 +178,9 @@ pub struct Part {
     pub role: Role,
     /// How many crates depend on it, directly or not.
     pub reach: usize,
+    /// How far it sits from the balance of abstract and stable: 0 on the line, 1 at the
+    /// farthest corner. None when it has no uses either way.
+    pub balance: Option<f64>,
 }
 
 impl Part {
@@ -307,6 +324,7 @@ impl Cube {
                     mix,
                     role: Role::of(users.len(), used.len(), share),
                     reach: reach(graph, &node.id),
+                    balance: balance(users.len(), used.len(), share),
                 });
             }
             if any {

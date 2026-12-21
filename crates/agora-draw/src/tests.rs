@@ -545,12 +545,12 @@ fn the_same_graph_gives_the_same_cube() {
 #[test]
 fn the_cube_draws_every_crate_on_a_floor_and_lists_the_rest() {
     let html = cube(&cube_graph());
-    assert_eq!(html.matches("<g class=\"c\"").count(), 6);
+    assert_eq!(html.matches("<g class=\"c i").count(), 6);
     assert!(
         html.contains("1 crate has no layer from L0 to L7 and stands outside the cube: loose.")
     );
     assert!(html.contains("<title>engine uses app, a higher layer</title>"));
-    assert_eq!(html.matches("class=\"up\"").count(), 1);
+    assert_eq!(html.matches("class=\"up ").count(), 1);
     assert!(html.contains("contract\n5 items, 200 lines, 3 files</title>"));
     assert!(
         html.contains("entry\n1 item, 1 file</title>"),
@@ -574,4 +574,40 @@ fn a_graph_with_no_floors_gives_a_cube_page_that_says_so() {
     let html = cube(&Graph::from_facts(&[], &[]));
     assert!(html.contains("No crate has a layer from L0 to L7 yet."));
     assert_self_contained(&html);
+}
+
+#[test]
+fn every_crate_carries_its_colour_in_each_mode() {
+    let html = cube(&cube_graph());
+    assert!(html.contains("<section id=\"cube\" class=\"m-repo\">"));
+    for mode in ["repo", "role", "reach", "balance", "mix"] {
+        assert!(
+            html.contains(&format!("class=\"legend lg lg-{mode}\"")),
+            "{mode}"
+        );
+    }
+    // Six crates stand on floors, each with its own class in every colour mode.
+    assert_eq!(html.matches("{--c-repo:").count(), 6);
+    assert_eq!(html.matches(";--c-balance:").count(), 6);
+    // The most depended-on crate is darkest; one that nothing uses sits at the low end.
+    assert!(html.contains("var(--reach-high) 100%"));
+    assert!(html.contains("var(--reach-high) 0%"));
+    // The core's files take their main kind; the theme gives each mode's colours.
+    assert!(html.contains(" k0\""));
+    assert!(html.contains("--role-entry:"));
+    assert!(html.contains("--mix-traits:"));
+    // Blocks and uses take their colour from the mode, never inline.
+    assert!(!html.contains("<g class=\"c\" style"));
+    assert!(html.contains("class=\"u i"));
+}
+
+#[test]
+fn the_public_cube_colours_only_by_what_it_holds() {
+    let html = public_cube();
+    for mode in ["repo", "role", "reach"] {
+        assert!(html.contains(&format!("lg-{mode}\"")), "{mode}");
+    }
+    for hidden in ["lg-balance\"", "lg-mix\"", "--c-balance:", " k0\"", " k1\""] {
+        assert!(!html.contains(hidden), "public cube shows {hidden}");
+    }
 }

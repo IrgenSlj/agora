@@ -156,6 +156,21 @@ fn a_part_counts_its_items_lines_and_files() {
 }
 
 #[test]
+fn a_file_takes_the_kind_it_has_most_of() {
+    let file = |mix| File {
+        path: "src/lib.rs".into(),
+        items: 0,
+        lines: 0,
+        mix,
+    };
+    assert_eq!(file([1, 3, 0, 0]).most(), Some(1));
+    assert_eq!(file([0, 0, 0, 2]).most(), Some(3));
+    // A tie goes to the kind named first.
+    assert_eq!(file([2, 0, 2, 0]).most(), Some(0));
+    assert_eq!(file([0; 4]).most(), None);
+}
+
+#[test]
 fn a_block_is_cut_into_its_files_largest_first() {
     let cube = Cube::build(&graph());
     let i = cube
@@ -205,6 +220,26 @@ fn reach_counts_direct_and_indirect_users() {
     assert_eq!(reach("crate:a/kit"), 3);
     assert_eq!(reach("crate:b/b-one"), 1);
     assert_eq!(reach("crate:a/app"), 0);
+}
+
+#[test]
+fn balance_is_the_distance_from_the_main_sequence() {
+    let cube = Cube::build(&graph());
+    let balance = |id| part(&cube, id).balance;
+    // Uses only, no types: unstable and concrete, on the line.
+    assert_eq!(balance("crate:a/app"), Some(0.0));
+    // Used only, concrete: stable and concrete, as far from the line as can be.
+    assert_eq!(balance("crate:a/core"), Some(1.0));
+    // Used only, two traits to one struct: two thirds abstract.
+    let near = |id, want: f64| {
+        let got = balance(id).expect("has uses");
+        assert!((got - want).abs() < EPS, "{id}: {got}");
+    };
+    near("crate:a/kit", 1.0 / 3.0);
+    // Used by one, uses two, concrete.
+    near("crate:b/b-one", 1.0 / 3.0);
+    // No uses either way: no balance.
+    assert_eq!(balance("crate:a/lone"), None);
 }
 
 #[test]

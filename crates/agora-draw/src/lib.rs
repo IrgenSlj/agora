@@ -344,10 +344,11 @@ pub fn render_public_cube(cat: &Catalogue, vocab: &Vocab) -> String {
 
 fn cube_page(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>, public: bool) -> String {
     let nodes: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
-    let mut out = head(font, &cube::css());
+    let (css, section) = cube::page(graph, vocab, public);
+    let mut out = head(font, &css);
     out.push_str(&header(graph, &nodes, public));
     out.push_str("<main>\n");
-    out.push_str(&cube::section(graph, vocab, public));
+    out.push_str(&section);
     out.push_str("</main>\n</body>\n</html>\n");
     out
 }

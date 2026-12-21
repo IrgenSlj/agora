@@ -94,6 +94,18 @@ svg.cube .sy{filter:brightness(.6)}
 svg.cube.v-front .sy,svg.cube.v-side .sx{filter:brightness(1.05)}
 svg.cube .gl{fill:var(--bg);fill-opacity:.55;text-anchor:middle}
 svg.cube .ln{font-size:19.1px;text-anchor:middle;dominant-baseline:central;fill:var(--text);paint-order:stroke;stroke:var(--bg);stroke-opacity:.75;stroke-width:4.4px}
+svg.cube :is(.c,.u){--series:var(--c-repo)}
+.m-role svg.cube .c{--series:var(--c-role)}
+.m-reach svg.cube .c{--series:var(--c-reach)}
+.m-balance svg.cube .c{--series:var(--c-balance)}
+#cube:not(.m-repo) svg.cube .u{--series:var(--dim)}
+.m-mix svg.cube .c .k0{--series:var(--mix-types)}
+.m-mix svg.cube .c .k1{--series:var(--mix-functions)}
+.m-mix svg.cube .c .k2{--series:var(--mix-constants)}
+.m-mix svg.cube .c .k3{--series:var(--mix-traits)}
+#cube .lg{display:none}
+#cube.m-repo .lg-repo,#cube.m-role .lg-role,#cube.m-reach .lg-reach,#cube.m-balance .lg-balance,#cube.m-mix .lg-mix{display:block}
+.sw{display:inline-block;width:.9em;height:.9em;margin:0 4px 0 12px;vertical-align:-.1em;border-radius:2px;background:var(--series)}
 svg.cube .u{fill:none;stroke:var(--series);stroke-width:.9;stroke-opacity:.45}
 svg.cube .up{fill:none;stroke:var(--fail);stroke-width:2.6}
 svg.cube .dist{fill:var(--series);font-size:27.3px;font-weight:bold;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
@@ -103,6 +115,16 @@ table.parts{border-collapse:collapse;margin:4px 0 0}
 table.parts td{padding:1px 12px 1px 0;vertical-align:top}
 table.parts td.r{text-align:right;color:var(--dim)}
 dl.roles{margin:8px 0 0}
+:root{--role-entry:#dc593f;--role-worker:#e0b040;--role-foundation:#3aa3c8;--role-contract:#a16ecf;--role-alone:#8c867f;--reach-low:#2b2238;--reach-high:#c39cff;--balance-on:#4fb063;--balance-off:#e8553f;--balance-none:#5a554f;--mix-types:#3aa3c8;--mix-functions:#f08f4f;--mix-constants:#e8c95a;--mix-traits:#d8d2c8;}
+@media (prefers-color-scheme:light),print{
+:root{--role-entry:#c8553d;--role-worker:#c99a2e;--role-foundation:#2a7f9e;--role-contract:#8a5fb0;--role-alone:#aaaaaa;--reach-low:#ece7f2;--reach-high:#3b1f6e;--balance-on:#3f8f4f;--balance-off:#c0392b;--balance-none:#bbbbbb;--mix-types:#2a7f9e;--mix-functions:#e07b39;--mix-constants:#d8b545;--mix-traits:#333333;}
+}
+.i0{--c-repo:var(--repo0);--c-role:var(--role-worker);--c-reach:color-mix(in srgb,var(--reach-high) 50%,var(--reach-low));--c-balance:color-mix(in srgb,var(--balance-off) 62%,var(--balance-on))}
+.i1{--c-repo:var(--repo0);--c-role:var(--role-contract);--c-reach:color-mix(in srgb,var(--reach-high) 100%,var(--reach-low));--c-balance:color-mix(in srgb,var(--balance-off) 83%,var(--balance-on))}
+.i2{--c-repo:var(--repo0);--c-role:var(--role-entry);--c-reach:color-mix(in srgb,var(--reach-high) 0%,var(--reach-low));--c-balance:color-mix(in srgb,var(--balance-off) 0%,var(--balance-on))}
+.i3{--c-repo:var(--repo1);--c-role:var(--role-entry);--c-reach:color-mix(in srgb,var(--reach-high) 0%,var(--reach-low));--c-balance:color-mix(in srgb,var(--balance-off) 0%,var(--balance-on))}
+.i4{--c-repo:var(--repo1);--c-role:var(--role-entry);--c-reach:color-mix(in srgb,var(--reach-high) 0%,var(--reach-low));--c-balance:color-mix(in srgb,var(--balance-off) 0%,var(--balance-on))}
+.i5{--c-repo:var(--repo1);--c-role:var(--role-alone);--c-reach:color-mix(in srgb,var(--reach-high) 0%,var(--reach-low));--c-balance:var(--balance-none)}
 </style>
 </head>
 <body>
@@ -113,7 +135,7 @@ dl.roles{margin:8px 0 0}
 <p class="counts"><b>2</b> repos &middot; <b>7</b> crates &middot; <b>6</b> on layers &middot; <b>1</b> needs a plate &middot; <b>1</b> layer violation</p>
 </header>
 <main>
-<section id="cube">
+<section id="cube" class="m-repo">
 <h2>CUBE</h2>
 <div class="scroll">
 <svg class="cube v-iso" viewBox="280 0 1506 1496" role="img" aria-labelledby="cube-title">
@@ -121,32 +143,32 @@ dl.roles{margin:8px 0 0}
 <defs><marker id="cube-up" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker></defs>
 <polygon points="1032.8,860.0 1503.6,1055.7 810.8,1343.7 340.0,1148.0" class="pl"/><polygon points="1503.6,1055.7 1725.6,1148.0 1032.8,1436.0 810.8,1343.7" class="pl"/><polygon points="1503.6,1055.7 810.8,1343.7 810.8,1243.7 1503.6,955.7" class="vp"/><polygon points="1032.8,760.0 1503.6,955.7 810.8,1243.7 340.0,1048.0" class="pl"/><polygon points="1503.6,955.7 1725.6,1048.0 1032.8,1336.0 810.8,1243.7" class="pl"/><polygon points="1503.6,955.7 810.8,1243.7 810.8,1143.7 1503.6,855.7" class="vp"/><polygon points="1032.8,660.0 1503.6,855.7 810.8,1143.7 340.0,948.0" class="pl"/><polygon points="1503.6,855.7 1725.6,948.0 1032.8,1236.0 810.8,1143.7" class="pl"/><polygon points="1503.6,855.7 810.8,1143.7 810.8,1043.7 1503.6,755.7" class="vp"/><polygon points="1032.8,560.0 1503.6,755.7 810.8,1043.7 340.0,848.0" class="pl"/><polygon points="1503.6,755.7 1725.6,848.0 1032.8,1136.0 810.8,1043.7" class="pl"/><polygon points="1503.6,755.7 810.8,1043.7 810.8,943.7 1503.6,655.7" class="vp"/><polygon points="1032.8,460.0 1503.6,655.7 810.8,943.7 340.0,748.0" class="pl"/><polygon points="1503.6,655.7 1725.6,748.0 1032.8,1036.0 810.8,943.7" class="pl"/><polygon points="1503.6,655.7 810.8,943.7 810.8,843.7 1503.6,555.7" class="vp"/><polygon points="1032.8,360.0 1503.6,555.7 810.8,843.7 340.0,648.0" class="pl"/><polygon points="1503.6,555.7 1725.6,648.0 1032.8,936.0 810.8,843.7" class="pl"/><polygon points="1503.6,555.7 810.8,843.7 810.8,743.7 1503.6,455.7" class="vp"/><polygon points="1032.8,260.0 1503.6,455.7 810.8,743.7 340.0,548.0" class="pl"/><polygon points="1503.6,455.7 1725.6,548.0 1032.8,836.0 810.8,743.7" class="pl"/><polygon points="1503.6,455.7 810.8,743.7 810.8,643.7 1503.6,355.7" class="vp"/><polygon points="1032.8,160.0 1503.6,355.7 810.8,643.7 340.0,448.0" class="pl"/><polygon points="1503.6,355.7 1725.6,448.0 1032.8,736.0 810.8,643.7" class="pl"/><polygon points="1503.6,355.7 810.8,643.7 810.8,543.7 1503.6,255.7" class="vp"/>
 <text x="332.0" y="1152.0" class="layer" text-anchor="end">L0<title>L0 Primitives</title></text>
-<g class="c" style="--series:var(--repo1)"><title>■ ünïcode-名前-a-rather-long-crate-name
+<g class="c i5"><title>■ ünïcode-名前-a-rather-long-crate-name
 L0 Primitives · beta · alone</title><polygon points="1469.4,1245.9 1268.2,1329.5 1268.2,1311.9 1469.4,1228.3" class="f sx"/><polygon points="1066.9,1245.9 1268.2,1329.5 1268.2,1311.9 1066.9,1228.3" class="f sy"/><polygon points="1268.2,1144.6 1469.4,1228.3 1268.2,1311.9 1066.9,1228.3" class="f lid"/><text x="1268.2" y="1232.3" class="gl" font-size="22">■</text></g>
 <text x="332.0" y="1052.0" class="layer" text-anchor="end">L1<title>L1 Contracts</title></text>
-<path d="M921.8,501.9 Q897.8,726.9 921.8,951.9" class="u" style="--series:var(--repo0)"><title>app uses core</title></path>
-<path d="M921.8,901.9 Q897.8,926.9 921.8,951.9" class="u" style="--series:var(--repo0)"><title>util uses core</title></path>
-<path d="M1268.2,1045.9 Q1071.0,998.9 921.8,951.9" class="u" style="--series:var(--repo1)"><title>util uses core</title></path>
-<g class="c" style="--series:var(--repo0)"><title>■ core
+<path d="M921.8,501.9 Q897.8,726.9 921.8,951.9" class="u i0"><title>app uses core</title></path>
+<path d="M921.8,901.9 Q897.8,926.9 921.8,951.9" class="u i2"><title>util uses core</title></path>
+<path d="M1268.2,1045.9 Q1071.0,998.9 921.8,951.9" class="u i4"><title>util uses core</title></path>
+<g class="c i1"><title>■ core
 L1 Contracts · alpha · contract
-5 items, 200 lines, 3 files</title><polygon points="471.8,1001.9 741.8,1114.1 741.8,1064.1 471.8,951.9" class="f sy"/><polygon points="921.8,764.8 1191.8,877.0 741.8,1064.1 471.8,951.9" class="f lid"/><polygon points="1371.8,1001.9 1146.8,1095.4 1146.8,1045.4 1371.8,951.9" class="f sx"/><polygon points="1191.8,877.0 1371.8,951.9 1146.8,1045.4 966.8,970.6" class="f lid"/><polygon points="1146.8,1095.4 921.8,1188.9 921.8,1138.9 1146.8,1045.4" class="f sx"/><polygon points="741.8,1114.1 921.8,1188.9 921.8,1138.9 741.8,1064.1" class="f sy"/><polygon points="966.8,970.6 1146.8,1045.4 921.8,1138.9 741.8,1064.1" class="f lid"/><text x="921.8" y="955.9" class="gl" font-size="22">■</text></g>
+5 items, 200 lines, 3 files</title><polygon points="471.8,1001.9 741.8,1114.1 741.8,1064.1 471.8,951.9" class="f sy k0"/><polygon points="921.8,764.8 1191.8,877.0 741.8,1064.1 471.8,951.9" class="f lid k0"/><polygon points="1371.8,1001.9 1146.8,1095.4 1146.8,1045.4 1371.8,951.9" class="f sx k1"/><polygon points="1191.8,877.0 1371.8,951.9 1146.8,1045.4 966.8,970.6" class="f lid k1"/><polygon points="1146.8,1095.4 921.8,1188.9 921.8,1138.9 1146.8,1045.4" class="f sx k1"/><polygon points="741.8,1114.1 921.8,1188.9 921.8,1138.9 741.8,1064.1" class="f sy k1"/><polygon points="966.8,970.6 1146.8,1045.4 921.8,1138.9 741.8,1064.1" class="f lid k1"/><text x="921.8" y="955.9" class="gl" font-size="22">■</text></g>
 <text x="332.0" y="952.0" class="layer" text-anchor="end">L2<title>L2 Modules and adapters</title></text>
-<g class="c" style="--series:var(--repo0)"><title>■ util
+<g class="c i2"><title>■ util
 L2 Modules and adapters · alpha · entry
-1 item, 1 file</title><polygon points="1123.0,901.9 921.8,985.5 921.8,949.2 1123.0,865.6" class="f sx"/><polygon points="720.5,901.9 921.8,985.5 921.8,949.2 720.5,865.6" class="f sy"/><polygon points="921.8,781.9 1123.0,865.6 921.8,949.2 720.5,865.6" class="f lid"/><text x="921.8" y="865.6" class="ln">■ util</text></g>
-<g class="c" style="--series:var(--repo1)"><title>■ util
+1 item, 1 file</title><polygon points="1123.0,901.9 921.8,985.5 921.8,949.2 1123.0,865.6" class="f sx k1"/><polygon points="720.5,901.9 921.8,985.5 921.8,949.2 720.5,865.6" class="f sy k1"/><polygon points="921.8,781.9 1123.0,865.6 921.8,949.2 720.5,865.6" class="f lid k1"/><text x="921.8" y="865.6" class="ln">■ util</text></g>
+<g class="c i4"><title>■ util
 L2 Modules and adapters · beta · entry
-1 item, 1 file</title><polygon points="1469.4,1045.9 1268.2,1129.5 1268.2,1093.2 1469.4,1009.6" class="f sx"/><polygon points="1066.9,1045.9 1268.2,1129.5 1268.2,1093.2 1066.9,1009.6" class="f sy"/><polygon points="1268.2,925.9 1469.4,1009.6 1268.2,1093.2 1066.9,1009.6" class="f lid"/><text x="1268.2" y="1013.6" class="gl" font-size="22">■</text></g>
+1 item, 1 file</title><polygon points="1469.4,1045.9 1268.2,1129.5 1268.2,1093.2 1469.4,1009.6" class="f sx k2"/><polygon points="1066.9,1045.9 1268.2,1129.5 1268.2,1093.2 1066.9,1009.6" class="f sy k2"/><polygon points="1268.2,925.9 1469.4,1009.6 1268.2,1093.2 1066.9,1009.6" class="f lid k2"/><text x="1268.2" y="1013.6" class="gl" font-size="22">■</text></g>
 <text x="332.0" y="852.0" class="layer" text-anchor="end">L3<title>L3 Engines</title></text>
-<path d="M1268.2,945.9 Q1145.0,705.7 921.8,465.6" class="up" style="--series:var(--repo1)" marker-end="url(#cube-up)"><title>engine uses app, a higher layer</title></path>
-<g class="c" style="--series:var(--repo1)"><title>■ engine
+<path d="M1268.2,945.9 Q1145.0,705.7 921.8,465.6" class="up i3" marker-end="url(#cube-up)"><title>engine uses app, a higher layer</title></path>
+<g class="c i3"><title>■ engine
 L3 Engines · beta · entry</title><polygon points="1469.4,945.9 1268.2,1029.5 1268.2,1011.9 1469.4,928.3" class="f sx"/><polygon points="1066.9,945.9 1268.2,1029.5 1268.2,1011.9 1066.9,928.3" class="f sy"/><polygon points="1268.2,844.6 1469.4,928.3 1268.2,1011.9 1066.9,928.3" class="f lid"/><text x="1268.2" y="928.3" class="ln">■ engine</text></g>
 <text x="332.0" y="752.0" class="layer" text-anchor="end">L4<title>L4 Session</title></text>
 <text x="332.0" y="652.0" class="layer" text-anchor="end">L5<title>L5 Control, surface, render</title></text>
 <text x="332.0" y="552.0" class="layer" text-anchor="end">L6<title>L6 Hosts</title></text>
-<g class="c" style="--series:var(--repo0)"><title>▸ app
+<g class="c i0"><title>▸ app
 L6 Hosts · alpha · worker
-1 item, 40 lines, 1 file</title><polygon points="1123.0,501.9 921.8,585.5 921.8,549.2 1123.0,465.6" class="f sx"/><polygon points="720.5,501.9 921.8,585.5 921.8,549.2 720.5,465.6" class="f sy"/><polygon points="921.8,381.9 1123.0,465.6 921.8,549.2 720.5,465.6" class="f lid"/><text x="921.8" y="465.6" class="ln">▸ app</text></g>
+1 item, 40 lines, 1 file</title><polygon points="1123.0,501.9 921.8,585.5 921.8,549.2 1123.0,465.6" class="f sx k1"/><polygon points="720.5,501.9 921.8,585.5 921.8,549.2 720.5,465.6" class="f sy k1"/><polygon points="921.8,381.9 1123.0,465.6 921.8,549.2 720.5,465.6" class="f lid k1"/><text x="921.8" y="465.6" class="ln">▸ app</text></g>
 <text x="332.0" y="452.0" class="layer" text-anchor="end">L7<title>L7 Interface</title></text>
 <text x="1268.2" y="149.9" class="dist" style="--series:var(--repo0)">alpha</text>
 <text x="1614.6" y="293.9" class="dist" style="--series:var(--repo1)">beta</text>
@@ -155,6 +177,11 @@ L6 Hosts · alpha · worker
 </div>
 <p class="legend">Floors are layers, strips are repositories; footprint = items, height = files, faces cut into files. A line joins a crate to each crate it uses; a red arrow points up the layers. A name shows where it fits; hover a block for its name.</p>
 <p class="legend">▸ tool · ■ component</p>
+<p class="legend lg lg-repo">Colour = repository:<i class="sw" style="--series:var(--repo0)"></i>alpha<i class="sw" style="--series:var(--repo1)"></i>beta</p>
+<p class="legend lg lg-role">Colour = role:<i class="sw" style="--series:var(--role-entry)"></i>entry<i class="sw" style="--series:var(--role-worker)"></i>worker<i class="sw" style="--series:var(--role-contract)"></i>contract<i class="sw" style="--series:var(--role-alone)"></i>alone</p>
+<p class="legend lg lg-reach">Colour = reach, the crates that depend on it, directly or not:<i class="sw" style="--series:var(--reach-low)"></i>none<i class="sw" style="--series:var(--reach-high)"></i>4 crates</p>
+<p class="legend lg lg-balance">Colour = balance between abstract and stable:<i class="sw" style="--series:var(--balance-on)"></i>balanced<i class="sw" style="--series:var(--balance-off)"></i>off balance<i class="sw" style="--series:var(--balance-none)"></i>no uses</p>
+<p class="legend lg lg-mix">Colour = the kind of item each file has most of:<i class="sw" style="--series:var(--mix-types)"></i>types<i class="sw" style="--series:var(--mix-functions)"></i>functions<i class="sw" style="--series:var(--mix-constants)"></i>constants<i class="sw" style="--series:var(--mix-traits)"></i>traits</p>
 <p class="note">1 crate has no layer from L0 to L7 and stands outside the cube: loose.</p>
 </section>
 <section id="parts">
