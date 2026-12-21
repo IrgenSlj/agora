@@ -16,6 +16,7 @@ use std::path::Path;
 
 mod ci;
 mod features;
+pub(crate) use ci::test_workflows;
 use ci::{ci_advice, ci_cancel, ci_deploy_path, ci_pins};
 use features::feature_split;
 
@@ -236,13 +237,7 @@ pub(crate) struct Finding {
 /// Reads what the rules need from one repository. Links, folders that cannot be listed and
 /// files over 1 MiB count as absent.
 fn read(root: &Path, crates: &[(String, String)]) -> Files {
-    let workflows = directory(root, ".github/workflows").map_or_else(Vec::new, |folder| {
-        list(&folder)
-            .into_iter()
-            .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
-            .filter_map(|name| text(&folder.join(&name)).map(|body| (name, body)))
-            .collect()
-    });
+    let workflows = workflows(root);
     let crates: Vec<_> = crates
         .iter()
         .filter_map(|(name, dir)| Some((name, directory(root, dir)?)))
@@ -330,6 +325,17 @@ fn measure(root: &Path, path: &Path, bytes: u64, out: &mut Sizes) {
 
 /// Check each component before descending. Checking just the last one would
 /// still allow a linked parent to redirect the read outside the repository.
+/// The workflow files, as (file name, text), sorted by name.
+pub(crate) fn workflows(root: &Path) -> Vec<(String, String)> {
+    directory(root, ".github/workflows").map_or_else(Vec::new, |folder| {
+        list(&folder)
+            .into_iter()
+            .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
+            .filter_map(|name| text(&folder.join(&name)).map(|body| (name, body)))
+            .collect()
+    })
+}
+
 fn directory(root: &Path, relative: &str) -> Option<std::path::PathBuf> {
     use std::path::Component;
     let mut path = root.to_path_buf();

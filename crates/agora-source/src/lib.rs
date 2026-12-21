@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod cargo;
+pub mod ci;
 pub mod files;
 pub mod git;
 pub mod privacy;

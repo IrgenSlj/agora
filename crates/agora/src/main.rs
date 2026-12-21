@@ -18,6 +18,7 @@ mod practice;
 mod privacy;
 mod scan;
 mod sessions_cmd;
+mod speed_cmd;
 mod spend;
 mod sweep_cmd;
 mod touched_cmd;
@@ -78,6 +79,10 @@ commands:
                    run the checks; exit 1 when one fails
   catalogue [-o FILE]
                    the public crates as JSON; needs a repository marked public
+  speed [<repo>...]
+                   CI per day for the last 7 days: pushes the test workflow
+                   passed or failed, CI minutes, the wait to green; reads the
+                   network through gh
   touched [--base REV] [<repo>...]
                    the tests and goldens a change edits or removes, against
                    REV (default HEAD, the working tree against the last commit)
@@ -137,7 +142,7 @@ enum Run {
 /// words after it and what it reads. Any other name runs `agora-<name>` from
 /// PATH. `draft` is hidden: it holds work in the develop gear. The nameless
 /// row is the home view.
-const COMMANDS: [Command<Run>; 19] = [
+const COMMANDS: [Command<Run>; 20] = [
     Command::new(
         "brief",
         &[Flag::Since, Flag::Through, Flag::Full, Flag::Advance],
@@ -219,6 +224,7 @@ const COMMANDS: [Command<Run>; 19] = [
         Words::No,
         Run::Scan(Complete::Public, catalogue),
     ),
+    Command::new("speed", &[], Words::Repos, Run::Config(speed_cmd::run)),
     Command::new(
         "touched",
         &[Flag::Base],

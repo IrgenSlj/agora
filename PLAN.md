@@ -77,6 +77,8 @@ up as S17 and E23 and are closed.
   map](#later) (item 3) plus the measures of E16, per repository and day: green steps, red
   pushes, CI minutes, time from push to green. Read only, from git and the CI's run list.
   *Done when* the four repositories show today's numbers and a day with no CI shows none.
+  Done on 2026-12-21: `agora speed [REPO...]` reads runs through `gh` only when asked (the
+  owner's choice); a push is green or red by the one workflow that runs the tests on a push.
 - **E25. Shared rules** (the `rules` sketch when a slot frees, then gear 3). Do the shared rules
   drift between repositories? Up turns the answer into
   [prompt modules](docs/factory.md#e25--prompt-modules); first use is the brief, which names a

@@ -279,6 +279,23 @@ fn awaited(text: &str) -> Vec<String> {
 }
 
 /// A workflow's own `name:`, at the top level.
+/// The names of the workflows that run the tests on a push or a pull request, as the CI
+/// reports them: the `name:`, else the file's path. Advice workflows and comments don't count.
+pub(crate) fn test_workflows(workflows: &[(String, String)]) -> Vec<String> {
+    const RUNS: [&str; 3] = ["cargo test", "cargo nextest", "cargo xtask check"];
+    workflows
+        .iter()
+        .filter(|(name, text)| {
+            let tests = text.lines().any(|l| {
+                let code = l.split('#').next().unwrap_or("");
+                RUNS.iter().any(|run| code.contains(run))
+            });
+            !name.starts_with("advice.") && on_push(text) && tests
+        })
+        .map(|(name, text)| top_name(text).unwrap_or_else(|| format!(".github/workflows/{name}")))
+        .collect()
+}
+
 fn top_name(text: &str) -> Option<String> {
     text.lines().find_map(|l| {
         let v = l.strip_prefix("name:")?.split('#').next()?;
@@ -420,5 +437,34 @@ mod tests {
         );
         assert_eq!(ci_deploy_path(&[multi]).0, State::Unknown);
         assert_eq!(ci_deploy_path(&wf("on: [push]\n")).0, State::Unknown);
+    }
+
+    #[test]
+    fn the_test_workflow_runs_the_tests_on_a_push_and_is_not_advice() {
+        let file = |name: &str, text: &str| (name.to_string(), text.to_string());
+        let workflows = [
+            file(
+                "advice.yml",
+                "name: advice\non: push\n  - run: cargo test --target x\n",
+            ),
+            file(
+                "ci.yml",
+                "name: \"check\"\non:\n  push:\n      - run: cargo test -q\n",
+            ),
+            file(
+                "ledger.yml",
+                "name: Ledger\non: push\n# not `cargo xtask check`\n",
+            ),
+            file("nightly.yml", "on:\n  schedule:\n      - run: cargo test\n"),
+            file(
+                "x.yml",
+                "on: [push]\n      - run: cargo xtask check --strict\n",
+            ),
+        ];
+        assert_eq!(
+            test_workflows(&workflows),
+            ["check", ".github/workflows/x.yml"]
+        );
+        assert!(test_workflows(&workflows[2..4]).is_empty());
     }
 }

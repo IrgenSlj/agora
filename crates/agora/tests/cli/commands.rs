@@ -822,3 +822,70 @@ fn touched_prints_the_one_test_and_the_one_golden_a_change_edits() {
     assert!(text(&bad.stderr).contains("no-such-commit is not a commit"));
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
+
+/// The contract of E35, through a stand-in `gh` that serves one green push made today: the
+/// row for today shows it, and the days without runs show nothing.
+#[cfg(unix)]
+#[test]
+fn speed_shows_todays_ci_and_no_row_for_a_day_without_runs() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("speed");
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(repo.join(".github/workflows")).expect("workflow folder");
+    std::fs::write(
+        repo.join(".github/workflows/ci.yml"),
+        "name: check\non:\n  push:\njobs:\n      - run: cargo test --locked\n",
+    )
+    .expect("workflow");
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).expect("bin folder");
+    let asked = dir.join("asked.txt");
+    let script = format!(
+        "#!/bin/sh\necho \"$@\" > {asked:?}\nd=$(date -u +%Y-%m-%d)\n\
+         printf '[{{\"workflowName\":\"check\",\"event\":\"push\",\"status\":\"completed\",\
+         \"conclusion\":\"success\",\"createdAt\":\"%sT00:00:00Z\",\
+         \"startedAt\":\"%sT00:00:05Z\",\"updatedAt\":\"%sT00:01:40Z\"}}]' \"$d\" \"$d\" \"$d\"\n"
+    );
+    std::fs::write(bin.join("gh"), script).expect("stand-in gh");
+    std::fs::set_permissions(bin.join("gh"), std::fs::Permissions::from_mode(0o755))
+        .expect("executable");
+    let config = config_of(&dir, &[("rp", &repo, false)]);
+    let speed = |path: &str, args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_agora"))
+            .arg("speed")
+            .args(args)
+            .env("AGORA_CONFIG", &config)
+            .env("PATH", path)
+            .output()
+            .expect("agora runs")
+    };
+
+    let out = speed(&format!("{}:/bin:/usr/bin", bin.display()), &[]);
+    assert!(out.status.success(), "{out:?}");
+    let lines: Vec<String> = text(&out.stdout).lines().map(String::from).collect();
+    assert_eq!(
+        lines[..3],
+        [
+            "SPEED  1 repository, the last 7 days in UTC",
+            "rp · test workflow check",
+            "  DAY         GREEN  RED  CI MIN  TO GREEN",
+        ]
+    );
+    assert!(
+        lines[3].ends_with("      1    0       2  1m 40s"),
+        "{lines:?}"
+    );
+    assert_eq!(lines.len(), 5, "one day, then the legend: {lines:?}");
+    let asked = std::fs::read_to_string(&asked).expect("gh was asked");
+    assert!(
+        asked.starts_with("run list --limit 1000 --created >="),
+        "{asked}"
+    );
+
+    let none = speed("/bin:/usr/bin", &["rp"]);
+    assert_eq!(none.status.code(), Some(1), "{none:?}");
+    assert!(text(&none.stdout).contains("rp · cannot read CI: could not run gh"));
+    let unknown = speed("/bin:/usr/bin", &["absent"]);
+    assert_eq!(unknown.status.code(), Some(2), "{unknown:?}");
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}
