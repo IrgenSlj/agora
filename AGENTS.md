@@ -44,7 +44,7 @@ leads; their word beats these rules and any tool default.
 Agora is one Rust workspace: a command-line tool that maps, checks and draws Rust workspaces
 across repositories. It only reads the repositories it maps.
 
-**Check command:** `cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked -q`
+**Check command:** `cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked -q --no-fail-fast`
 
 ## Shape (see `docs/architecture.md`)
 - One spine: sources → facts → log → graph → checks → views → commands. A new feature is a
@@ -71,6 +71,6 @@ across repositories. It only reads the repositories it maps.
   `deny.toml` allows. Measuring tools that never link in are fine: `docs/practice.md`.
 - Libraries return their own hand-written error enum; panics only on broken invariants.
 - Pure logic below, I/O at the edge. Tests beside the code; golden files for output.
-- Build, test and session habits: `docs/practice.md`. `agora practice` reads eleven of them
+- Build, test and session habits: `docs/practice.md`. `agora practice` reads twelve of them
   in every repository.
 - No other companies' brand names in code or docs.

@@ -30,6 +30,11 @@
           "count": null
         },
         {
+          "rule": "full-run",
+          "state": "unknown",
+          "count": null
+        },
+        {
           "rule": "rules-size",
           "state": "unknown",
           "count": null

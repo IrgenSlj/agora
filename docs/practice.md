@@ -2,7 +2,7 @@
 
 How we keep the loop of editing, testing and reviewing short, for people and for agents. Each
 rule has a reason and, where we have one, a number from our own machines. `agora practice
-[REPO...]` reads eleven of these rules from each repository's files; the rest are habits.
+[REPO...]` reads twelve of these rules from each repository's files; the rest are habits.
 
 ## What costs time and tokens
 
@@ -36,6 +36,7 @@ keeps no history. See [the JSON fields](json.md#agora-sessions---json-v-1).
 | `test-files` | No crate holds more than 3 integration-test files | Each file is a binary: one link and one first-run scan. Fold fast ones into `tests/<name>/main.rs` with modules; keep a slow one apart so it runs beside the others |
 | `feature-split` | No crate's dev-dependency turns on a feature of another crate in the workspace | Cargo then builds that crate twice: once for package sets with the tester, once for those without. Testing one crate, or a few, recompiles it. Turn the feature on in one place (a normal dependency, or only in the crate that owns it) |
 | `quiet-check` | Every `cargo test --workspace` in `AGENTS.md` has `-q` | Failures and totals only; the rest is noise to an agent |
+| `full-run` | Every `cargo test --workspace` in `AGENTS.md` has `--no-fail-fast` | Cargo stops at the first test binary that fails; one failing test hides the rest |
 | `rules-size` | `AGENTS.md` is under 32 KiB | Every request reads it; some tools stop reading past 32 KiB |
 | `file-size` | No crate's Rust file and no Markdown file at the root or in `docs/` passes 1000 lines or 40 KiB | An agent reads such a file whole in one go; a reading tool stops at 2000 lines or about 25k tokens. Split by responsibility |
 | `ci-cancel` | Each workflow run on a push sets `concurrency` | A newer push replaces the run still going |

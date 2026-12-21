@@ -129,6 +129,12 @@ pub(crate) const RULES: &[Rule] = &[
         check: |f| (quiet_check(f.agents.as_deref()), None),
     },
     Rule {
+        id: "full-run",
+        keeps: "the check command runs every test binary, past a failing one",
+        change: Change::Check,
+        check: |f| (full_run(f.agents.as_deref()), None),
+    },
+    Rule {
         id: "rules-size",
         keeps: "agent instructions stay small: every request reads them again",
         change: Change::Check,
@@ -490,31 +496,57 @@ fn test_files(tests: &[(String, usize)]) -> Answer {
 }
 
 /// The check command is the instruction line that tests the whole workspace; one-crate
-/// examples do not count.
-fn quiet_check(agents: Option<&str>) -> Answer {
+/// examples do not count. No such line is an answer of its own.
+fn test_runs(agents: Option<&str>) -> Result<Vec<&str>, Answer> {
     let Some(agents) = agents else {
-        return (State::Unknown, "no AGENTS.md".into());
+        return Err((State::Unknown, "no AGENTS.md".into()));
     };
     let runs: Vec<&str> = agents
         .lines()
         .filter(|l| l.contains("cargo test") && l.contains("--workspace"))
         .collect();
     if runs.is_empty() {
-        return (
+        return Err((
             State::Unknown,
             "AGENTS.md runs no cargo test --workspace".into(),
-        );
+        ));
     }
-    let quiet = |l: &&str| {
-        l.split(|c: char| c.is_whitespace() || c == '`')
-            .any(|w| w == "-q" || w == "--quiet")
+    Ok(runs)
+}
+
+/// Whether a command line holds one of these words.
+fn has_word(line: &str, words: &[&str]) -> bool {
+    line.split(|c: char| c.is_whitespace() || c == '`')
+        .any(|w| words.contains(&w))
+}
+
+fn quiet_check(agents: Option<&str>) -> Answer {
+    let runs = match test_runs(agents) {
+        Ok(runs) => runs,
+        Err(answer) => return answer,
     };
-    if runs.iter().all(quiet) {
+    if runs.iter().all(|l| has_word(l, &["-q", "--quiet"])) {
         (State::Ok, "cargo test -q".into())
     } else {
         (
             State::Fix,
             "cargo test prints a line per test: add -q".into(),
+        )
+    }
+}
+
+/// Cargo stops at the first test binary that fails, so one failing test hides the rest.
+fn full_run(agents: Option<&str>) -> Answer {
+    let runs = match test_runs(agents) {
+        Ok(runs) => runs,
+        Err(answer) => return answer,
+    };
+    if runs.iter().all(|l| has_word(l, &["--no-fail-fast"])) {
+        (State::Ok, "cargo test --no-fail-fast".into())
+    } else {
+        (
+            State::Fix,
+            "one failing test binary hides the rest: add --no-fail-fast".into(),
         )
     }
 }
@@ -709,6 +741,16 @@ mod tests {
     }
 
     #[test]
+    fn full_run_needs_every_test_run_to_finish() {
+        let stops = "**Check:** `cargo test --workspace -q`\n";
+        assert_eq!(full_run(Some(stops)).0, State::Fix);
+        let full = "`cargo clippy -q && cargo test --workspace -q --no-fail-fast`\n";
+        assert_eq!(full_run(Some(full)).0, State::Ok);
+        assert_eq!(full_run(Some("`cargo xtask check`")).0, State::Unknown);
+        assert_eq!(full_run(None).0, State::Unknown);
+    }
+
+    #[test]
     fn rules_size_counts_bytes() {
         assert_eq!(
             rules_size(Some(&"x".repeat(2048))),
@@ -752,13 +794,13 @@ mod tests {
         let out = render(&[("r".into(), assess(&f))]);
         assert!(
             out.starts_with(
-                "PRACTICE  1 repository, 11 rules\nr\n  ok       dev-debug       debug = 0\n"
+                "PRACTICE  1 repository, 12 rules\nr\n  ok       dev-debug       debug = 0\n"
             ),
             "{out}"
         );
-        assert!(out.contains("fix 0 · unknown 8 · ok 3\n"), "{out}");
+        assert!(out.contains("fix 0 · unknown 9 · ok 3\n"), "{out}");
         let bare = render(&[("r".into(), assess(&Files::default()))]);
-        assert!(bare.contains("fix 0 · unknown 11 · ok 0\n"), "{bare}");
+        assert!(bare.contains("fix 0 · unknown 12 · ok 0\n"), "{bare}");
         assert!(
             out.ends_with("  ci-pins         CI actions pinned to a commit, never a movable tag\n")
         );

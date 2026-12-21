@@ -440,6 +440,14 @@
     {
       "v": 1,
       "subject": "repo:fx",
+      "key": "practice.full-run",
+      "value": "unknown",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
       "key": "practice.quiet-check",
       "value": "unknown",
       "source": "practice",
