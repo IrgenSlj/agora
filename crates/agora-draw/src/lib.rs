@@ -10,6 +10,7 @@ mod cube;
 mod cube_viewer;
 mod slides;
 mod stack;
+mod tabs;
 mod text;
 
 use agora_graph::Graph;
@@ -355,6 +356,12 @@ pub struct CubeView {
     pub page: Vec<(String, String)>,
     /// The view as the reader wrote it, for the note under the cube.
     pub words: String,
+}
+
+/// The tab page that opens each view drawn beside it, `stack.html`, `cube.html` and
+/// `slides.html`, in a frame under one bar: the wordmark, a tab per view and the colour mode.
+pub fn render_tabs() -> String {
+    tabs::page()
 }
 
 /// The cube: every crate on a layer as a block on its floor, one strip per repository, in one

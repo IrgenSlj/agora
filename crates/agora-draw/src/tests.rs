@@ -603,6 +603,83 @@ fn split_script(html: &str) -> (&str, String) {
     (&html[start + "<script>".len()..end], rest)
 }
 
+#[test]
+fn the_tab_page_opens_each_view_in_a_frame_and_holds_no_data() {
+    let html = render_tabs();
+    golden("tabs.html", &html);
+    let own = format!("<script>\n{}</script>\n", tabs::SCRIPT);
+    let rest = without_theme(&html);
+    assert_eq!(
+        rest.matches(&own).count(),
+        1,
+        "its own script, inline and whole"
+    );
+    let rest = rest.replacen(&own, "", 1);
+    for banned in [
+        "<script", "http://", "https://", "src=", "@import", "<link", "<iframe", "<img",
+    ] {
+        assert!(!rest.contains(banned), "the tab page contains {banned}");
+    }
+    // Each tab names its view's file; without the script the same files are plain links.
+    for (id, name, file) in tabs::VIEWS {
+        assert!(rest.contains(&format!(
+            "<a href=\"#{id}\" data-file=\"{file}\">{name}</a>"
+        )));
+        assert!(rest.contains(&format!("<a href=\"{file}\">{name}</a>")));
+    }
+    for (i, _) in rest.match_indices("href=\"") {
+        let to = &rest[i + 6..];
+        let to = &to[..to.find('"').expect("closed")];
+        assert!(
+            to.starts_with('#') || tabs::VIEWS.iter().any(|v| v.2 == to),
+            "a link to {to}"
+        );
+    }
+    assert!(rest.contains("class=\"wordmark\""));
+    assert!(rest.contains("<button id=\"mode\" type=\"button\""));
+    // Full screen shows only where the device offers it.
+    assert!(rest.contains("<button id=\"full\" type=\"button\" hidden"));
+}
+
+#[test]
+fn the_tab_script_reaches_only_its_views_and_keeps_only_the_mode() {
+    let script = tabs::SCRIPT;
+    assert!(!script.contains("</"), "the script closes early");
+    for banned in [
+        "http",
+        "fetch(",
+        "XMLHttpRequest",
+        "WebSocket",
+        "EventSource",
+        "sendBeacon",
+        "import(",
+        "eval(",
+        "Function(",
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "sessionStorage",
+        "indexedDB",
+        "cookie",
+        "window.open",
+        "location.assign",
+        "location.replace",
+        "location.href",
+    ] {
+        assert!(!script.contains(banned), "the tab script uses {banned}");
+    }
+    // It tells its views one word and keeps one word between visits.
+    assert_eq!(script.matches("postMessage(").count(), 1);
+    assert!(script.contains("postMessage({ agoraTheme: m }, '*')"));
+    assert_eq!(script.matches("localStorage.").count(), 2);
+    assert!(script.contains("localStorage.getItem('agora-theme')"));
+    assert!(script.contains("localStorage.setItem('agora-theme', m)"));
+    // A frame opens only the file its tab names.
+    assert_eq!(script.matches(".src").count(), 1);
+    assert!(script.contains("f.src = tab.dataset.file;"));
+}
+
 /// The cube is the one page with a script: inline, and with no way to reach past the page,
 /// write markup or keep state.
 fn assert_cube_self_contained(html: &str) {

@@ -23,6 +23,7 @@ pub(crate) enum Flag {
     Matrix,
     Slides,
     Cube,
+    Tabs,
     View,
     Spend,
     Output,
@@ -38,7 +39,7 @@ pub(crate) enum Flag {
 }
 
 impl Flag {
-    pub(crate) const ALL: [Flag; 25] = [
+    pub(crate) const ALL: [Flag; 26] = [
         Flag::Plain,
         Flag::Ascii,
         Flag::Width,
@@ -52,6 +53,7 @@ impl Flag {
         Flag::Matrix,
         Flag::Slides,
         Flag::Cube,
+        Flag::Tabs,
         Flag::View,
         Flag::Spend,
         Flag::Output,
@@ -80,6 +82,7 @@ impl Flag {
             Flag::Local => "local",
             Flag::Matrix => "matrix",
             Flag::Slides => "slides",
+            Flag::Tabs => "tabs",
             Flag::Cube => "cube",
             Flag::View => "view",
             Flag::Spend => "spend",
@@ -194,6 +197,7 @@ pub(crate) struct Args {
     pub(crate) policy: agora_check::Policy,
     pub(crate) matrix: bool,
     pub(crate) slides: bool,
+    pub(crate) tabs: bool,
     pub(crate) cube: bool,
     /// `draw --cube --view SPEC`: the view's words, as given.
     pub(crate) view: Option<String>,
@@ -273,6 +277,7 @@ fn set(a: &mut Args, flag: Flag, p: &mut lexopt::Parser) -> Result<(), Failure> 
         Flag::Local => {}
         Flag::Matrix => a.matrix = true,
         Flag::Slides => a.slides = true,
+        Flag::Tabs => a.tabs = true,
         Flag::Cube => a.cube = true,
         Flag::View => {
             a.view = Some(p.value().map_err(usage)?.string().map_err(usage)?);

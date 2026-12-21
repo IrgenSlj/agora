@@ -51,13 +51,14 @@ commands:
                    build, test and session habits in the selected repositories
   sweep RULE [REPO...]
                    print private instructions for repositories that need a fix
-  draw [--local | --public] [--spend] [--slides | --cube [--view SPEC]] [-o FILE]
+  draw [--local | --public] [--spend] [--slides | --cube [--view SPEC] | --tabs] [-o FILE]
                    the stack and a card for every crate, as one HTML page;
                    --local is the private default, --public shares structure only;
                    --slides draws a 16:9 deck: the shape, a sheet per repository
                    and the longest chain of uses; --cube draws each crate as a block
                    on its layer's floor, one strip per repository; --view opens it
-                   on a view spec (agora draft view), the rest faint
+                   on a view spec (agora draft view), the rest faint; --tabs draws
+                   the bar that opens stack.html, cube.html and slides.html
   --spend          with show or draw: the reads and edits agents made in
                    each crate, from granted session folders; never logged
   diff [--json] [--public]
@@ -182,6 +183,7 @@ const COMMANDS: [Command<Run>; 18] = [
             Flag::Spend,
             Flag::Slides,
             Flag::Cube,
+            Flag::Tabs,
             Flag::View,
             Flag::Output,
         ],
@@ -244,8 +246,18 @@ const fn scan(run: fn(&Args, &Setup, Scanned) -> Outcome) -> Run {
 
 const ADOPT: &str = "log --adopt-legacy is a private copy operation with text output";
 
-const CONFLICTS: [Conflict; 8] = [
+const CONFLICTS: [Conflict; 10] = [
     (Flag::Slides, Flag::Cube, "choose either --slides or --cube"),
+    (
+        Flag::Tabs,
+        Flag::Slides,
+        "--tabs draws the bar alone; draw the deck on its own",
+    ),
+    (
+        Flag::Tabs,
+        Flag::Cube,
+        "--tabs draws the bar alone; draw the cube on its own",
+    ),
     (
         Flag::Matrix,
         Flag::Json,

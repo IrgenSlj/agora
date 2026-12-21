@@ -237,6 +237,30 @@ fn draw_writes_one_html_file() {
 }
 
 #[test]
+fn draw_tabs_writes_the_bar_that_opens_the_pages_beside_it() {
+    let dir = scratch("draw-tabs");
+    let file = dir.join("index.html");
+    let out = agora(&["draw", "--tabs", "-o", file.to_str().expect("utf-8")]);
+    assert_eq!(out.status.code(), Some(0));
+    let err = String::from_utf8(out.stderr).expect("utf-8");
+    assert!(
+        err.contains("tabs for stack.html, cube.html and slides.html"),
+        "{err}"
+    );
+    let html = std::fs::read_to_string(&file).expect("file written");
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+    for file in ["stack.html", "cube.html", "slides.html"] {
+        assert!(html.contains(&format!("data-file=\"{file}\"")), "{file}");
+    }
+    // The bar holds nothing from the scan: it only opens the pages drawn beside it.
+    assert_eq!(html, agora_draw::render_tabs());
+    let both = agora(&["draw", "--tabs", "--cube"]);
+    assert_eq!(both.status.code(), Some(2));
+    let err = String::from_utf8(both.stderr).expect("utf-8");
+    assert!(err.contains("--tabs draws the bar alone"), "{err}");
+}
+
+#[test]
 fn draw_to_a_pipe_writes_html_to_stdout() {
     let out = agora(&["draw"]);
     assert_eq!(out.status.code(), Some(0));

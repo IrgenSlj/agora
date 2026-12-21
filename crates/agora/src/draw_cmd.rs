@@ -1,4 +1,5 @@
-//! `agora draw`: the page, the slide deck or the cube as one HTML file, to a file or a pipe.
+//! `agora draw`: the page, the slide deck, the cube or the bar that opens them, as one HTML
+//! file, to a file or a pipe.
 
 use crate::draft_view::{self, Spec};
 use crate::{Failure, Outcome, Scanned, Setup, cli::Args, write_out};
@@ -12,6 +13,9 @@ use std::process::ExitCode;
 pub(crate) fn run(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     let public = args.public.then_some(s.config.public.as_slice());
     let font = s.config.font.as_deref();
+    if args.tabs {
+        return write_tabs(args.output.as_deref());
+    }
     let page = if args.slides {
         Page::Slides
     } else if args.cube {
@@ -118,6 +122,23 @@ fn heading_font(path: &Path) -> Option<agora_draw::FontFace> {
             None
         }
     }
+}
+
+/// Writes the bar, which holds no crate, to the file or to standard output.
+fn write_tabs(output: Option<&Path>) -> Result<ExitCode, Failure> {
+    let html = agora_draw::render_tabs();
+    match output {
+        Some(file) => {
+            std::fs::write(file, html)
+                .map_err(|e| Failure::Error(format!("cannot write {}: {e}", file.display())))?;
+            eprintln!(
+                "wrote {}  tabs for stack.html, cube.html and slides.html",
+                file.display()
+            );
+        }
+        None => write_out(&html).map_err(Failure::Error)?,
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Writes the page to the file, or to standard output.
