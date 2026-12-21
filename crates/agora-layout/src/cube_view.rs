@@ -4,7 +4,7 @@
 //! ([`NAME_PX`]), so it fits its block only from some zoom on: the page shows it from there.
 //! A name that a block drawn later would cover is held back while that block is shown.
 
-use crate::cube::{Block, SIDE};
+use crate::cube::{Block, FLOORS, SIDE};
 
 /// Page units per world unit.
 pub const UNIT: f64 = 20.0;
@@ -14,6 +14,9 @@ pub const NAME_PX: f64 = 10.5;
 pub const NAME_ROOM: f64 = 17.0;
 /// Room above and below the cube, in world units.
 const EDGE: f64 = 3.0;
+/// The least distance between two callout names in one column, in page units: a name's
+/// height at the still zoom, so names drawn that size never overlap.
+pub const CALLOUT_GAP: f64 = 1.15 * NAME_PX / STILL_ZOOM;
 /// How far x and y run sideways in the iso view: cos 30°.
 const C30: f64 = 0.866;
 /// How far x and y drop in the iso view.
@@ -205,6 +208,82 @@ impl Projection {
     }
 }
 
+/// A block's name beside the cube, joined to the block by a leader.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Callout {
+    /// The block it names.
+    pub block: usize,
+    /// Where the leader starts: the block's name anchor.
+    pub from: Point,
+    /// Where the leader ends, by the name.
+    pub to: Point,
+    /// Where the name stands: its baseline's end in the left column, its start in the right.
+    pub name: Point,
+    /// Whether it stands in the left column.
+    pub left: bool,
+}
+
+impl Projection {
+    /// Every block's name in two columns beside the cube: a block left of the centre names to
+    /// the left. Each column runs in the order of its anchors' heights, no two names closer
+    /// than [`CALLOUT_GAP`], so leaders never cross; the left column comes first.
+    pub fn callouts(&self, blocks: &[Block]) -> Vec<Callout> {
+        let mid = (self.ox + (self.left + self.right) / 2.0) * UNIT;
+        let columns = [
+            // The left column stands clear of the floor labels at the cube's left corner.
+            ((self.ox + self.left) * UNIT - 70.0, 4.0, true),
+            ((self.ox + self.right) * UNIT + 26.0, -4.0, false),
+        ];
+        let mut out = Vec::with_capacity(blocks.len());
+        for (x, lead, left) in columns {
+            let mut mine: Vec<(Point, usize)> = blocks
+                .iter()
+                .enumerate()
+                .map(|(i, b)| (self.anchor(b), i))
+                .filter(|&((ax, _), _)| (ax < mid) == left)
+                .collect();
+            mine.sort_by(|a, b| a.0.1.total_cmp(&b.0.1).then(a.1.cmp(&b.1)));
+            let mut last = f64::MIN;
+            for (from, block) in mine {
+                let y = from.1.max(last + CALLOUT_GAP);
+                last = y;
+                out.push(Callout {
+                    block,
+                    from,
+                    to: (x + lead, y - 3.0),
+                    name: (x, y),
+                    left,
+                });
+            }
+        }
+        out
+    }
+
+    /// The page box that holds the cube and its callouts: x, y, width, height.
+    pub fn callout_box(&self, calls: &[Callout]) -> [f64; 4] {
+        let low = calls
+            .iter()
+            .map(|c| c.name.1 + 20.0)
+            .fold(self.height, f64::max);
+        [0.0, 0.0, self.width, low]
+    }
+
+    /// Where each wall meets each floor line, at the near and the far side: the corners a
+    /// section box picks from. Wall k, floor line l and side f (0 near, 1 far) sit at
+    /// `(k * (FLOORS + 1) + l) * 2 + f`.
+    pub fn section_grid(&self, walls: &[f64], gap: f64) -> Vec<Point> {
+        let mut out = Vec::with_capacity(walls.len() * (usize::from(FLOORS) + 1) * 2);
+        for &x in walls {
+            for l in 0..=FLOORS {
+                for y in [0.0, SIDE] {
+                    out.push(self.at(x, y, f64::from(l) * gap));
+                }
+            }
+        }
+        out
+    }
+}
+
 /// The zoom a still picture assumes: a page without a script cannot measure its window.
 pub const STILL_ZOOM: f64 = 0.55;
 
@@ -392,5 +471,52 @@ mod tests {
         ];
         let names = Projection::new(View::Iso).names(&apart, &[6, 6]);
         assert!(names.iter().all(|n| n.covers.is_empty()));
+    }
+
+    #[test]
+    fn callouts_stand_in_two_columns_in_the_order_of_their_blocks() {
+        let p = Projection::new(View::Iso);
+        // A crowd: blocks on every floor, across the cube, many at about one height.
+        let blocks: Vec<Block> = (0..20)
+            .map(|i: u8| {
+                let (x, y) = (f64::from(i % 5) * 8.0, f64::from(i / 5) * 8.0);
+                block(i % 8, 0, x, y, 2.0, 0.5)
+            })
+            .collect();
+        let calls = p.callouts(&blocks);
+        let mut seen: Vec<usize> = calls.iter().map(|c| c.block).collect();
+        seen.sort_unstable();
+        assert_eq!(seen, (0..20).collect::<Vec<_>>());
+        for left in [true, false] {
+            let column: Vec<&Callout> = calls.iter().filter(|c| c.left == left).collect();
+            assert!(!column.is_empty(), "left {left}");
+            for w in column.windows(2) {
+                assert!(w[1].name.1 - w[0].name.1 >= CALLOUT_GAP - 1e-9);
+                assert!(w[1].from.1 >= w[0].from.1);
+            }
+            for c in &column {
+                // A name sits beside its block, never above it.
+                assert_eq!(c.name.0 < c.from.0, left);
+                assert!(c.name.1 >= c.from.1 - 1e-9);
+                assert_eq!(c.from, p.anchor(&blocks[c.block]));
+            }
+        }
+        let [x, y, w, h] = p.callout_box(&calls);
+        assert!(h >= p.height);
+        for c in &calls {
+            assert!(c.name.0 >= x && c.name.0 <= x + w && c.name.1 + 6.0 <= y + h);
+        }
+    }
+
+    #[test]
+    fn the_section_grid_projects_each_wall_at_each_floor_line() {
+        let p = Projection::new(View::Front);
+        let gap = crate::cube::floor_gap();
+        let grid = p.section_grid(&[0.0, 10.0, SIDE], gap);
+        let lines = usize::from(FLOORS) + 1;
+        assert_eq!(grid.len(), 3 * lines * 2);
+        // Wall k, floor line l, near (0) or far (1): (k * lines + l) * 2 + far.
+        assert_eq!(grid[(lines + 3) * 2 + 1], p.at(10.0, SIDE, 3.0 * gap));
+        assert_eq!(grid[0], p.at(0.0, 0.0, 0.0));
     }
 }

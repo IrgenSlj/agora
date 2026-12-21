@@ -88,7 +88,7 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
      its own SVG, (c) the script. The owner, 2026-12-21: the sketch's colours in `theme.json`,
      with a dark version of each at the same hue, judged on the deploy; the public cube keeps
      unit blocks, without the size control or the item-mix and balance modes (both need item
-     kinds). Part (a) done on 2026-12-21.
+     kinds). Parts (a) and (b) done on 2026-12-21.
   5. *The deploy*: the cube on the preview; then `docs/cube.md`.
 - **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
   in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done

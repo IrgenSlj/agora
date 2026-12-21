@@ -545,12 +545,13 @@ fn the_same_graph_gives_the_same_cube() {
 #[test]
 fn the_cube_draws_every_crate_on_a_floor_and_lists_the_rest() {
     let html = cube(&cube_graph());
-    assert_eq!(html.matches("<g class=\"c i").count(), 6);
+    let still = picture(&html, "s-items-repo-iso");
+    assert_eq!(still.matches("<g class=\"c i").count(), 6);
     assert!(
         html.contains("1 crate has no layer from L0 to L7 and stands outside the cube: loose.")
     );
     assert!(html.contains("<title>engine uses app, a higher layer</title>"));
-    assert_eq!(html.matches("class=\"up ").count(), 1);
+    assert_eq!(still.matches("class=\"up ").count(), 1);
     assert!(html.contains("contract\n5 items, 200 lines, 3 files</title>"));
     assert!(
         html.contains("entry\n1 item, 1 file</title>"),
@@ -579,7 +580,7 @@ fn a_graph_with_no_floors_gives_a_cube_page_that_says_so() {
 #[test]
 fn every_crate_carries_its_colour_in_each_mode() {
     let html = cube(&cube_graph());
-    assert!(html.contains("<section id=\"cube\" class=\"m-repo\">"));
+    assert!(html.contains("<section id=\"cube\" class=\"m-repo "));
     for mode in ["repo", "role", "reach", "balance", "mix"] {
         assert!(
             html.contains(&format!("class=\"legend lg lg-{mode}\"")),
@@ -593,7 +594,7 @@ fn every_crate_carries_its_colour_in_each_mode() {
     assert!(html.contains("var(--reach-high) 100%"));
     assert!(html.contains("var(--reach-high) 0%"));
     // The core's files take their main kind; the theme gives each mode's colours.
-    assert!(html.contains(" k0\""));
+    assert!(html.contains("<g class=\"k0\" data-f="));
     assert!(html.contains("--role-entry:"));
     assert!(html.contains("--mix-traits:"));
     // Blocks and uses take their colour from the mode, never inline.
@@ -607,7 +608,95 @@ fn the_public_cube_colours_only_by_what_it_holds() {
     for mode in ["repo", "role", "reach"] {
         assert!(html.contains(&format!("lg-{mode}\"")), "{mode}");
     }
-    for hidden in ["lg-balance\"", "lg-mix\"", "--c-balance:", " k0\"", " k1\""] {
+    for hidden in [
+        "lg-balance\"",
+        "lg-mix\"",
+        "--c-balance:",
+        "class=\"k0",
+        "class=\"k1",
+    ] {
         assert!(!html.contains(hidden), "public cube shows {hidden}");
     }
+}
+
+/// One picture of a cube page, by its id.
+fn picture<'a>(html: &'a str, id: &str) -> &'a str {
+    let start = html
+        .find(&format!("<svg id=\"{id}\""))
+        .unwrap_or_else(|| panic!("no picture {id}"));
+    let end = start + html[start..].find("</svg>").expect("closed");
+    &html[start..end]
+}
+
+#[test]
+fn the_cube_holds_a_picture_for_each_size_grouping_and_view() {
+    for (html, sizes) in [(cube(&cube_graph()), 2), (public_cube(), 1)] {
+        assert_eq!(html.matches("<svg id=\"s-").count(), sizes * 2 * 4);
+        for size in &["items", "lines"][..sizes] {
+            for group in ["repo", "role"] {
+                for view in ["iso", "front", "side", "top"] {
+                    let id = format!("s-{size}-{group}-{view}");
+                    picture(&html, &id);
+                    let shows = format!("#cube.z-{size}.g-{group}.v-{view} #{id}{{display:block}}");
+                    assert!(html.contains(&shows), "{id} has no rule");
+                }
+            }
+        }
+        // Without a script the section's classes pick the iso view of items by repository.
+        assert!(
+            html.contains("<section id=\"cube\" class=\"m-repo z-items g-repo v-iso lb-lid\">")
+        );
+        let mut ids: Vec<&str> = html
+            .split(" id=\"")
+            .skip(1)
+            .map(|r| &r[..r.find('"').expect("closed")])
+            .collect();
+        let all = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), all, "an id repeats");
+    }
+    assert!(!public_cube().contains("s-lines-"));
+}
+
+#[test]
+fn every_picture_carries_the_marks_a_viewer_needs() {
+    let html = cube(&cube_graph());
+    for id in ["s-items-repo-iso", "s-lines-role-front", "s-items-role-top"] {
+        let svg = picture(&html, id);
+        // Every block knows its floor, its strip and the zoom its name fits from, and carries
+        // its name whether or not the still picture shows it.
+        let blocks: Vec<&str> = svg.split("<g class=\"c i").skip(1).collect();
+        assert_eq!(blocks.len(), 6, "{id}");
+        for b in &blocks {
+            for mark in ["data-i=", "data-z=", "data-l=", "data-d="] {
+                assert!(
+                    b.split('>').next().expect("tag").contains(mark),
+                    "{id} {mark}"
+                );
+            }
+            assert!(b.contains("class=\"ln\""), "{id}");
+        }
+        // Each use knows both ends; each name stands once beside the cube.
+        assert_eq!(
+            svg.matches(" data-a=").count(),
+            svg.matches(" data-l2=").count()
+        );
+        assert_eq!(svg.matches("class=\"lead\"").count(), 6, "{id}");
+        // The section box's corners: each wall at each floor line, near and far.
+        let strips: usize = svg.split("data-n=\"").nth(1).expect("strips")[..1]
+            .parse()
+            .expect("n");
+        let grid = svg.split("data-grid=\"").nth(1).expect("grid");
+        let points = grid[..grid.find('"').expect("closed")].split(' ').count();
+        assert_eq!(points, (strips + 1) * 9 * 2, "{id}");
+    }
+    // The still picture names a block only where its name fits; the callouts give the count.
+    let still = picture(&html, "s-items-repo-iso");
+    assert!(still.contains("class=\"c i0 named\""));
+    assert!(
+        still.contains("class=\"c i1\""),
+        "core's name does not fit at the still zoom"
+    );
+    assert!(still.contains(">core <tspan class=\"n\">5</tspan></text>"));
 }

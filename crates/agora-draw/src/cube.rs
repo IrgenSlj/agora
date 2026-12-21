@@ -6,8 +6,8 @@
 use crate::text::{esc, plural};
 use agora_graph::Graph;
 use agora_layout::{
-    Block, Cube, CubeLayout, FLOORS, Group, MIX, NAME_PX, Projection, Rect, Role, SIDE, STILL_ZOOM,
-    Size, View, floor_gap,
+    Block, Callout, Cube, CubeLayout, FLOORS, Group, MIX, NAME_PX, Name, Projection, Rect, Role,
+    SIDE, STILL_ZOOM, Size, View, floor_gap,
 };
 use agora_model::{Node, Vocab};
 use std::collections::BTreeMap;
@@ -19,7 +19,29 @@ pub(crate) fn page(graph: &Graph, vocab: &Vocab, public: bool) -> (String, Strin
     let mut css = css();
     css.push_str(&theme());
     css.push_str(&paint(&cube, public));
+    for (size, group, view) in pictures(public) {
+        let (s, g, v) = (size.id(), group.id(), view.id());
+        let _ = writeln!(
+            css,
+            "#cube.z-{s}.g-{g}.v-{v} #s-{s}-{g}-{v}{{display:block}}"
+        );
+    }
     (css, section(graph, vocab, &cube, public))
+}
+
+/// Every picture the page holds: one per size, grouping and view. The public page holds no
+/// counts, so its blocks have one size.
+fn pictures(public: bool) -> Vec<(Size, Group, View)> {
+    let sizes: &[Size] = if public { &[Size::Items] } else { &Size::ALL };
+    let mut out = Vec::new();
+    for &size in sizes {
+        for group in Group::ALL {
+            for view in View::ALL {
+                out.push((size, group, view));
+            }
+        }
+    }
+    out
 }
 
 /// The colour modes' colours from `theme.json`: dark by default, light when the reader asks.
@@ -79,7 +101,7 @@ fn css() -> String {
     let px = |screen: f64| format!("{:.1}px", screen / STILL_ZOOM);
     format!(
         "\
-svg.cube{{display:block;width:100%;height:auto;max-height:88vh}}
+svg.cube{{display:none;width:100%;height:auto;max-height:88vh}}
 svg.cube .pl{{fill:var(--panel);fill-opacity:.55;stroke:var(--faint);stroke-width:.9;stroke-dasharray:7 5}}
 svg.cube .vp{{fill:var(--panel);fill-opacity:.2;stroke:var(--line);stroke-width:.7;stroke-dasharray:3 5}}
 svg.cube .layer{{fill:var(--dim);font-size:{}}}
@@ -107,6 +129,14 @@ svg.cube .up{{fill:none;stroke:var(--fail);stroke-width:2.6}}
 svg.cube .dist{{fill:var(--series);font-size:{};font-weight:bold;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}}
 svg.cube .edge{{stroke:var(--dim);stroke-width:1;stroke-dasharray:6 5}}
 svg.cube .edge.hid{{stroke-opacity:.35}}
+svg.cube .ln{{display:none}}
+.lb-lid svg.cube .c.named .ln{{display:inline}}
+.lb-lid svg.cube .c.named .gl{{display:none}}
+#cube:not(.lb-callouts) svg.cube .calls{{display:none}}
+svg.cube .lead{{fill:none;stroke:var(--dim);stroke-width:.6}}
+svg.cube .dot{{fill:var(--dim)}}
+svg.cube .calls text{{fill:var(--text);font-size:{}}}
+svg.cube .calls .n{{fill:var(--dim)}}
 table.parts{{border-collapse:collapse;margin:4px 0 0}}
 table.parts td{{padding:1px 12px 1px 0;vertical-align:top}}
 table.parts td.r{{text-align:right;color:var(--dim)}}
@@ -116,6 +146,7 @@ dl.roles{{margin:8px 0 0}}
         px(NAME_PX),
         px(2.4),
         px(15.0),
+        px(NAME_PX),
     )
 }
 
@@ -131,25 +162,35 @@ fn section(graph: &Graph, vocab: &Vocab, cube: &Cube, public: bool) -> String {
                 .expect("every part is a crate of the graph")
         })
         .collect();
-    let mut out = String::from("<section id=\"cube\" class=\"m-repo\">\n<h2>CUBE</h2>\n");
+    let mut out = String::from(
+        "<section id=\"cube\" class=\"m-repo z-items g-repo v-iso lb-lid\">\n<h2>CUBE</h2>\n",
+    );
     if cube.parts.is_empty() {
         out.push_str("<p class=\"hint\">No crate has a layer from L0 to L7 yet.</p>\n");
     } else {
-        let (size, group, view) = (Size::Items, Group::Repo, View::Iso);
-        let layout = cube.layout(size, group);
-        let picture = Picture {
-            graph,
-            vocab,
-            cube,
-            nodes: &nodes,
-            labels: nodes.iter().map(|n| label(vocab, n)).collect(),
-            layout: &layout,
-            proj: Projection::new(view),
-            size,
-            public,
-        };
+        let labels: Vec<String> = nodes.iter().map(|n| label(vocab, n)).collect();
         out.push_str("<div class=\"scroll\">\n");
-        out.push_str(&picture.svg());
+        let mut laid: Option<((Size, Group), CubeLayout)> = None;
+        for (size, group, view) in pictures(public) {
+            // The pictures come grouped by size and grouping: one layout serves four views.
+            if laid.as_ref().is_none_or(|(k, _)| *k != (size, group)) {
+                laid = Some(((size, group), cube.layout(size, group)));
+            }
+            let (_, layout) = laid.as_ref().expect("laid out above");
+            let picture = Picture {
+                graph,
+                vocab,
+                cube,
+                nodes: &nodes,
+                labels: &labels,
+                layout,
+                proj: Projection::new(view),
+                size,
+                group,
+                public,
+            };
+            out.push_str(&picture.svg());
+        }
         out.push_str("</div>\n");
         out.push_str(&legend(vocab, cube, &nodes, public));
     }
@@ -189,16 +230,13 @@ fn glyph<'v>(vocab: &'v Vocab, node: &Node) -> &'v str {
     vocab.kind(&node.kind).map_or("", |k| k.glyph.as_str())
 }
 
-fn poly(out: &mut String, points: &[(f64, f64)], class: &str) {
+/// A polygon; `attrs` holds its class and any data marks, as attribute text.
+fn poly(out: &mut String, points: &[(f64, f64)], attrs: &str) {
     let points: Vec<String> = points
         .iter()
         .map(|(x, y)| format!("{x:.1},{y:.1}"))
         .collect();
-    let _ = write!(
-        out,
-        "<polygon points=\"{}\" class=\"{class}\"/>",
-        points.join(" ")
-    );
+    let _ = write!(out, "<polygon points=\"{}\" {attrs}/>", points.join(" "));
 }
 
 /// One view of the cube for one size and grouping, with what it needs to draw it.
@@ -209,10 +247,11 @@ struct Picture<'a> {
     /// Each part's node, in the cube's order.
     nodes: &'a [&'a Node],
     /// Each part's name on its block.
-    labels: Vec<String>,
+    labels: &'a [String],
     layout: &'a CubeLayout,
     proj: Projection,
     size: Size,
+    group: Group,
     public: bool,
 }
 
@@ -258,12 +297,28 @@ impl Picture<'_> {
         uses.sort_unstable();
         uses.dedup();
 
+        // The page box with the callouts, the strips' names and the section box's corners: what a
+        // script needs to cut and refit the picture without projecting anything itself.
+        let id = format!("s-{}-{}-{}", self.size.id(), self.group.id(), view.id());
+        let calls = proj.callouts(blocks);
         let [bx, by, bw, bh] = proj.cube_box();
+        let [cx, cy, cw, ch] = proj.callout_box(&calls);
+        let grid: Vec<String> = proj
+            .section_grid(walls, gap)
+            .iter()
+            .map(|(x, y)| format!("{x:.1},{y:.1}"))
+            .collect();
+        let per = match self.group {
+            Group::Repo => "repository",
+            Group::Role => "role",
+        };
         let mut out = format!(
-            "<svg class=\"cube v-{}\" viewBox=\"{bx:.0} {by:.0} {bw:.0} {bh:.0}\" role=\"img\" aria-labelledby=\"cube-title\">\n\
-<title id=\"cube-title\">Every crate on a layer as a block on its floor, one strip per repository</title>\n\
-<defs><marker id=\"cube-up\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"head\"/></marker></defs>\n",
-            view.id()
+            "<svg id=\"{id}\" class=\"cube v-{v}\" viewBox=\"{bx:.0} {by:.0} {bw:.0} {bh:.0}\" data-vb=\"{cx:.0} {cy:.0} {cw:.0} {ch:.0}\" data-n=\"{strips}\" data-names=\"{}\" data-grid=\"{}\" role=\"img\" aria-labelledby=\"{id}-title\">\n\
+<title id=\"{id}-title\">Every crate on a layer as a block on its floor, one strip per {per}; the {v} view</title>\n\
+<defs><marker id=\"{id}-up\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"head\"/></marker></defs>\n",
+            esc(&layout.strips.join("|")),
+            grid.join(" "),
+            v = view.id()
         );
 
         // Floors and walls first, so no floor veils the blocks below it.
@@ -279,10 +334,10 @@ impl Picture<'_> {
                         at(x1, SIDE, z),
                         at(x0, SIDE, z),
                     ],
-                    "pl",
+                    &format!("class=\"pl\" data-l=\"{l}\" data-d=\"{d}\""),
                 );
             }
-            for &x in &walls[1..strips] {
+            for (k, &x) in walls.iter().enumerate().take(strips).skip(1) {
                 poly(
                     &mut out,
                     &[
@@ -291,7 +346,7 @@ impl Picture<'_> {
                         at(x, SIDE, z + gap),
                         at(x, 0.0, z + gap),
                     ],
-                    "vp",
+                    &format!("class=\"vp\" data-l=\"{l}\" data-b=\"{k}\""),
                 );
             }
         }
@@ -305,7 +360,7 @@ impl Picture<'_> {
                 let name = vocab.layer(l).map_or("", |d| d.name.as_str());
                 let _ = writeln!(
                     out,
-                    "<text x=\"{:.1}\" y=\"{:.1}\" class=\"layer\" text-anchor=\"end\">L{l}<title>L{l} {}</title></text>",
+                    "<text x=\"{:.1}\" y=\"{:.1}\" class=\"layer\" text-anchor=\"end\" data-l=\"{l}\">L{l}<title>L{l} {}</title></text>",
                     lx - 8.0,
                     ly + 4.0,
                     esc(name)
@@ -325,19 +380,27 @@ impl Picture<'_> {
                     (y1 + y2) / 2.0,
                 );
                 let (class, end, why) = if up {
-                    ("up", " marker-end=\"url(#cube-up)\"", ", a higher layer")
+                    (
+                        "up",
+                        format!(" marker-end=\"url(#{id}-up)\""),
+                        ", a higher layer",
+                    )
                 } else {
-                    ("u", "", "")
+                    ("u", String::new(), "")
                 };
                 let _ = writeln!(
                     out,
-                    "<path d=\"M{x1:.1},{y1:.1} Q{mx:.1},{my:.1} {x2:.1},{y2:.1}\" class=\"{class} i{a}\"{end}><title>{} uses {}{why}</title></path>",
+                    "<path d=\"M{x1:.1},{y1:.1} Q{mx:.1},{my:.1} {x2:.1},{y2:.1}\" class=\"{class} i{a}\" data-a=\"{a}\" data-b=\"{b}\" data-l=\"{}\" data-d=\"{}\" data-l2=\"{}\" data-d2=\"{}\"{end}><title>{} uses {}{why}</title></path>",
+                    pa.floor,
+                    pa.strip,
+                    pb.floor,
+                    pb.strip,
                     esc(&nodes[a].name),
                     esc(&nodes[b].name)
                 );
             }
             for &i in order.iter().filter(|&&i| blocks[i].floor == l) {
-                self.block(&mut out, i, names[i].shows_still());
+                self.block(&mut out, i, &names[i]);
             }
         }
 
@@ -347,7 +410,7 @@ impl Picture<'_> {
                 let (tx, ty) = at((walls[k] + walls[k + 1]) / 2.0, 0.0, SIDE);
                 let _ = writeln!(
                     out,
-                    "<text x=\"{tx:.1}\" y=\"{:.1}\" class=\"dist\" style=\"--series:var(--repo{})\">{}</text>",
+                    "<text x=\"{tx:.1}\" y=\"{:.1}\" class=\"dist\" style=\"--series:var(--repo{})\" data-d=\"{k}\">{}</text>",
                     ty - 8.0,
                     k % 4,
                     esc(name)
@@ -383,12 +446,41 @@ impl Picture<'_> {
                 "<line x1=\"{x1:.1}\" y1=\"{y1:.1}\" x2=\"{x2:.1}\" y2=\"{y2:.1}\" class=\"edge{hid}\"/>"
             );
         }
-        out.push_str("\n</svg>\n");
+        out.push('\n');
+        self.callouts(&mut out, &calls);
+        out.push_str("</svg>\n");
         out
     }
 
-    /// One block: its faces cut into its files, then its name if it shows, else its kind's glyph.
-    fn block(&self, out: &mut String, i: usize, named: bool) {
+    /// Every block's name beside the cube, joined to it by a leader; the local page adds its
+    /// item count.
+    fn callouts(&self, out: &mut String, calls: &[Callout]) {
+        out.push_str("<g class=\"calls\">");
+        for c in calls {
+            let (part, node) = (&self.cube.parts[c.block], self.nodes[c.block]);
+            let (ax, ay) = c.from;
+            let ((ex, ey), (tx, ty)) = (c.to, c.name);
+            let anchor = if c.left { "end" } else { "start" };
+            let count = if self.public || part.items == 0 {
+                String::new()
+            } else {
+                format!(" <tspan class=\"n\">{}</tspan>", part.items)
+            };
+            let _ = write!(
+                out,
+                "<g data-l=\"{}\" data-d=\"{}\"><path class=\"lead\" d=\"M{ax:.1},{ay:.1} L{ex:.1},{ey:.1}\"/><circle cx=\"{ax:.1}\" cy=\"{ay:.1}\" r=\"1.6\" class=\"dot\"/><text x=\"{tx:.1}\" y=\"{ty:.1}\" text-anchor=\"{anchor}\">{}{count}</text></g>",
+                part.floor,
+                self.layout.blocks[c.block].strip,
+                esc(&node.name)
+            );
+        }
+        out.push_str("</g>\n");
+    }
+
+    /// One block: its faces cut into its files, its kind's glyph and its name. The marks tell a
+    /// script from which zoom the name fits (`data-z`) and which blocks cover it (`data-o`,
+    /// floor.strip); `named` marks a name the still picture shows.
+    fn block(&self, out: &mut String, i: usize, name: &Name) {
         let Picture {
             cube,
             nodes,
@@ -422,27 +514,55 @@ impl Picture<'_> {
         if !counts.is_empty() {
             let _ = write!(tip, "\n{}", counts.join(", "));
         }
-        let _ = write!(out, "<g class=\"c i{i}\"><title>{}</title>", esc(&tip));
+        let covers: Vec<String> = name
+            .covers
+            .iter()
+            .map(|(l, d)| format!("{l}.{d}"))
+            .collect();
+        let _ = write!(
+            out,
+            "<g class=\"c i{i}{}\" data-i=\"{i}\" data-z=\"{:.2}\"{} data-l=\"{}\" data-d=\"{}\"><title>{}</title>",
+            if name.shows_still() { " named" } else { "" },
+            name.zoom,
+            if covers.is_empty() {
+                String::new()
+            } else {
+                format!(" data-o=\"{}\"", covers.join(" "))
+            },
+            part.floor,
+            b.strip,
+            esc(&tip)
+        );
         let (x, y, z, sd, h) = (b.x, b.y, b.z, b.side, b.height);
-        // Each cell carries its file's main kind for the item-mix mode.
-        let mut cells: Vec<(String, Rect)> = part
+        // Each file is a group of the faces it shows, with its main kind for the item-mix mode;
+        // a file with no face in this view draws nothing.
+        let mut cells: Vec<(Option<usize>, Rect)> = part
             .cut(self.size, b)
             .into_iter()
-            .map(|(f, r)| {
-                let kind = part.files[f]
-                    .most()
-                    .map_or(String::new(), |k| format!(" k{k}"));
-                (kind, r)
-            })
+            .map(|(f, r)| (Some(f), r))
             .collect();
         if cells.is_empty() {
-            cells.push((String::new(), Rect { x, y, w: sd, d: sd }));
+            cells.push((None, Rect { x, y, w: sd, d: sd }));
         }
         let view = proj.view;
-        for (kind, r) in cells {
-            let class = |face: &str| format!("f {face}{kind}");
+        for (file, r) in cells {
             let east = (r.x + r.w - (x + sd)).abs() < 1e-6;
             let south = (r.y + r.d - (y + sd)).abs() < 1e-6;
+            let seen = match view {
+                View::Iso | View::Top => true,
+                View::Front => south,
+                View::Side => east,
+            };
+            if !seen {
+                continue;
+            }
+            if let Some(f) = file {
+                let kind = part.files[f]
+                    .most()
+                    .map_or(String::new(), |k| format!(" class=\"k{k}\""));
+                let _ = write!(out, "<g{kind} data-f=\"{f}\">");
+            }
+            let class = |face: &str| format!("class=\"f {face}\"");
             if matches!(view, View::Iso | View::Side) && east {
                 poly(
                     out,
@@ -479,18 +599,11 @@ impl Picture<'_> {
                     &class("lid"),
                 );
             }
+            if file.is_some() {
+                out.push_str("</g>");
+            }
         }
-        if named {
-            let (nx, ny) = proj.anchor(b);
-            let _ = write!(
-                out,
-                "<text x=\"{nx:.1}\" y=\"{ny:.1}\" class=\"ln\">{}</text>",
-                esc(&labels[i])
-            );
-        } else if sd > 0.9
-            && matches!(view, View::Iso | View::Top)
-            && !glyph(vocab, node).is_empty()
-        {
+        if sd > 0.9 && matches!(view, View::Iso | View::Top) && !glyph(vocab, node).is_empty() {
             let (gx, gy) = at(x + sd / 2.0, y + sd / 2.0, z + h);
             let _ = write!(
                 out,
@@ -500,6 +613,12 @@ impl Picture<'_> {
                 glyph(vocab, node)
             );
         }
+        let (nx, ny) = proj.anchor(b);
+        let _ = write!(
+            out,
+            "<text x=\"{nx:.1}\" y=\"{ny:.1}\" class=\"ln\">{}</text>",
+            esc(&labels[i])
+        );
         out.push_str("</g>\n");
     }
 }

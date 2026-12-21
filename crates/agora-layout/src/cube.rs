@@ -35,6 +35,19 @@ pub enum Size {
     Lines,
 }
 
+impl Size {
+    /// Every size, in menu order.
+    pub const ALL: [Size; 2] = [Size::Items, Size::Lines];
+
+    /// Its name in a view spec.
+    pub fn id(self) -> &'static str {
+        match self {
+            Size::Items => "items",
+            Size::Lines => "lines",
+        }
+    }
+}
+
 /// What a strip gathers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
@@ -42,6 +55,19 @@ pub enum Group {
     Repo,
     /// One strip per role.
     Role,
+}
+
+impl Group {
+    /// Every grouping, in menu order.
+    pub const ALL: [Group; 2] = [Group::Repo, Group::Role];
+
+    /// Its name in a view spec.
+    pub fn id(self) -> &'static str {
+        match self {
+            Group::Repo => "repo",
+            Group::Role => "role",
+        }
+    }
 }
 
 /// A crate's place among the uses, from who uses whom.
