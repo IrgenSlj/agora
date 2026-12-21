@@ -53,10 +53,12 @@ one workspace, no agent records, no service. Contracts: [factory](docs/factory.m
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
 **Verdicts.** The owner (2026-12-21): the cube and the slides are up, both on the deploy;
-S18 is done; S15 is open. The efficiency sketch went up as E36 (2026-12-22). The `rules` sketch (E25) was dropped
-(2026-12-22): in six days and six versions, no repository's shared rules differed from
-agora's for longer than 50 minutes; a check must compare prose word for word, not by line. The `look` and `privacy` sketches went
-up as S17 and E23 and are closed.
+S18 is done; S15 is open. The efficiency sketch went up as E36 (2026-12-22). The `look` and
+`privacy` sketches went up as S17 and E23 and are closed. Dropped on 2026-12-22: the `rules`
+sketch (E25), since in six days and six versions no repository's shared rules differed from
+agora's for longer than 50 minutes (a check must compare prose word for word, not by line);
+and E15, gears on the map, since gear-2 work lives as hidden `draft` commands inside
+engineered crates, and none of the 66 crates in the five repositories is at gear 2.
 
 ### Engine lane
 
@@ -94,11 +96,6 @@ up as S17 and E23 and are closed.
   keeps fractions of a second, and averages the two middles. Agora's rule still counts a
   heredoc that only mentions both commands; dropping heredoc bodies would also drop gate
   scripts written and run in one call, the longest checks, so the rule stays.
-- **E15. Gears on the map** (gear 2, then 3), only after two steps have used the gears by hand.
-  A crate may declare `gear` as it declares `layer`; screens draw it as line weight (pencil,
-  then solid); `check` warns when a crate uses one in a lower gear; the catalogue holds
-  engineered or undeclared crates only. *Done when* a gear-2 crate used by a gear-3 crate gives
-  one finding and is absent from `catalogue`.
 
 ### Screen lane
 
