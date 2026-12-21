@@ -88,8 +88,36 @@ fn the_same_graph_gives_the_same_page() {
     assert_eq!(page(&g, None), page(&g, None));
 }
 
-/// The page stands alone: no script, no request, every link stays inside it.
+#[test]
+fn the_page_takes_its_mode_from_a_frame_or_the_address_and_else_follows_the_device() {
+    for html in [
+        page(&fixture("x"), None),
+        cube(&cube_graph()),
+        public_cube(),
+    ] {
+        assert!(html.contains(":root[data-theme=bright]{color-scheme:light;"));
+        assert!(
+            html.contains(
+                "@media (prefers-color-scheme:light),print{\n:root:not([data-theme=dark]){"
+            )
+        );
+        assert_eq!(html.matches(THEME_SCRIPT).count(), 1);
+    }
+    // The script hears its own frame only, and takes two words.
+    assert!(THEME_SCRIPT.contains("e.source === parent"));
+    assert!(THEME_SCRIPT.contains("m === 'dark' || m === 'bright'"));
+}
+
+/// The page with its theme script taken out: that script is the one every page has.
+fn without_theme(html: &str) -> String {
+    let script = format!("<script>\n{THEME_SCRIPT}</script>\n");
+    assert_eq!(html.matches(&script).count(), 1, "one theme script");
+    html.replacen(&script, "", 1)
+}
+
+/// The page stands alone: no other script, no request, every link stays inside it.
 fn assert_self_contained(html: &str) {
+    let html = &without_theme(html);
     assert!(html.starts_with("<!DOCTYPE html>"));
     for banned in [
         "<script", "http://", "https://", "src=", "@import", "<link", "<iframe", "<img",
@@ -123,7 +151,7 @@ fn the_page_makes_no_external_request() {
 fn text_from_repositories_is_escaped() {
     let nasty = "<script>&\"'";
     let html = page(&fixture(nasty), None);
-    assert!(!html.contains("<script"));
+    assert!(!without_theme(&html).contains("<script"));
     assert!(html.contains("&lt;script&gt;&amp;&quot;&#39;"));
 }
 
@@ -555,10 +583,21 @@ fn the_cube_makes_no_external_request() {
     }
 }
 
-/// A cube page's one script, and the page without it.
+/// A cube page's own script, and the page without it.
 fn split_script(html: &str) -> (&str, String) {
-    assert_eq!(html.matches("<script").count(), 1, "one script");
-    let start = html.find("<script>").expect("a script with no attributes");
+    assert_eq!(
+        html.matches("<script").count(),
+        2,
+        "the theme's script and the cube's"
+    );
+    let theme = html
+        .find(&format!("<script>\n{THEME_SCRIPT}</script>"))
+        .expect("the theme's script");
+    let start = html
+        .match_indices("<script>")
+        .map(|(i, _)| i)
+        .find(|&i| i != theme)
+        .expect("the cube's script, with no attributes");
     let end = start + html[start..].find("</script>").expect("closed");
     let rest = format!("{}{}", &html[..start], &html[end + "</script>".len()..]);
     (&html[start + "<script>".len()..end], rest)

@@ -8,8 +8,9 @@
 :root{--head:ui-monospace, monospace}
 :root{color-scheme:dark;--bg:#0d0b08;--panel:#16130f;--raised:#201c18;--line:#39342f;--faint:#76706a;--dim:#aaa39b;--text:#f2eee6;--accent:#6bd7ff;--ok:#afec32;--warn:#ffc336;--fail:#ff6648;--agent:#c685ff;--person:#ff81b6;--repo0:#a16ecf;--repo1:#dc593f;--repo2:#1aa1c9;--repo3:#7fa834;}
 @media (prefers-color-scheme:light),print{
-:root{color-scheme:light;--bg:#f4f1ea;--panel:#fffdf6;--raised:#ece7dc;--line:#d8d1c2;--faint:#6e6862;--dim:#5e5a52;--text:#1f1d1a;--accent:#036e8b;--ok:#4f7002;--warn:#7e5d02;--fail:#b42401;--agent:#852ac2;--person:#b20369;--repo0:#8a5fb0;--repo1:#c8553d;--repo2:#067d9f;--repo3:#698f21;}
+:root:not([data-theme=dark]){color-scheme:light;--bg:#f4f1ea;--panel:#fffdf6;--raised:#ece7dc;--line:#d8d1c2;--faint:#6e6862;--dim:#5e5a52;--text:#1f1d1a;--accent:#036e8b;--ok:#4f7002;--warn:#7e5d02;--fail:#b42401;--agent:#852ac2;--person:#b20369;--repo0:#8a5fb0;--repo1:#c8553d;--repo2:#067d9f;--repo3:#698f21;}
 }
+:root[data-theme=bright]{color-scheme:light;--bg:#f4f1ea;--panel:#fffdf6;--raised:#ece7dc;--line:#d8d1c2;--faint:#6e6862;--dim:#5e5a52;--text:#1f1d1a;--accent:#036e8b;--ok:#4f7002;--warn:#7e5d02;--fail:#b42401;--agent:#852ac2;--person:#b20369;--repo0:#8a5fb0;--repo1:#c8553d;--repo2:#067d9f;--repo3:#698f21;}
 *{box-sizing:border-box}
 body{margin:0;padding:24px;background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace, monospace}
 a{color:var(--accent)}
@@ -124,6 +125,19 @@ body{padding:0}
 .sheet:has(.k1:hover) :is(.e1,.m1){opacity:1;stroke-width:2.2}
 .sheet:has(.k2:hover) :is(.e2,.m2){opacity:1;stroke-width:2.2}
 </style>
+<script>
+// The colour mode: the one a frame around the page asks for, else ?theme= in the address,
+// else the device's. It sets one attribute and reads nothing else.
+(() => {
+  const set = (m) => {
+    if (m === 'dark' || m === 'bright') document.documentElement.dataset.theme = m;
+  };
+  set(new URLSearchParams(location.search).get('theme'));
+  addEventListener('message', (e) => {
+    if (e.source === parent && e.data) set(e.data.agoraTheme);
+  });
+})();
+</script>
 </head>
 <body>
 <main class="deck">

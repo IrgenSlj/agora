@@ -1,5 +1,5 @@
 //! The cube page: every crate on a layer is a block on its floor, one strip per repository.
-//! This is the still picture: one view, no script, names where they fit at the still zoom. Rust
+//! This is the still picture: one view, names where they fit at the still zoom. Rust
 //! places and projects everything (`agora-layout`); this module only writes the SVG and the text.
 //! Each crate carries its colour in every colour mode; the section's class picks the mode.
 
@@ -64,10 +64,11 @@ fn theme() -> String {
             .map(|(k, v)| format!("--{k}:{};", v.as_str().expect("embedded CSS colour")))
             .collect()
     };
+    let (dark, light) = (vars("dark"), vars("light"));
     format!(
-        ":root{{{}}}\n@media (prefers-color-scheme:light),print{{\n:root{{{}}}\n}}\n",
-        vars("dark"),
-        vars("light")
+        ":root{{{dark}}}\n@media (prefers-color-scheme:light),print{{\n{}{{{light}}}\n}}\n{}{{{light}}}\n",
+        crate::LIGHT_UNLESS_DARK,
+        crate::BRIGHT
     )
 }
 

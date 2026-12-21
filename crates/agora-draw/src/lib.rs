@@ -1,7 +1,7 @@
 //! The page renderer: the stack and a card for every crate as one HTML file.
 //!
-//! The page has inline CSS and inline SVG, no script, and makes no network request.
-//! Links and the CSS `:target` rule do the clicking.
+//! The page has inline CSS and inline SVG and makes no network request. Its one script sets
+//! the colour mode (`theme.js`); links and the CSS `:target` rule do the clicking.
 #![forbid(unsafe_code)]
 
 mod base64;
@@ -74,14 +74,22 @@ impl FontFace {
 
 const BODY_FONT: &str = "ui-monospace, monospace";
 
-fn colours(css: &mut String, mode: &str) {
-    css.push_str(&format!(":root{{color-scheme:{mode};"));
+fn colours(css: &mut String, mode: &str, selector: &str) {
+    css.push_str(&format!("{selector}{{color-scheme:{mode};"));
     for (role, value) in agora_model::theme(mode).iter() {
         let colour = value.as_str().expect("embedded CSS colour");
         css.push_str(&format!("--{role}:{colour};"));
     }
     css.push_str("}\n");
 }
+
+/// The script every page holds: it sets the colour mode a frame or the address asks for.
+pub(crate) const THEME_SCRIPT: &str = include_str!("theme.js");
+
+/// Where the light colours apply: the device asks for light or the page is printed, unless the
+/// page was set dark; or the page was set bright.
+pub(crate) const LIGHT_UNLESS_DARK: &str = ":root:not([data-theme=dark])";
+pub(crate) const BRIGHT: &str = ":root[data-theme=bright]";
 
 /// The wordmark, drawn from the Confu typeface by `scripts/wordmark.py`.
 const WORDMARK: &str = include_str!("wordmark.svg");
@@ -296,10 +304,11 @@ fn head(font: Option<&FontFace>, extra: &str) -> String {
         None => BODY_FONT.to_string(),
     };
     css.push_str(&format!(":root{{--head:{head_stack}}}\n"));
-    colours(&mut css, "dark");
+    colours(&mut css, "dark", ":root");
     css.push_str("@media (prefers-color-scheme:light),print{\n");
-    colours(&mut css, "light");
+    colours(&mut css, "light", LIGHT_UNLESS_DARK);
     css.push_str("}\n");
+    colours(&mut css, "light", BRIGHT);
     css.push_str(CSS);
     wordmark_colours(&mut css);
 
@@ -309,12 +318,14 @@ fn head(font: Option<&FontFace>, extra: &str) -> String {
     out.push_str("<title>Agora</title>\n<style>\n");
     out.push_str(&css);
     out.push_str(extra);
-    out.push_str("</style>\n</head>\n<body>\n");
+    out.push_str("</style>\n<script>\n");
+    out.push_str(THEME_SCRIPT);
+    out.push_str("</script>\n</head>\n<body>\n");
     out
 }
 
 /// The architecture as slides: a title, the shape, a sheet per repository, then the longest
-/// chain of uses. No script; the same input gives the same deck.
+/// chain of uses. The same input gives the same deck.
 pub fn render_slides(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>) -> String {
     slides_page(graph, vocab, font, false)
 }

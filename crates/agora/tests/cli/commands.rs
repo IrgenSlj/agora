@@ -231,7 +231,9 @@ fn draw_writes_one_html_file() {
     let html = std::fs::read_to_string(&file).expect("file written");
     std::fs::remove_dir_all(&dir).expect("cleanup");
     assert!(html.starts_with("<!DOCTYPE html>"));
-    assert!(!html.contains("<script"));
+    // One script, the theme's: it sets the colour mode and nothing else.
+    assert_eq!(html.matches("<script").count(), 1);
+    assert!(html.contains("agoraTheme"));
 }
 
 #[test]

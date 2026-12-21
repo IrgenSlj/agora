@@ -754,7 +754,8 @@ fn public_slides_hold_catalogue_crates_only() {
     assert!(public.contains("shown-crate"), "{public}");
     assert!(!public.contains("hidden-crate") && !public.contains("closed"));
     assert!(public.contains("Drawn by Agora from the code · public"));
-    assert!(!public.contains("<script"));
+    // One script, the theme's; the draw crate's tests read it.
+    assert_eq!(public.matches("<script").count(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -782,8 +783,8 @@ fn public_cube_holds_catalogue_crates_only() {
     for private in ["1 item", " lines", "A crate."] {
         assert!(!public.contains(private), "public cube shows {private}");
     }
-    // The cube's one script is inline and the draw crate's tests read it: nothing else runs.
-    assert_eq!(public.matches("<script").count(), 1);
+    // The theme's script and the cube's, inline; the draw crate's tests read both.
+    assert_eq!(public.matches("<script").count(), 2);
     assert!(public.contains("<script>\n") && !public.contains("http"));
     let both = draw(&["draw", "--cube", "--slides"]);
     assert!(!both.status.success());

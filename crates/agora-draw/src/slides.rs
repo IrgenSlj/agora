@@ -2,7 +2,7 @@
 //!
 //! A title, the shape of every repository by layer, one sheet per repository (crates in layer
 //! bands, a line from each crate to each one it uses directly), then the longest chain of uses
-//! as a journey. Layout is done here; the page has no script. Hovering a box lights its lines
+//! as a journey. Layout is done here; the page has no script but the theme's. Hovering a box lights its lines
 //! with CSS, scrolling snaps from slide to slide, and printing gives one slide per page.
 
 use crate::text::{esc, plural, shorten, wrap};
