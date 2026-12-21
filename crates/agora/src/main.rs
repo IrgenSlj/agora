@@ -51,12 +51,13 @@ commands:
                    build, test and session habits in the selected repositories
   sweep RULE [REPO...]
                    print private instructions for repositories that need a fix
-  draw [--local | --public] [--spend] [--slides | --cube] [-o FILE]
+  draw [--local | --public] [--spend] [--slides | --cube [--view SPEC]] [-o FILE]
                    the stack and a card for every crate, as one HTML page;
                    --local is the private default, --public shares structure only;
                    --slides draws a 16:9 deck: the shape, a sheet per repository
                    and the longest chain of uses; --cube draws each crate as a block
-                   on its layer's floor, one strip per repository
+                   on its layer's floor, one strip per repository; --view opens it
+                   on a view spec (agora draft view), the rest faint
   --spend          with show or draw: the reads and edits agents made in
                    each crate, from granted session folders; never logged
   diff [--json] [--public]
@@ -181,12 +182,13 @@ const COMMANDS: [Command<Run>; 18] = [
             Flag::Spend,
             Flag::Slides,
             Flag::Cube,
+            Flag::View,
             Flag::Output,
         ],
         Words::No,
         scan(draw_cmd::run),
     )
-    .with_check(draw_cmd::html_target),
+    .with_check(draw_cmd::check),
     Command::new(
         "diff",
         &[Flag::Json, Flag::Public],

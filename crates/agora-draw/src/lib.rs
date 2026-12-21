@@ -15,7 +15,8 @@ mod text;
 use agora_graph::Graph;
 use agora_graph::catalogue::Catalogue;
 use agora_layout::StackLayout;
-use agora_model::{Node, Vocab};
+use agora_model::{Node, NodeId, Vocab};
+use std::collections::BTreeSet;
 use std::fmt;
 use std::path::PathBuf;
 use text::{esc, plural};
@@ -332,20 +333,44 @@ fn slides_page(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>, public: bo
     out
 }
 
+/// What a view asks of the cube page. The default asks nothing: the plain page.
+#[derive(Clone, Debug, Default)]
+pub struct CubeView {
+    /// The crates picked; the others stay in place, faint. `None` picks every crate.
+    pub pick: Option<BTreeSet<NodeId>>,
+    /// The lowest and highest floor the page opens on.
+    pub floors: Option<(u8, u8)>,
+    /// How the page shows the cube, as `key=value`: colour, group, size, names, view.
+    pub page: Vec<(String, String)>,
+    /// The view as the reader wrote it, for the note under the cube.
+    pub words: String,
+}
+
 /// The cube: every crate on a layer as a block on its floor, one strip per repository, in one
-/// still view, then what each crate is for. No script; the same input gives the same page.
-pub fn render_cube(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>) -> String {
-    cube_page(graph, vocab, font, false)
+/// still view, then what each crate is for. The same input gives the same page.
+pub fn render_cube(
+    graph: &Graph,
+    vocab: &Vocab,
+    font: Option<&FontFace>,
+    view: &CubeView,
+) -> String {
+    cube_page(graph, vocab, font, false, view)
 }
 
 /// The cube for the catalogue alone, from the catalogue's fields only.
-pub fn render_public_cube(cat: &Catalogue, vocab: &Vocab) -> String {
-    cube_page(&public_graph(cat), vocab, None, true)
+pub fn render_public_cube(cat: &Catalogue, vocab: &Vocab, view: &CubeView) -> String {
+    cube_page(&public_graph(cat), vocab, None, true, view)
 }
 
-fn cube_page(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>, public: bool) -> String {
+fn cube_page(
+    graph: &Graph,
+    vocab: &Vocab,
+    font: Option<&FontFace>,
+    public: bool,
+    view: &CubeView,
+) -> String {
     let nodes: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
-    let (css, section) = cube::page(graph, vocab, public);
+    let (css, section) = cube::page(graph, vocab, public, view);
     let mut out = head(font, &css);
     out.push_str(&header(graph, &nodes, public));
     out.push_str("<main>\n");

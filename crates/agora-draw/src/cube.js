@@ -200,9 +200,10 @@
     clip();
   };
 
-  // The address can carry a view: #floors=2-5&repos=a,b&colour=reach&view=front. Only words a
-  // button or slider can show are taken; anything else is ignored.
-  const H = new URLSearchParams(location.hash.slice(1));
+  // The address can carry a view: #floors=2-5&repos=a,b&colour=reach&view=front; without one,
+  // the view the page was drawn with (data-spec). Only words a button or slider can show are
+  // taken; anything else is ignored.
+  const H = new URLSearchParams(location.hash.slice(1) || sec.dataset.spec || '');
   for (const [k, word] of KEYS) if (H.has(word)) set(k, H.get(word));
   const fl = /^(\d)(?:-(\d))?$/.exec(H.get('floors') || '');
   if (fl) { $('zlo').value = Math.min(+fl[1], TOP); $('zhi').value = Math.min(+(fl[2] ?? fl[1]), TOP); }

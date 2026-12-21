@@ -662,7 +662,7 @@ fn draft_view_lists_the_crates_and_names_the_drawing() {
     assert!(!text.contains("beta"), "beta has no floor: {text}");
     assert!(text.contains("\ncut: nothing\n"), "{text}");
     assert!(
-        text.contains("draw (planned): agora draw --cube --view \"floors=0-1\""),
+        text.contains("draw: agora draw --cube --view \"floors=0-1\""),
         "{text}"
     );
 }

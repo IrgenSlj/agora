@@ -11,6 +11,45 @@ pub(crate) const SCRIPT: &str = include_str!("cube.js");
 /// The section's starting classes, one per control: colour, size, grouping, view and names.
 pub(crate) const START: &str = "m-repo z-items g-repo v-iso lb-lid";
 
+/// The page keys: the section's class prefix, the spec's word and its default, in [`START`]'s
+/// order.
+const KEYS: [(&str, &str, &str); 5] = [
+    ("m", "colour", "repo"),
+    ("z", "size", "items"),
+    ("g", "group", "repo"),
+    ("v", "view", "iso"),
+    ("lb", "names", "lid"),
+];
+
+/// The section's classes for a view's page words; a word not given keeps its default.
+pub(crate) fn classes(page: &[(String, String)]) -> String {
+    let class = |&(k, word, dflt): &(&str, &str, &str)| {
+        let v = page
+            .iter()
+            .find(|(w, _)| w == word)
+            .map_or(dflt, |(_, v)| v.as_str());
+        format!("{k}-{v}")
+    };
+    KEYS.iter().map(class).collect::<Vec<_>>().join(" ")
+}
+
+/// A view as the script reads an address: the floors, then the page words in the order the
+/// script writes them back. Empty for the plain page.
+pub(crate) fn spec(floors: Option<(u8, u8)>, page: &[(String, String)]) -> String {
+    let mut q: Vec<String> = Vec::new();
+    match floors {
+        Some((a, b)) if a == b => q.push(format!("floors={a}")),
+        Some((a, b)) => q.push(format!("floors={a}-{b}")),
+        None => {}
+    }
+    for word in ["colour", "group", "size", "names", "view"] {
+        if let Some((_, v)) = page.iter().find(|(w, _)| w == word) {
+            q.push(format!("{word}={v}"));
+        }
+    }
+    q.join("&")
+}
+
 /// The controls above the cube. Each mode button carries the section class it sets (`k-v`); the
 /// public page offers only what it holds: no size and no counts-based colours.
 pub(crate) fn bar(public: bool) -> String {
@@ -120,6 +159,8 @@ pub(crate) fn css() -> String {
 #cube.live svg.cube{{height:100%;max-height:none}}
 #cube.live svg.cube .cut{{display:none}}
 #cube.live.ghost svg.cube .c.cut{{display:inline;opacity:.07;pointer-events:none}}
+#cube svg.cube .gh{{opacity:.15;pointer-events:none}}
+#cube svg.cube path.gh{{display:none}}
 #cube.live svg.cube.clipped .edge{{display:none}}
 #cube.live svg.cube :is(.ln,.calls text){{font-size:{name}}}
 #cube.live svg.cube .ln{{stroke-width:{halo}}}

@@ -94,21 +94,21 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
   rewritten from the sketch: layout and names in Rust from the spec, the viewer as
   `docs/architecture.md` describes it under Views, the theme's variables, a golden for the
   fixture cube, and a test that `--public --cube` holds catalogue crates only. Gear 3 adds
-  `docs/cube.md`, the viewer's contract. Steps, each with its tests (1 to 3 done on 2026-12-21):
+  `docs/cube.md`, the viewer's contract. Steps, each with its tests (1 to 4 done on 2026-12-21):
   1. *Layout* (`agora-layout`, `cube.rs`): blocks by floor and strip, sized by items or lines,
      grouped by repository or role; crates off the floors listed, not placed.
   2. *Projection*: the four views and each name's zoom and covers, in Rust.
   3. *The page without script*: `agora draw --cube`, the theme, the fixture's golden, the
      public test.
   4. *The viewer*: views, modes, floor and strip sliders, hover and pin, keys, the address as a
-     view spec; `--view SPEC`. In three parts: (a) the colour modes as data, (b) every view as
+     view spec; `--view SPEC`. In four parts: (a) the colour modes as data, (b) every view as
      its own SVG, (c) the script, (d) `--view SPEC`. The owner, 2026-12-21: the sketch's
      colours in `theme.json`, with a dark version of each at the same hue, judged on the
      deploy; the public cube keeps unit blocks, without the size control or the item-mix and
      balance modes (both need item kinds). The address holds spec words only: `repos=` when
      the strips are repositories, and a role cut stays out of it. `--view` ghosts the crates
      outside the pick in place (faint, their uses hidden), and `floors=` sets the floor
-     slider. Parts (a), (b) and (c) done on 2026-12-21.
+     slider. Done on 2026-12-21.
   5. *The deploy*: the cube on the preview, inside S21's bar; then `docs/cube.md`.
 - **S21. The deploy's viewer** (gear 2; the owner, 2026-12-21, from the "Agora views" sketch,
   wordmark excepted). The preview opens on a bar with the neon wordmark, tabs for Stack, Cube

@@ -505,11 +505,11 @@ fn cube_graph() -> Graph {
 }
 
 fn cube(graph: &Graph) -> String {
-    render_cube(graph, &Vocab::builtin(), None)
+    render_cube(graph, &Vocab::builtin(), None, &CubeView::default())
 }
 
 fn public_cube() -> String {
-    render_public_cube(&public_catalogue(), &Vocab::builtin())
+    render_public_cube(&public_catalogue(), &Vocab::builtin(), &CubeView::default())
 }
 
 /// A cube page with its script shown by name: `cube.js` is its own source, so a change to it
@@ -518,6 +518,17 @@ fn script_by_name(html: &str) -> String {
     let (script, _) = split_script(html);
     assert_eq!(script, format!("\n{}", crate::cube_viewer::SCRIPT));
     html.replace(script, "(cube.js)")
+}
+
+#[test]
+fn the_view_words_set_the_classes_and_the_address_the_script_reads() {
+    assert_eq!(cube_viewer::classes(&[]), cube_viewer::START);
+    let page = [("view", "top"), ("colour", "reach")].map(|(k, v)| (k.to_string(), v.to_string()));
+    let classes = cube_viewer::classes(&page);
+    assert_eq!(classes, "m-reach z-items g-repo v-top lb-lid");
+    let spec = cube_viewer::spec(Some((2, 2)), &page);
+    assert_eq!(spec, "floors=2&colour=reach&view=top");
+    assert_eq!(cube_viewer::spec(None, &[]), "");
 }
 
 #[test]
@@ -537,7 +548,7 @@ fn the_cube_makes_no_external_request() {
     for html in [
         cube(&g),
         cube(&fixture("x")),
-        render_cube(&g, &Vocab::builtin(), Some(&font)),
+        render_cube(&g, &Vocab::builtin(), Some(&font), &CubeView::default()),
         public_cube(),
     ] {
         assert_cube_self_contained(&html);

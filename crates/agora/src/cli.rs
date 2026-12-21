@@ -23,6 +23,7 @@ pub(crate) enum Flag {
     Matrix,
     Slides,
     Cube,
+    View,
     Spend,
     Output,
     Min,
@@ -37,7 +38,7 @@ pub(crate) enum Flag {
 }
 
 impl Flag {
-    pub(crate) const ALL: [Flag; 24] = [
+    pub(crate) const ALL: [Flag; 25] = [
         Flag::Plain,
         Flag::Ascii,
         Flag::Width,
@@ -51,6 +52,7 @@ impl Flag {
         Flag::Matrix,
         Flag::Slides,
         Flag::Cube,
+        Flag::View,
         Flag::Spend,
         Flag::Output,
         Flag::Min,
@@ -79,6 +81,7 @@ impl Flag {
             Flag::Matrix => "matrix",
             Flag::Slides => "slides",
             Flag::Cube => "cube",
+            Flag::View => "view",
             Flag::Spend => "spend",
             Flag::Output => "output",
             Flag::Min => "min",
@@ -192,6 +195,8 @@ pub(crate) struct Args {
     pub(crate) matrix: bool,
     pub(crate) slides: bool,
     pub(crate) cube: bool,
+    /// `draw --cube --view SPEC`: the view's words, as given.
+    pub(crate) view: Option<String>,
     pub(crate) tokens: Option<usize>,
     pub(crate) version: bool,
 }
@@ -269,6 +274,9 @@ fn set(a: &mut Args, flag: Flag, p: &mut lexopt::Parser) -> Result<(), Failure> 
         Flag::Matrix => a.matrix = true,
         Flag::Slides => a.slides = true,
         Flag::Cube => a.cube = true,
+        Flag::View => {
+            a.view = Some(p.value().map_err(usage)?.string().map_err(usage)?);
+        }
         Flag::Spend => a.spend = true,
         Flag::Full => a.brief.full = true,
         Flag::Advance => a.brief.advance = true,

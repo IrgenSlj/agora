@@ -790,3 +790,64 @@ fn public_cube_holds_catalogue_crates_only() {
     assert!(text(&both.stderr).contains("choose either --slides or --cube"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn cube_view_ghosts_the_rest_and_picks_from_what_the_page_shows() {
+    let dir = scratch("cube-view");
+    let open = workspace(&dir, "open", "shown-crate", "visible");
+    let closed = workspace(&dir, "closed", "hidden-crate", "secret");
+    for root in [&open, &closed] {
+        let manifest = root.join("Cargo.toml");
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        let plate = "\n[package.metadata.agora]\nlayer = 1\nkind = \"component\"\n";
+        std::fs::write(&manifest, text + plate).unwrap();
+    }
+    let config = config_of(&dir, &[("open", &open, true), ("closed", &closed, false)]);
+    let draw = |args: &[&str]| run(&config, None, args);
+    let picked = draw(&["draw", "--cube", "--view", "focus=shown-crate colour=reach"]);
+    assert!(picked.status.success(), "{}", text(&picked.stderr));
+    let page = text(&picked.stdout);
+    // The script reads the page words as it reads an address; the still page shows them too.
+    assert!(page.contains("data-spec=\"colour=reach\""), "{page}");
+    assert!(page.contains("class=\"m-reach "), "{page}");
+    assert!(
+        page.contains("focus=shown-crate colour=reach: 1 of 2 crates picked"),
+        "{page}"
+    );
+    // Every picture keeps the unpicked crate in place, ghosted; the picked one stays plain.
+    let blocks: Vec<&str> = page.split("<g class=\"c ").skip(1).collect();
+    assert!(!blocks.is_empty());
+    for b in blocks {
+        let head = &b[..b.find('>').unwrap()];
+        let ghost = head
+            .split('"')
+            .next()
+            .unwrap()
+            .split(' ')
+            .any(|c| c == "gh");
+        let title = &b[..b.find("</title>").unwrap()];
+        assert_eq!(ghost, title.contains("hidden-crate"), "{head}");
+    }
+    // Picks come from the page drawn: the public cube knows no private crate.
+    let leak = draw(&["draw", "--cube", "--public", "--view", "focus=hidden-crate"]);
+    assert_eq!(leak.status.code(), Some(2));
+    assert!(text(&leak.stderr).contains("no crate is named hidden-crate"));
+    for (args, why) in [
+        (
+            &["draw", "--cube", "--public", "--view", "size=lines"][..],
+            "the public cube",
+        ),
+        (&["draw", "--cube", "--view", "colour=nope"], "colour takes"),
+        (&["draw", "--cube", "--view", "tokens=50"], "tokens"),
+        (&["draw", "--view", "colour=reach"], "--view needs --cube"),
+    ] {
+        let out = draw(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(
+            text(&out.stderr).contains(why),
+            "{args:?}: {}",
+            text(&out.stderr)
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

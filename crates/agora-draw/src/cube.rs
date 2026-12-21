@@ -3,8 +3,8 @@
 //! places and projects everything (`agora-layout`); this module only writes the SVG and the text.
 //! Each crate carries its colour in every colour mode; the section's class picks the mode.
 
-use crate::cube_viewer;
 use crate::text::{esc, plural};
+use crate::{CubeView, cube_viewer};
 use agora_graph::Graph;
 use agora_layout::{
     Block, Callout, Cube, CubeLayout, FLOORS, Group, MIX, NAME_PX, Name, Projection, Rect, Role,
@@ -15,7 +15,12 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 /// The cube page's styles and its main content.
-pub(crate) fn page(graph: &Graph, vocab: &Vocab, public: bool) -> (String, String) {
+pub(crate) fn page(
+    graph: &Graph,
+    vocab: &Vocab,
+    public: bool,
+    view: &CubeView,
+) -> (String, String) {
     let cube = Cube::build(graph);
     let mut css = css();
     css.push_str(&theme());
@@ -28,7 +33,7 @@ pub(crate) fn page(graph: &Graph, vocab: &Vocab, public: bool) -> (String, Strin
             "#cube.z-{s}.g-{g}.v-{v} #s-{s}-{g}-{v}{{display:block}}"
         );
     }
-    (css, section(graph, vocab, &cube, public))
+    (css, section(graph, vocab, &cube, public, view))
 }
 
 /// Every picture the page holds: one per size, grouping and view. The public page holds no
@@ -154,7 +159,7 @@ dl.roles{{margin:8px 0 0}}
 
 /// The cube section and the text that stands for it: one still view, then what each crate is
 /// for, floor by floor.
-fn section(graph: &Graph, vocab: &Vocab, cube: &Cube, public: bool) -> String {
+fn section(graph: &Graph, vocab: &Vocab, cube: &Cube, public: bool, view: &CubeView) -> String {
     let nodes: Vec<&Node> = cube
         .parts
         .iter()
@@ -164,9 +169,21 @@ fn section(graph: &Graph, vocab: &Vocab, cube: &Cube, public: bool) -> String {
                 .expect("every part is a crate of the graph")
         })
         .collect();
+    // A crate the view does not pick stays in place, faint.
+    let ghost: Vec<bool> = cube
+        .parts
+        .iter()
+        .map(|p| view.pick.as_ref().is_some_and(|pick| !pick.contains(&p.id)))
+        .collect();
+    let spec = cube_viewer::spec(view.floors, &view.page);
     let mut out = format!(
-        "<section id=\"cube\" class=\"{}\">\n<h2>CUBE</h2>\n",
-        cube_viewer::START
+        "<section id=\"cube\" class=\"{}\"{}>\n<h2>CUBE</h2>\n",
+        cube_viewer::classes(&view.page),
+        if spec.is_empty() {
+            String::new()
+        } else {
+            format!(" data-spec=\"{}\"", esc(&spec))
+        }
     );
     if cube.parts.is_empty() {
         out.push_str("<p class=\"hint\">No crate has a layer from L0 to L7 yet.</p>\n");
@@ -192,10 +209,27 @@ fn section(graph: &Graph, vocab: &Vocab, cube: &Cube, public: bool) -> String {
                 size,
                 group,
                 public,
+                ghost: &ghost,
             };
             out.push_str(&picture.svg());
         }
         out.push_str(&cube_viewer::frame_close());
+        if !view.words.is_empty() {
+            let picked = ghost.iter().filter(|g| !**g).count();
+            let count = match view.pick {
+                Some(_) if picked < ghost.len() => format!(
+                    ": {picked} of {} picked; the rest are faint",
+                    plural(ghost.len(), "crate", "crates")
+                ),
+                Some(_) => format!(": {} picked", plural(picked, "crate", "crates")),
+                None => String::new(),
+            };
+            let _ = writeln!(
+                out,
+                "<p class=\"note\">The view: {}{count}.</p>",
+                esc(&view.words)
+            );
+        }
         out.push_str(&legend(vocab, cube, &nodes, public));
     }
     if !cube.off_floor.is_empty() {
@@ -257,6 +291,8 @@ struct Picture<'a> {
     size: Size,
     group: Group,
     public: bool,
+    /// For each part, whether the view leaves it faint.
+    ghost: &'a [bool],
 }
 
 impl Picture<'_> {
@@ -392,9 +428,14 @@ impl Picture<'_> {
                 } else {
                     ("u", String::new(), "")
                 };
+                let gh = if self.ghost[a] || self.ghost[b] {
+                    " gh"
+                } else {
+                    ""
+                };
                 let _ = writeln!(
                     out,
-                    "<path d=\"M{x1:.1},{y1:.1} Q{mx:.1},{my:.1} {x2:.1},{y2:.1}\" class=\"{class} i{a}\" data-a=\"{a}\" data-b=\"{b}\" data-l=\"{}\" data-d=\"{}\" data-l2=\"{}\" data-d2=\"{}\"{end}><title>{} uses {}{why}</title></path>",
+                    "<path d=\"M{x1:.1},{y1:.1} Q{mx:.1},{my:.1} {x2:.1},{y2:.1}\" class=\"{class} i{a}{gh}\" data-a=\"{a}\" data-b=\"{b}\" data-l=\"{}\" data-d=\"{}\" data-l2=\"{}\" data-d2=\"{}\"{end}><title>{} uses {}{why}</title></path>",
                     pa.floor,
                     pa.strip,
                     pb.floor,
@@ -472,7 +513,12 @@ impl Picture<'_> {
             };
             let _ = write!(
                 out,
-                "<g data-l=\"{}\" data-d=\"{}\"><path class=\"lead\" d=\"M{ax:.1},{ay:.1} L{ex:.1},{ey:.1}\"/><circle cx=\"{ax:.1}\" cy=\"{ay:.1}\" r=\"1.6\" class=\"dot\"/><text x=\"{tx:.1}\" y=\"{ty:.1}\" text-anchor=\"{anchor}\">{}{count}</text></g>",
+                "<g{} data-l=\"{}\" data-d=\"{}\"><path class=\"lead\" d=\"M{ax:.1},{ay:.1} L{ex:.1},{ey:.1}\"/><circle cx=\"{ax:.1}\" cy=\"{ay:.1}\" r=\"1.6\" class=\"dot\"/><text x=\"{tx:.1}\" y=\"{ty:.1}\" text-anchor=\"{anchor}\">{}{count}</text></g>",
+                if self.ghost[c.block] {
+                    " class=\"gh\""
+                } else {
+                    ""
+                },
                 part.floor,
                 self.layout.blocks[c.block].strip,
                 esc(&node.name)
@@ -525,8 +571,9 @@ impl Picture<'_> {
             .collect();
         let _ = write!(
             out,
-            "<g class=\"c i{i}{}\" data-i=\"{i}\" data-z=\"{:.2}\"{} data-l=\"{}\" data-d=\"{}\"><title>{}</title>",
+            "<g class=\"c i{i}{}{}\" data-i=\"{i}\" data-z=\"{:.2}\"{} data-l=\"{}\" data-d=\"{}\"><title>{}</title>",
             if name.shows_still() { " named" } else { "" },
+            if self.ghost[i] { " gh" } else { "" },
             name.zoom,
             if covers.is_empty() {
                 String::new()

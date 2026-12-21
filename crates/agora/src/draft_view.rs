@@ -3,8 +3,8 @@
 //! A spec is a list of `key=value` words. It picks crates (floors, repos, focus,
 //! around), sets how the cube page shows them (colour, group, size, names, view)
 //! and caps the text (tokens). The text has a header with the spec, one line per
-//! crate, a `cut:` line and a `draw (planned):` line with the command
-//! that will draw the view once the cube is built.
+//! crate, a `cut:` line and a `draw:` line with the command that draws the view
+//! as a cube page (`agora draw --cube --view`).
 //! Token counts are estimates: four characters a token.
 
 use agora_graph::Graph;
@@ -96,7 +96,7 @@ pub(crate) struct Spec {
 
 impl Spec {
     /// The spec written back in key order, with or without the budget.
-    fn text(&self, with_tokens: bool) -> String {
+    pub(crate) fn text(&self, with_tokens: bool) -> String {
         let mut out: Vec<String> = Vec::new();
         for key in KEYS {
             let value = match key {
@@ -197,8 +197,8 @@ pub(crate) struct Row {
     pub uses: Vec<String>,
 }
 
-/// The crates the spec picks, top floor first.
-pub(crate) fn select(graph: &Graph, spec: &Spec) -> Result<Vec<Row>, SpecError> {
+/// The crates the spec picks, in the graph's order.
+pub(crate) fn pick<'g>(graph: &'g Graph, spec: &Spec) -> Result<Vec<&'g Node>, SpecError> {
     let crates: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
     let known: BTreeSet<&str> = graph.repos().iter().map(|n| n.repo.as_str()).collect();
     if let Some(r) = spec.repos.iter().find(|r| !known.contains(r.as_str())) {
@@ -208,14 +208,21 @@ pub(crate) fn select(graph: &Graph, spec: &Spec) -> Result<Vec<Row>, SpecError> 
         None => None,
         Some(f) => Some(around(graph, find(&crates, f)?, spec.around.unwrap_or(1))),
     };
-    let mut rows: Vec<Row> = crates
-        .iter()
+    Ok(crates
+        .into_iter()
         .filter(|n| {
             spec.floors
                 .is_none_or(|(a, b)| n.layer.is_some_and(|l| a <= l && l <= b))
         })
         .filter(|n| spec.repos.is_empty() || spec.repos.contains(&n.repo))
         .filter(|n| near.as_ref().is_none_or(|s| s.contains(&n.id)))
+        .collect())
+}
+
+/// The crates the spec picks, top floor first.
+pub(crate) fn select(graph: &Graph, spec: &Spec) -> Result<Vec<Row>, SpecError> {
+    let mut rows: Vec<Row> = pick(graph, spec)?
+        .into_iter()
         .map(|n| Row {
             name: n.name.clone(),
             repo: n.repo.clone(),
@@ -389,9 +396,9 @@ fn write(spec: &Spec, rows: &[Row], kept: &[usize], cut: String) -> String {
     }
     let page = spec.text(false);
     let draw = if page.is_empty() {
-        "draw (planned): agora draw --cube".to_string()
+        "draw: agora draw --cube".to_string()
     } else {
-        format!("draw (planned): agora draw --cube --view \"{page}\"")
+        format!("draw: agora draw --cube --view \"{page}\"")
     };
     let shown = spec.text(true);
     let shown = if shown.is_empty() { "all" } else { &shown };
@@ -553,8 +560,6 @@ mod tests {
     fn the_draw_line_carries_the_page_keys_but_not_the_budget() {
         let spec = parse(&words("floors=0 colour=reach tokens=500")).expect("spec");
         let text = render(&spec, &select(&graph(), &spec).expect("select")).expect("render");
-        assert!(
-            text.ends_with("draw (planned): agora draw --cube --view \"floors=0 colour=reach\"\n")
-        );
+        assert!(text.ends_with("draw: agora draw --cube --view \"floors=0 colour=reach\"\n"));
     }
 }
