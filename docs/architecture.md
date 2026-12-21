@@ -146,8 +146,9 @@ two entries (`Log::facts_at`), so a change that came and went between them does 
 start is the repository's saved position, else the entry before the newest; `--since` and
 `--through` pick any interval. Output, at most 1,500 characters unless `--full`: the header,
 **Here** (head, then crates by size of change: items, modules, uses, lines), **Uses** (crates of
-other repositories it uses, at either end, with the items they lost), **Others** (one line per
-repository), then check counts under `house` and which local index files exist. A cut drops
+other repositories it uses, at either end, with the items they lost), **Formats** (a format
+with an end in this repository whose ends were added or dropped, or whose crate at one end
+changed while another end is here), **Others** (one line per repository), then check counts under `house` and which local index files exist. A cut drops
 crates first and names the command that shows all. Nothing changed prints nothing.
 
 `--advance` saves the newest entry's number and hash in `positions.json` beside the log, only
@@ -284,4 +285,5 @@ named crate it finds; a named crate in a scanned repository that it does not fin
 `check` reports. A format whose crates all sit in repositories outside the scan stays off the
 map. Two versions are two nodes. `show` finds a format by id, `ID@V` or node id. The catalogue
 and public scans keep a format only when it names at least one crate and every one is public.
-`draw` and the brief do not show formats yet.
+The brief names a format whose other side moved (see the brief above); `draw` does not show
+formats yet.

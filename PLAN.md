@@ -53,7 +53,7 @@ one workspace, no agent records, no service. Contracts: [factory](docs/factory.m
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
 **Verdicts.** The owner (2026-12-21): the cube and the slides are up, both on the deploy;
-S18 is done; S15 is open. The efficiency sketch went up as E36 (2026-12-22). The `look` and
+S18 and S15 are done. The efficiency sketch went up as E36 (2026-12-22). The `look` and
 `privacy` sketches went up as S17 and E23 and are closed. Dropped on 2026-12-22: the `rules`
 sketch (E25), since in six days and six versions no repository's shared rules differed from
 agora's for longer than 50 minutes (a check must compare prose word for word, not by line);
@@ -139,7 +139,9 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
   when* a diamond, a cycle and a hidden neighbour pass [the view spec](docs/presentations.md).
 - **S12. Formats on screen** (gear 3). Formats drawn as services that run through the floors,
   from the writer to its readers, in `draw`; `show` already has a format card. The brief names
-  a format whose writer or reader changed.
+  a format whose writer or reader changed: done on 2026-12-22, a **Formats** section for a
+  format with an end in the repository whose ends were added or dropped, or whose crate at
+  one end changed while another end is there. The drawing waits for the owner's choice.
 - **S14. Brief trial** (gear 1). Does the view text help an agent make the right edit for fewer
   tokens? Three tasks that cross crates, each run twice with the text and twice without; score
   the edit and the tokens read before it. *Done when* the verdict is written; up turns S13 into

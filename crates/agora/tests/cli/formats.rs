@@ -111,3 +111,24 @@ fn a_format_with_a_private_crate_stays_out_of_public_output() {
     let private = run(&config, Some(&state), &["map", "--json"]);
     assert!(text(&private.stdout).contains("format:leaky-shape@1"));
 }
+
+#[test]
+fn the_brief_names_a_format_whose_reader_changed() {
+    let dir = scratch("format-brief");
+    let state = dir.join("state");
+    let _ = std::fs::remove_dir_all(&state);
+    for reader in ["fx/beta", "fx/alpha"] {
+        let config = config_with(&dir, &greeting(reader));
+        let diff = run(&config, Some(&state), &["diff", "--plain"]);
+        assert_eq!(diff.status.code(), Some(0), "{}", text(&diff.stderr));
+    }
+    let config = config_with(&dir, &greeting("fx/alpha"));
+    let args = ["brief", "fx", "--since", "1", "--through", "2"];
+    let out = run(&config, Some(&state), &args);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let out = text(&out.stdout);
+    assert!(
+        out.contains("\nFormats\n  greeting@1  reader added fx/alpha; reader dropped fx/beta\n"),
+        "{out}"
+    );
+}

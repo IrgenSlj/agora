@@ -6,9 +6,10 @@
 use crate::Failure;
 use agora_check::{Floor, Policy, Report};
 use agora_graph::Graph;
+use agora_graph::formats::declared;
 use agora_log::Log;
 use agora_model::agora_json::{self, Value};
-use agora_model::{Fact, NodeId};
+use agora_model::{EdgeKind, Fact, NodeId};
 use agora_source::RepoConfig;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -339,6 +340,7 @@ struct Brief {
     header: String,
     here: Option<(String, Repo)>,
     uses: Vec<String>,
+    formats: Vec<String>,
     others: Vec<(String, Repo)>,
     footer: Vec<String>,
     replay: String,
@@ -350,7 +352,10 @@ fn more(n: usize) -> String {
 
 impl Brief {
     fn is_empty(&self) -> bool {
-        self.here.is_none() && self.uses.is_empty() && self.others.is_empty()
+        self.here.is_none()
+            && self.uses.is_empty()
+            && self.formats.is_empty()
+            && self.others.is_empty()
     }
 
     /// The text with at most `k` crates per repository, and how many it left out.
@@ -372,6 +377,10 @@ impl Brief {
         if !self.uses.is_empty() {
             out.push("Uses".into());
             out.extend(self.uses.iter().map(|line| format!("  {line}")));
+        }
+        if !self.formats.is_empty() {
+            out.push("Formats".into());
+            out.extend(self.formats.iter().map(|line| format!("  {line}")));
         }
         if !self.others.is_empty() {
             out.push("Others".into());
@@ -431,6 +440,76 @@ impl Brief {
         }
         text
     }
+}
+
+/// Formats with an end in `name` whose ends were added or dropped, or whose crate at one end
+/// changed while another end sits in `name`: the other side of a boundary moved.
+fn format_lines(
+    before: &Graph,
+    current: &Graph,
+    all: &BTreeMap<String, Repo>,
+    name: &str,
+) -> Vec<String> {
+    let changed: BTreeMap<String, &Change> = all
+        .values()
+        .flat_map(|r| &r.crates)
+        .map(|(c, change)| (format!("crate:{c}"), change))
+        .collect();
+    let ends = |g: &Graph, id: &NodeId| -> Option<BTreeSet<(NodeId, &'static str)>> {
+        let node = g.node(id)?;
+        Some(
+            [(EdgeKind::Writes, "writer"), (EdgeKind::Reads, "reader")]
+                .into_iter()
+                .flat_map(|(kind, role)| declared(node, kind).into_iter().map(move |c| (c, role)))
+                .collect(),
+        )
+    };
+    let here = |c: &NodeId| c.repository() == Some(name);
+    let shown = |c: &NodeId| c.0.strip_prefix("crate:").unwrap_or(&c.0).to_owned();
+    let ids: BTreeSet<NodeId> = before
+        .formats()
+        .into_iter()
+        .chain(current.formats())
+        .map(|n| n.id.clone())
+        .collect();
+    let mut out = Vec::new();
+    for id in ids {
+        let (old, new) = (ends(before, &id), ends(current, &id));
+        let every: BTreeSet<&NodeId> = old.iter().chain(&new).flatten().map(|(c, _)| c).collect();
+        if !every.iter().any(|c| here(c)) {
+            continue;
+        }
+        let mut parts: Vec<String> = match (&old, &new) {
+            (Some(a), Some(b)) => {
+                let moved = |x: &BTreeSet<(NodeId, &str)>, y, word: &str| {
+                    x.difference(y)
+                        .map(|(c, role)| format!("{role} {word} {}", shown(c)))
+                        .collect::<Vec<_>>()
+                };
+                [moved(b, a, "added"), moved(a, b, "dropped")].concat()
+            }
+            (None, _) => vec!["new".into()],
+            (_, None) => vec!["gone".into()],
+        };
+        let mut roles: BTreeMap<&NodeId, Vec<&str>> = BTreeMap::new();
+        for (c, role) in new.iter().flatten() {
+            roles.entry(c).or_default().push(role);
+        }
+        for (c, roles) in roles {
+            let Some(change) = changed.get(&c.0) else {
+                continue;
+            };
+            if every.iter().any(|d| *d != c && here(d)) {
+                let roles = roles.join(" and ");
+                parts.push(format!("{roles} {} {}", shown(c), change.summary()));
+            }
+        }
+        if !parts.is_empty() {
+            let handle = id.0.strip_prefix("format:").unwrap_or(&id.0);
+            out.push(format!("{handle}  {}", parts.join("; ")));
+        }
+    }
+    out
 }
 
 /// The upstream crates that changed, each with the items it lost first.
@@ -538,6 +617,7 @@ pub(crate) fn run(
             at.get(..16).unwrap_or(at).replace('T', " ")
         ),
         uses: uses_lines(&all, &upstream),
+        formats: format_lines(&before, &current, &all, name),
         here: all.remove_entry(name.as_str()),
         others: all
             .into_iter()
@@ -593,6 +673,57 @@ mod tests {
             .with("path", "src/lib.rs")
             .with("line", line);
         Value::Object(o)
+    }
+
+    #[test]
+    fn a_format_shows_when_its_ends_move_or_the_other_side_changed() {
+        let krate = |c: &str, lines: i64| {
+            [
+                fact(&format!("crate:{c}"), "cargo.targets", json!(["lib"])),
+                fact(&format!("crate:{c}"), "rust.lines", json!(lines)),
+            ]
+        };
+        let format = |id: &str, writers: &[&str], readers: &[&str]| {
+            let s = format!("format:{id}");
+            let mut v = vec![fact(&s, "format.v", json!(1))];
+            v.extend(writers.iter().map(|w| fact(&s, "format.writer", json!(*w))));
+            v.extend(readers.iter().map(|r| fact(&s, "format.reader", json!(*r))));
+            v
+        };
+        let at = |kit: i64, app: i64, wire_readers: &[&str]| {
+            let mut v: Vec<Fact> =
+                [krate("r/app", app), krate("s/kit", kit), krate("s/cli", 9)].concat();
+            v.extend(format("wire@1", &["crate:s/kit"], wire_readers));
+            v.extend(format("own@1", &["crate:s/kit"], &["crate:s/cli"]));
+            v.extend(format("self@1", &["crate:r/app"], &["outside"]));
+            v
+        };
+        let (old, new) = (
+            at(100, 100, &["crate:r/app"]),
+            at(300, 200, &["crate:r/app", "crate:s/cli"]),
+        );
+        let roots: Vec<(String, std::path::PathBuf)> = ["r", "s"]
+            .iter()
+            .map(|r| (r.to_string(), format!("/x/{r}").into()))
+            .collect();
+        let (before, current) = (
+            Graph::from_facts(&old, &roots),
+            Graph::from_facts(&new, &roots),
+        );
+        let all = changes(&old, &new);
+        // In r, self@1's only crate is here, so its change is no news from the other side.
+        assert_eq!(
+            format_lines(&before, &current, &all, "r"),
+            ["wire@1  reader added s/cli; writer s/kit +200 lines"]
+        );
+        assert_eq!(
+            format_lines(&before, &current, &all, "s"),
+            [
+                "own@1  writer s/kit +200 lines",
+                "wire@1  reader added s/cli; reader r/app +100 lines; writer s/kit +200 lines",
+            ]
+        );
+        assert!(format_lines(&before, &current, &all, "t").is_empty());
     }
 
     #[test]
@@ -706,6 +837,7 @@ mod tests {
                 },
             )),
             uses: vec![],
+            formats: vec![],
             others,
             footer: vec!["Checks".into()],
             replay: "agora brief r --since 1 --through 2 --full".into(),
