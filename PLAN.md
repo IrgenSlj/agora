@@ -77,13 +77,14 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
 
 ## Sketches to pick from
 
-Proposals, each one session at gear 1. The owner picks; nothing here is promised. None chosen
-to run next.
+Proposals, each one session at gear 1. The owner picks; nothing here is promised. `anatomy` is
+being talked through; it uses S22's camera.
 
 | Sketch | Question | Test | Drop when |
 |---|---|---|---|
 | `stale` | Is a crate's stated meaning out of date? A plate is stale when its crate's code changed since the plate was last touched; Git answers it | A person agrees with each plate it names | One plate in three that it names is still right |
 | `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
+| `anatomy` (S23; the owner, 2026-12-22, designed step by step before any code) | Can one drawing explain an agent program, its parts and one request passing through them? | A person who has not seen the code can say what the agent was allowed to do, what it chose and what left the machine | The cube with one lit path explains it as well |
 
 ## Later
 
