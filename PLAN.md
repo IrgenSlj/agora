@@ -109,14 +109,13 @@ own git-ignored settings, and reports whether the brief helped.
   does not fit names its line. Done on 2026-12-22. The private log, re-encoded: 2.70 MB to
   0.86 MB; growth after the first entry 2.22 MB to 0.38 MB; open 77 to 53 ms (median of 7).
 - **E38. Session stage** (gear 1, then 2; the owner, 2026-12-22). About 2,900 lines in the
-  command crate read session records, CI runs and practice files (practice, sessions, speed,
-  spend, sweep, touched) outside the `Source` trait, so what they find never becomes a fact
-  and no check reads it. First a contract: a section in `docs/architecture.md` naming the
-  stage, its sources (granted session folders, CI runs, practice files) and its log rule
-  (private only; spend is never logged). Then `speed` moves into it as the trial; E16, E22,
-  E29 and steer start there; the rest moves when next touched. *Done when* the contract is
-  written, `agora speed` prints the same (golden) from its new home, and the command crate
-  shrinks by those lines.
+  command crate (practice, sessions, speed, spend, sweep, touched) mix reading, sums and text.
+  The owner chose: session readings are read on demand and never enter a log (reading the
+  granted records takes 5.4 s, a scan 0.36 s); the sums go to a new pure crate, `agora-work`,
+  at layer 3; `agora-term` draws the text. The contract is
+  [the session side](docs/architecture.md#the-session-side), written 2026-12-22. Next: `speed`
+  moves. *Done when* `agora speed` prints the same (golden) with its sums in `agora-work`, its
+  text in `agora-term`, and the command crate shrinks by those lines.
 
 ### Screen lane
 
