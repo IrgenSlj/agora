@@ -40,25 +40,69 @@
   $('ghost').onchange = (e) => sec.classList.toggle('ghost', e.target.checked);
 
   // Zoom and move: the stage scales; each name shows once it fits on its block.
-  let s = 1, tx = 0, ty = 0, drag = null, down = null;
+  let s = 1, tx = 0, ty = 0;
   const put = () => { stage.style.transform = `translate(${tx}px,${ty}px) scale(${s})`; names(); };
   const fit = () => { s = 1; tx = 0; ty = 0; put(); };
-  function zoom(f, mx, my) { tx = mx - (mx - tx) * f; ty = my - (my - ty) * f; s *= f; put(); }
+  function zoom(by, mx, my) {
+    const f = Math.min(40, Math.max(0.5, s * by)) / s;
+    tx = mx - (mx - tx) * f; ty = my - (my - ty) * f; s *= f; put();
+  }
   view.addEventListener('wheel', (e) => {
     e.preventDefault();
     const r = view.getBoundingClientRect();
     zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
   }, { passive: false });
-  view.addEventListener('mousedown', (e) => { drag = [e.clientX - tx, e.clientY - ty]; down = [e.clientX, e.clientY]; });
-  addEventListener('mouseup', () => (drag = null));
-  addEventListener('mousemove', (e) => { if (drag) { tx = e.clientX - drag[0]; ty = e.clientY - drag[1]; put(); } });
+
+  // The mouse moves the cube at once. A finger scrolls the page past it until a tap takes the
+  // cube; then one finger moves it, two zoom, a double tap fits, and the button lets go.
+  const moving = new Map(); // each pointer that moves the cube, and where it was last
+  let down = null, tap = null, last = 0;
+  const held = () => sec.classList.contains('held');
+  const near = (p, e) => Math.hypot(e.clientX - p[0], e.clientY - p[1]) <= (e.pointerType === 'mouse' ? 4 : 10);
+  function hold(yes) {
+    sec.classList.toggle('held', yes);
+    $('hold').textContent = yes ? 'Let go to scroll' : 'Tap to move';
+    moving.clear();
+    unpin();
+  }
+  view.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    const at = [e.clientX, e.clientY];
+    if (e.pointerType !== 'mouse' && !held()) { tap = at; down = null; return; }
+    if (!moving.size) down = at;
+    moving.set(e.pointerId, at);
+  });
+  addEventListener('pointermove', (e) => {
+    const was = moving.get(e.pointerId), now = [e.clientX, e.clientY];
+    if (!was) return;
+    moving.set(e.pointerId, now);
+    const two = [...moving].find(([id]) => id !== e.pointerId)?.[1], n = two ? 2 : 1;
+    tx += (now[0] - was[0]) / n;
+    ty += (now[1] - was[1]) / n;
+    if (!two) return put();
+    // The point between two fingers stays between them; their distance sets the zoom.
+    const r = view.getBoundingClientRect(), gap = (p) => Math.max(8, Math.hypot(p[0] - two[0], p[1] - two[1]));
+    zoom(gap(now) / gap(was), (now[0] + two[0]) / 2 - r.left, (now[1] + two[1]) / 2 - r.top);
+  });
+  const lift = (e) => {
+    if (tap && e.type === 'pointerup' && near(tap, e)) hold(true);
+    tap = null;
+    moving.delete(e.pointerId);
+  };
+  addEventListener('pointerup', lift);
+  addEventListener('pointercancel', lift); // the page took the finger back, to scroll
   view.addEventListener('dblclick', fit);
+  $('hold').onclick = () => hold(!held());
+  $('in').onclick = () => zoom(1.25, view.clientWidth / 2, view.clientHeight / 2);
+  $('out').onclick = () => zoom(0.8, view.clientWidth / 2, view.clientHeight / 2);
 
   // The cut: floors a..z and strips c..d kept; the rest is cut, or ghosted.
   let cut = [0, TOP, 0, 99];
   function names() {
     const sv = cur(), vb = sv.viewBox.baseVal;
-    const e = s * Math.min(view.clientWidth / vb.width, view.clientHeight / vb.height);
+    // The stage keeps room at its sides: text holds its screen size where the picture shrinks.
+    const w = view.clientWidth - 2 * parseFloat(getComputedStyle(stage).paddingLeft);
+    const e = s * Math.min(w / vb.width, view.clientHeight / vb.height);
     sv.style.setProperty('--e', e);
     const [a, z, c, d] = cut;
     const kept = (o) => o.split(' ').some((k) => {
@@ -165,15 +209,18 @@
     if (r.bottom > innerHeight) tip.style.top = Math.max(8, innerHeight - r.height - 8) + 'px';
   }
   function unpin() { pin = null; tip.classList.remove('pin'); tip.hidden = true; light(null); }
-  view.addEventListener('mousemove', (e) => {
-    if (pin || drag) return;
+  view.addEventListener('pointermove', (e) => {
+    if (pin || moving.size || e.pointerType !== 'mouse') return;
     const b = e.target.closest('.c'), u = !b && e.target.closest('[data-t]');
     light(b);
     show(b ? card(b) : u ? u.dataset.t : '', e.clientX, e.clientY);
   });
-  view.addEventListener('mouseleave', () => { if (!pin) { tip.hidden = true; light(null); } });
+  view.addEventListener('pointerleave', () => { if (!pin) { tip.hidden = true; light(null); } });
   view.addEventListener('click', (e) => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+    if (!down || !near(down, e)) return;
+    const again = held() && e.timeStamp - last < 320;
+    last = again ? 0 : e.timeStamp;
+    if (again) { unpin(); return fit(); }
     const b = e.target.closest('.c');
     if (!b) return unpin();
     pin = b;
@@ -182,7 +229,7 @@
     show(card(b), e.clientX, e.clientY);
   });
 
-  // Keys: + and - zoom, 0 fits, arrows move, Esc lets go of a pinned card.
+  // Keys: + and - zoom, 0 fits, arrows move, Esc lets go of a pinned card, then of the cube.
   view.addEventListener('keydown', (e) => {
     const w = view.clientWidth / 2, h = view.clientHeight / 2, step = 40;
     const act = { '+': () => zoom(1.25, w, h), '=': () => zoom(1.25, w, h), '-': () => zoom(0.8, w, h), '0': fit,
@@ -190,7 +237,7 @@
       ArrowUp: () => { ty += step; put(); }, ArrowDown: () => { ty -= step; put(); } }[e.key];
     if (act) { e.preventDefault(); act(); }
   });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') unpin(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') pin ? unpin() : hold(false); });
   addEventListener('resize', names);
   $('fit').onclick = fit;
   $('reset').onclick = () => {
@@ -208,7 +255,7 @@
   const fl = /^(\d)(?:-(\d))?$/.exec(H.get('floors') || '');
   if (fl) { $('zlo').value = Math.min(+fl[1], TOP); $('zhi').value = Math.min(+(fl[2] ?? fl[1]), TOP); }
   sec.classList.add('live');
-  [...sec.querySelectorAll('.bar, .xs, .zs')].forEach((x) => (x.hidden = false));
+  [...sec.querySelectorAll('.bar, .xs, .zs, .hold')].forEach((x) => (x.hidden = false));
   const sv = cur(), strips = sv.dataset.names.split('|');
   $('xlo').max = $('xhi').max = +sv.dataset.n - 1;
   $('xhi').value = $('xhi').max;

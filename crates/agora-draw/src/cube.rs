@@ -148,6 +148,7 @@ svg.cube .calls .n{{fill:var(--dim)}}
 table.parts{{border-collapse:collapse;margin:4px 0 0}}
 table.parts td{{padding:1px 12px 1px 0;vertical-align:top}}
 table.parts td.r{{text-align:right;color:var(--dim)}}
+@media screen and (max-width:760px){{table.parts :is(tbody,tr){{display:block}}table.parts tr{{padding:4px 0}}table.parts td{{display:inline-block;padding:0 8px 0 0}}table.parts td.r+td{{display:block}}}}
 dl.roles{{margin:8px 0 0}}
 ",
         px(13.0),
@@ -692,7 +693,7 @@ fn legend(vocab: &Vocab, cube: &Cube, nodes: &[&Node], public: bool) -> String {
     let mut out = format!(
         "<p class=\"legend\">Floors are layers, strips are repositories; {size}. \
 A line joins a crate to each crate it uses; a red arrow points up the layers. \
-A name shows where it fits; hover a block for its name.</p>\n"
+A name shows where it fits; hover or tap a block for its name.</p>\n"
     );
     if !kinds.is_empty() {
         let _ = writeln!(out, "<p class=\"legend\">{}</p>", esc(&kinds.join(" · ")));

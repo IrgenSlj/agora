@@ -65,6 +65,10 @@ the page address carries it.
 - A floor slider on the left and a strip slider on top. Ghost shows the cut-away crates faint
   instead of hiding them. Fit and Reset.
 - Hover a block to see its card and its uses. Click pins the card, and Esc lets it go.
+- The mouse moves the cube at once. A finger scrolls the page past it until a tap takes the
+  cube: then one finger moves it, two zoom, a double tap fits, a tap pins a card, and
+  **Let go to scroll** gives the page back
+  (`a_finger_scrolls_past_the_cube_until_a_tap_takes_it`).
 - Keys: `+` or `=` zooms in, `-` zooms out, `0` fits, and the arrows move the picture.
 
 ## Colours

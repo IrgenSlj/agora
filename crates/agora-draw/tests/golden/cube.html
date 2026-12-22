@@ -123,6 +123,7 @@ svg.cube .calls .n{fill:var(--dim)}
 table.parts{border-collapse:collapse;margin:4px 0 0}
 table.parts td{padding:1px 12px 1px 0;vertical-align:top}
 table.parts td.r{text-align:right;color:var(--dim)}
+@media screen and (max-width:760px){table.parts :is(tbody,tr){display:block}table.parts tr{padding:4px 0}table.parts td{display:inline-block;padding:0 8px 0 0}table.parts td.r+td{display:block}}
 dl.roles{margin:8px 0 0}
 :root{--role-entry:#dc593f;--role-worker:#e0b040;--role-foundation:#3aa3c8;--role-contract:#a16ecf;--role-alone:#8c867f;--reach-low:#54426f;--reach-high:#c39cff;--balance-on:#4fb063;--balance-off:#e8553f;--balance-none:#5a554f;--mix-types:#3aa3c8;--mix-functions:#f08f4f;--mix-constants:#e8c95a;--mix-traits:#d8d2c8;}
 @media (prefers-color-scheme:light),print{
@@ -137,18 +138,26 @@ dl.roles{margin:8px 0 0}
 .i5{--c-repo:var(--repo1);--c-role:var(--role-alone);--c-reach:color-mix(in srgb,var(--reach-high) 0%,var(--reach-low));--c-balance:var(--balance-none)}
 [hidden]{display:none!important}
 #cube .bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 0 8px}
-#cube .grp{display:inline-flex;gap:2px;align-items:center}
+#cube .grp{display:inline-flex;flex-wrap:wrap;gap:2px;align-items:center}
 #cube .grp b{font-weight:normal;color:var(--dim);margin-right:4px}
 #cube .bar button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:2px 8px;cursor:pointer}
 #cube .bar button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
-#cube.live .frame{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr;gap:4px 8px}
-#cube .xs{grid-column:2;display:flex;gap:8px;align-items:center}
+#cube.live .frame{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto 1fr;gap:4px 8px}
+#cube .xs{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+#cube .xs input{flex:0 1 130px;min-width:0}
 #cube .zs{grid-row:2;display:flex;flex-direction:column;align-items:center;gap:6px}
 #cube .zs input{writing-mode:vertical-lr;direction:rtl;height:28vh}
 #cube :is(#xt,#zt){color:var(--dim)}
-#cube.live #view{grid-column:2;height:78vh;overflow:hidden;cursor:grab;touch-action:none}
-#cube.live #stage{width:100%;height:100%;transform-origin:0 0}
-#cube.live svg.cube{height:100%;max-height:none}
+#cube.live #view{grid-column:2;height:min(78vh,120vw);overflow:hidden;cursor:grab}
+#cube.held #view{touch-action:none;-webkit-user-select:none;user-select:none;outline:2px solid var(--accent)}
+#cube .hold{display:none;grid-column:2;justify-content:space-between}
+#cube.held .hold{display:flex}
+@media(pointer:coarse){#cube .hold{display:flex}}
+#cube .hold button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;min-width:44px;min-height:44px;margin-left:4px}
+#cube .hold #hold{border-color:var(--accent);border-radius:22px;padding:0 18px;margin:0}
+#cube:not(.held) .hold span{display:none}
+#cube.live #stage{box-sizing:border-box;width:100%;height:100%;padding:0 20px;transform-origin:0 0}
+#cube.live svg.cube{height:100%;max-height:none;overflow:visible}
 #cube.live svg.cube .cut{display:none}
 #cube.live.ghost svg.cube .c.cut{display:inline;opacity:.07;pointer-events:none}
 #cube svg.cube .gh{opacity:.15;pointer-events:none}
@@ -784,10 +793,11 @@ L6 Hosts · alpha · worker
 <g class="calls"><g data-l="2" data-d="0"><path class="lead" d="M373.4,434.1 L274.0,431.1"/><circle cx="373.4" cy="434.1" r="1.6" class="dot"/><text x="270.0" y="434.1" text-anchor="end">util <tspan class="n">1</tspan></text></g><g data-l="6" data-d="1"><path class="lead" d="M514.3,460.0 L274.0,457.0"/><circle cx="514.3" cy="460.0" r="1.6" class="dot"/><text x="270.0" y="460.0" text-anchor="end">app <tspan class="n">1</tspan></text></g><g data-l="3" data-d="0"><path class="lead" d="M373.4,460.0 L274.0,479.0"/><circle cx="373.4" cy="460.0" r="1.6" class="dot"/><text x="270.0" y="482.0" text-anchor="end">engine</text></g><g data-l="2" data-d="0"><path class="lead" d="M373.4,485.9 L274.0,500.9"/><circle cx="373.4" cy="485.9" r="1.6" class="dot"/><text x="270.0" y="503.9" text-anchor="end">util <tspan class="n">1</tspan></text></g><g data-l="1" data-d="2"><path class="lead" d="M847.6,460.0 L1162.0,457.0"/><circle cx="847.6" cy="460.0" r="1.6" class="dot"/><text x="1166.0" y="460.0" text-anchor="start">core <tspan class="n">5</tspan></text></g><g data-l="0" data-d="3"><path class="lead" d="M1106.6,460.0 L1162.0,479.0"/><circle cx="1106.6" cy="460.0" r="1.6" class="dot"/><text x="1166.0" y="482.0" text-anchor="start">ünïcode-名前-a-rather-long-crate-name</text></g></g>
 </svg>
 </div></div>
+<div class="hold" hidden><button type="button" id="hold">Tap to move</button><span role="group" aria-label="Zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="out" aria-label="Zoom out">−</button></span></div>
 </div>
 <div id="tip" hidden></div>
 <script>(cube.js)</script>
-<p class="legend">Floors are layers, strips are repositories; footprint = items, height = files, faces cut into files. A line joins a crate to each crate it uses; a red arrow points up the layers. A name shows where it fits; hover a block for its name.</p>
+<p class="legend">Floors are layers, strips are repositories; footprint = items, height = files, faces cut into files. A line joins a crate to each crate it uses; a red arrow points up the layers. A name shows where it fits; hover or tap a block for its name.</p>
 <p class="legend">▸ tool · ■ component</p>
 <p class="legend lg lg-repo">Colour = repository:<i class="sw" style="--series:var(--repo0)"></i>alpha<i class="sw" style="--series:var(--repo1)"></i>beta</p>
 <p class="legend lg lg-role">Colour = role:<i class="sw" style="--series:var(--role-entry)"></i>entry<i class="sw" style="--series:var(--role-worker)"></i>worker<i class="sw" style="--series:var(--role-contract)"></i>contract<i class="sw" style="--series:var(--role-alone)"></i>alone</p>

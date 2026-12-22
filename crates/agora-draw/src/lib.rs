@@ -483,4 +483,6 @@ An arrow marks a dependency on a higher layer.{risers} Click a crate for its car
 }
 
 #[cfg(test)]
+mod cube_tests;
+#[cfg(test)]
 mod tests;

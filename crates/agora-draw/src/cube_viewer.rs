@@ -132,9 +132,15 @@ pub(crate) fn frame_open(strips: usize) -> String {
     )
 }
 
-/// Closes the frame, then the card a block shows on hover, then the script.
+/// Closes the picture, then the bar that takes and lets go of the cube on a touch screen, the
+/// card a block shows on hover or tap, and the script.
 pub(crate) fn frame_close() -> String {
-    format!("</div></div>\n</div>\n<div id=\"tip\" hidden></div>\n<script>\n{SCRIPT}</script>\n")
+    format!(
+        "</div></div>\n\
+<div class=\"hold\" hidden><button type=\"button\" id=\"hold\">Tap to move</button>\
+<span role=\"group\" aria-label=\"Zoom\"><button type=\"button\" id=\"in\" aria-label=\"Zoom in\">+</button>\
+<button type=\"button\" id=\"out\" aria-label=\"Zoom out\">−</button></span></div>\n</div>\n<div id=\"tip\" hidden></div>\n<script>\n{SCRIPT}</script>\n"
+    )
 }
 
 /// The viewer's styles. Live, text keeps one screen size whatever the zoom: the script sets
@@ -145,18 +151,26 @@ pub(crate) fn css() -> String {
         "\
 [hidden]{{display:none!important}}
 #cube .bar{{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 0 8px}}
-#cube .grp{{display:inline-flex;gap:2px;align-items:center}}
+#cube .grp{{display:inline-flex;flex-wrap:wrap;gap:2px;align-items:center}}
 #cube .grp b{{font-weight:normal;color:var(--dim);margin-right:4px}}
 #cube .bar button{{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:2px 8px;cursor:pointer}}
 #cube .bar button[aria-pressed=true]{{border-color:var(--accent);color:var(--accent)}}
-#cube.live .frame{{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr;gap:4px 8px}}
-#cube .xs{{grid-column:2;display:flex;gap:8px;align-items:center}}
+#cube.live .frame{{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto 1fr;gap:4px 8px}}
+#cube .xs{{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}}
+#cube .xs input{{flex:0 1 130px;min-width:0}}
 #cube .zs{{grid-row:2;display:flex;flex-direction:column;align-items:center;gap:6px}}
 #cube .zs input{{writing-mode:vertical-lr;direction:rtl;height:28vh}}
 #cube :is(#xt,#zt){{color:var(--dim)}}
-#cube.live #view{{grid-column:2;height:78vh;overflow:hidden;cursor:grab;touch-action:none}}
-#cube.live #stage{{width:100%;height:100%;transform-origin:0 0}}
-#cube.live svg.cube{{height:100%;max-height:none}}
+#cube.live #view{{grid-column:2;height:min(78vh,120vw);overflow:hidden;cursor:grab}}
+#cube.held #view{{touch-action:none;-webkit-user-select:none;user-select:none;outline:2px solid var(--accent)}}
+#cube .hold{{display:none;grid-column:2;justify-content:space-between}}
+#cube.held .hold{{display:flex}}
+@media(pointer:coarse){{#cube .hold{{display:flex}}}}
+#cube .hold button{{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;min-width:44px;min-height:44px;margin-left:4px}}
+#cube .hold #hold{{border-color:var(--accent);border-radius:22px;padding:0 18px;margin:0}}
+#cube:not(.held) .hold span{{display:none}}
+#cube.live #stage{{box-sizing:border-box;width:100%;height:100%;padding:0 20px;transform-origin:0 0}}
+#cube.live svg.cube{{height:100%;max-height:none;overflow:visible}}
 #cube.live svg.cube .cut{{display:none}}
 #cube.live.ghost svg.cube .c.cut{{display:inline;opacity:.07;pointer-events:none}}
 #cube svg.cube .gh{{opacity:.15;pointer-events:none}}
