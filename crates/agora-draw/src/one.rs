@@ -50,15 +50,22 @@ pub(crate) fn html(
 ) -> String {
     let bands = bands(layout, vocab);
     let mut out = String::from("<div class=\"one\" role=\"group\" aria-label=\"Repository\">\n");
+    let crates = |c: usize| bands.iter().map(|b| b.cells[c].len()).sum::<usize>();
+    // The list opens on a repository that has something to show.
+    let first = (0..layout.columns.len()).find(|&c| crates(c) > 0);
     for (c, name) in layout.columns.iter().enumerate() {
-        let crates: usize = bands.iter().map(|b| b.cells[c].len()).sum();
-        let checked = if c == 0 { " checked" } else { "" };
+        let checked = if c == first.unwrap_or(0) {
+            " checked"
+        } else {
+            ""
+        };
         let _ = writeln!(
             out,
             "<input type=\"radio\" name=\"one\" id=\"one-{c}\"{checked}>\
-<label for=\"one-{c}\" style=\"--series:var(--repo{})\">{}<span>{crates}</span></label>",
+<label for=\"one-{c}\" style=\"--series:var(--repo{})\">{}<span>{}</span></label>",
             c % 4,
             esc(name),
+            crates(c),
         );
     }
     for (c, name) in layout.columns.iter().enumerate() {

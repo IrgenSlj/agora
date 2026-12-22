@@ -601,6 +601,17 @@ fn a_narrow_screen_shows_one_repository_at_a_time_with_every_crate() {
 }
 
 #[test]
+fn a_narrow_screen_opens_on_a_repository_that_holds_crates() {
+    let layer = Fact::new("crate:beta/core", "cargo.layer", json!(1), "t", "t");
+    let repos = ["alpha", "beta", "gamma"].map(|r| (r.to_string(), PathBuf::from("/r").join(r)));
+    let html = page(&Graph::from_facts(&[layer], &repos), None);
+    assert!(html.contains("id=\"one-1\" checked>"), "beta is chosen");
+    // With no crates anywhere, the first choice stands.
+    let html = page(&Graph::from_facts(&[], &repos), None);
+    assert!(!html.contains("id=\"one-0\"") || html.contains("id=\"one-0\" checked>"));
+}
+
+#[test]
 fn the_tab_page_opens_each_view_in_a_frame_and_holds_no_data() {
     let html = render_tabs();
     golden("tabs.html", &html);

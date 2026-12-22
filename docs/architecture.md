@@ -123,8 +123,8 @@ scroll snaps slide to slide; print gives one page per slide. `--public --slides`
 crates only. See [the audience and interaction contract](presentations.md) for diagrams and slides.
 
 On a screen narrower than 760 pixels the stack shows one repository at a time: a choice per
-repository, then its layers as a list, each crate a link to its card. It needs no script, and
-print always gives the whole picture. The cube there waits for a tap before it takes the finger.
+repository, then its layers as a list, each crate a link to its card. It opens on
+the first repository that holds crates, needs no script, and print always gives the whole picture. The cube there waits for a tap before it takes the finger.
 
 ### Presentation scope
 
