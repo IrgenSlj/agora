@@ -12,6 +12,7 @@ use agora_model::{
     agora_json::{self, Object},
     json,
 };
+pub(crate) use agora_term::one_line;
 use std::path::Path;
 
 mod ci;
@@ -601,19 +602,6 @@ fn file_size(sizes: &[(String, usize, u64)]) -> Answer {
 
 fn too_big((_, lines, bytes): &&(String, usize, u64)) -> bool {
     *lines > MOST_LINES || *bytes > MOST_FILE_BYTES
-}
-
-/// Show control characters from repository names and file contents as text.
-pub(crate) fn one_line(text: &str) -> String {
-    let mut out = String::new();
-    for c in text.chars() {
-        if c.is_control() {
-            out.extend(c.escape_debug());
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
 
 /// One block per repository, the totals, then what each rule keeps.

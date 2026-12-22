@@ -12,6 +12,7 @@ mod matrix;
 mod neon;
 mod part;
 mod screens;
+mod speed;
 mod stack;
 mod status;
 pub use find::render_find;
@@ -21,6 +22,7 @@ pub use part::{find_parts, near_names, render_parts, render_parts_json};
 pub use screens::{
     LogRow, finding_repo, render_change, render_check, render_dupes, render_first_entry, render_log,
 };
+pub use speed::{SPEED_LEGEND, one_line, render_speed, render_speed_head};
 pub use stack::render_map;
 pub use status::render_status;
 

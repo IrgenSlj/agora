@@ -16,6 +16,7 @@ dependencies = [
  "agora-model",
  "agora-source",
  "agora-term",
+ "agora-work",
  "lexopt",
 ]
 
@@ -107,6 +108,15 @@ dependencies = [
  "agora-graph",
  "agora-layout",
  "agora-model",
+ "agora-work",
+]
+
+[[package]]
+name = "agora-work"
+version = "0.1.0"
+dependencies = [
+ "agora-model",
+ "agora-source",
 ]
 
 [[package]]

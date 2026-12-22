@@ -1,0 +1,19 @@
+[package]
+name = "agora-work"
+description = "Sums over how the work goes: session, check and CI records into rows, with no I/O"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.agora]
+layer = 3
+kind = "component"
+
+[dependencies]
+agora-model.workspace = true
+agora-source.workspace = true
+
+[lints]
+workspace = true

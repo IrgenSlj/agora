@@ -113,9 +113,10 @@ own git-ignored settings, and reports whether the brief helped.
   The owner chose: session readings are read on demand and never enter a log (reading the
   granted records takes 5.4 s, a scan 0.36 s); the sums go to a new pure crate, `agora-work`,
   at layer 3; `agora-term` draws the text. The contract is
-  [the session side](docs/architecture.md#the-session-side), written 2026-12-22. Next: `speed`
-  moves. *Done when* `agora speed` prints the same (golden) with its sums in `agora-work`, its
-  text in `agora-term`, and the command crate shrinks by those lines.
+  [the session side](docs/architecture.md#the-session-side). `speed` moved on 2026-12-22: its
+  sums are in `agora-work`, its text in `agora-term`, the same golden passes, and
+  `speed_cmd.rs` went from 386 to 103 lines. Open: `sessions`, `spend`, `practice`, `sweep`
+  and `touched` move when next changed.
 
 ### Screen lane
 

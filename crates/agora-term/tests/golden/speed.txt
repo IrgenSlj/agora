@@ -1,0 +1,21 @@
+SPEED  1 repository, the last 7 days in UTC
+SPEED  3 repositories, the last 7 days in UTC
+agora · test workflow check
+  DAY           CHECK  GREEN  RED  CI MIN  TO GREEN
+  2026-12-21   3m 10s      2    1       9  1m 40s
+  2026-12-20   0m 41s      0    0       0  -
+  2026-12-19        -      0    0       1  -
+x\u{1b} · 2 test workflows (CI, Rust): green and red not counted
+  DAY           CHECK  GREEN  RED  CI MIN  TO GREEN
+  2026-12-21   3m 10s      -    -       9  -
+  2026-12-20   0m 41s      -    -       0  -
+  2026-12-19        -      -    -       1  -
+june · cannot read CI: gh: not logged in
+  DAY           CHECK  GREEN  RED  CI MIN  TO GREEN
+  2026-12-21   3m 10s      -    -       -  -
+  2026-12-20   0m 41s      -    -       -  -
+june · cannot read CI: gh: not logged in
+font · no test workflow: green and red not counted
+  no CI runs or checks in the last 7 days
+check: the middle local check, from session records · CI min: wall minutes of every finished run
+green, red: pushes the test workflow passed or failed · to green: the middle wait from a push to green

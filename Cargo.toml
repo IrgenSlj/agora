@@ -14,6 +14,7 @@ members = [
     "crates/agora-model",
     "crates/agora-source",
     "crates/agora-term",
+    "crates/agora-work",
 ]
 exclude = ["crates/agora-source/tests/fixtures"]
 resolver = "3"
@@ -47,6 +48,7 @@ agora-log = { path = "crates/agora-log" }
 agora-model = { path = "crates/agora-model" }
 agora-source = { path = "crates/agora-source" }
 agora-term = { path = "crates/agora-term" }
+agora-work = { path = "crates/agora-work" }
 lexopt = "0.3"
 
 # Line tables keep panics' file and line; full debug info only costs build time and disk.
