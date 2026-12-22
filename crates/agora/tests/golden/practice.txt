@@ -1,8 +1,9 @@
-PRACTICE  1 repository, 12 rules
+PRACTICE  1 repository, 13 rules
 fx
   fix      dev-debug       full debug info: add debug = "line-tables-only" under [profile.dev]
   ok       toolchain       rust-toolchain.toml
   ok       test-files      0 in all; none above 3 in one crate
+  fix      empty-tests     alpha lib, beta lib, beta bin beta: no test inside, so say test = false
   ok       feature-split   2 crates; no test turns on another crate's feature
   unknown  quiet-check     no AGENTS.md
   unknown  full-run        no AGENTS.md
@@ -12,10 +13,11 @@ fx
   ok       ci-advice       no workflow runs on a push
   unknown  ci-deploy-path  no deploy waits on a workflow
   ok       ci-pins         no actions used
-fix 1 · unknown 4 · ok 7
+fix 2 · unknown 4 · ok 7
   dev-debug       dev builds keep line tables only: faster links, smaller target
   toolchain       one pinned toolchain: the same compiler on every machine
   test-files      few test binaries: each links alone and is scanned on first run
+  empty-tests     no empty test program: a target without a test says test = false
   feature-split   a crate's features turned on in one place: each package set builds it once
   quiet-check     tests in the check command run quietly: failures and totals only
   full-run        the check command runs every test binary, past a failing one

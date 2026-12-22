@@ -424,6 +424,14 @@
     {
       "v": 1,
       "subject": "repo:fx",
+      "key": "practice.empty-tests",
+      "value": "fix 3",
+      "source": "practice",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
       "key": "practice.feature-split",
       "value": "ok",
       "source": "practice",

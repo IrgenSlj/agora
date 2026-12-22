@@ -16,9 +16,11 @@ pub(crate) use agora_term::one_line;
 use std::path::Path;
 
 mod ci;
+mod empty;
 mod features;
 pub(crate) use ci::test_workflows;
 use ci::{ci_advice, ci_cancel, ci_deploy_path, ci_pins};
+use empty::{empty_tests, may_test, targets};
 use features::feature_split;
 
 pub(crate) fn run(args: &Args, _: &Setup, scan: Scanned) -> Outcome {
@@ -116,6 +118,15 @@ pub(crate) const RULES: &[Rule] = &[
         },
     },
     Rule {
+        id: "empty-tests",
+        keeps: "no empty test program: a target without a test says test = false",
+        change: Change::Measure,
+        check: |f| {
+            let (answer, count) = empty_tests(&f.targets);
+            (answer, Some(count))
+        },
+    },
+    Rule {
         id: "feature-split",
         keeps: "a crate's features turned on in one place: each package set builds it once",
         change: Change::Check,
@@ -203,6 +214,8 @@ struct Files {
     tests: Vec<(String, usize)>,
     /// Each crate's own manifest: crate name and text.
     members: Vec<(String, String)>,
+    /// Each crate's library and programs, and whether a full test starts it for nothing.
+    targets: Vec<(String, bool)>,
     /// Hand-written files: each crate's Rust files and the Markdown at the root and in `docs/`,
     /// with their lines and bytes.
     sizes: Vec<(String, usize, u64)>,
@@ -231,7 +244,7 @@ pub(crate) struct Finding {
     pub rule: &'static str,
     pub state: State,
     pub note: String,
-    /// Measured test files, feature splits or oversized files, where available.
+    /// Measured test files, empty tests, feature splits or oversized files, where available.
     pub count: Option<usize>,
 }
 
@@ -258,10 +271,19 @@ fn read(root: &Path, crates: &[(String, String)]) -> Files {
             (name.clone(), n)
         })
         .collect();
-    let members = crates
+    let members: Vec<(String, String)> = crates
         .iter()
         .filter_map(|&(name, ref dir)| Some((name.clone(), text(&dir.join("Cargo.toml"))?)))
         .collect();
+    let mut found = Vec::new();
+    for &(name, ref dir) in &crates {
+        let Some((_, manifest)) = members.iter().find(|(n, _)| n == name) else {
+            continue;
+        };
+        for t in targets(name, dir, manifest) {
+            found.push((format!("{name} {}", t.name), !t.off && !may_test(&t.root)));
+        }
+    }
     let mut sizes = std::collections::BTreeMap::new();
     for (_, dir) in crates {
         walk(root, &dir, "rs", 0, &mut sizes);
@@ -282,6 +304,7 @@ fn read(root: &Path, crates: &[(String, String)]) -> Files {
         workflows,
         tests,
         members,
+        targets: found,
         sizes: sizes.into_iter().map(|(p, (l, b))| (p, l, b)).collect(),
     }
 }
@@ -788,13 +811,13 @@ mod tests {
         let out = render(&[("r".into(), assess(&f))]);
         assert!(
             out.starts_with(
-                "PRACTICE  1 repository, 12 rules\nr\n  ok       dev-debug       debug = 0\n"
+                "PRACTICE  1 repository, 13 rules\nr\n  ok       dev-debug       debug = 0\n"
             ),
             "{out}"
         );
-        assert!(out.contains("fix 0 · unknown 9 · ok 3\n"), "{out}");
+        assert!(out.contains("fix 0 · unknown 10 · ok 3\n"), "{out}");
         let bare = render(&[("r".into(), assess(&Files::default()))]);
-        assert!(bare.contains("fix 0 · unknown 12 · ok 0\n"), "{bare}");
+        assert!(bare.contains("fix 0 · unknown 13 · ok 0\n"), "{bare}");
         assert!(
             out.ends_with("  ci-pins         CI actions pinned to a commit, never a movable tag\n")
         );

@@ -20,6 +20,11 @@
           "count": 0
         },
         {
+          "rule": "empty-tests",
+          "state": "fix",
+          "count": 3
+        },
+        {
           "rule": "feature-split",
           "state": "ok",
           "count": 0

@@ -2,7 +2,7 @@
 
 How we keep the loop of editing, testing and reviewing short, for people and for agents. Each
 rule has a reason and, where we have one, a number from our own machines. `agora practice
-[REPO...]` reads twelve of these rules from each repository's files; the rest are habits.
+[REPO...]` reads thirteen of these rules from each repository's files; the rest are habits.
 
 ## What costs time and tokens
 
@@ -34,6 +34,7 @@ keeps no history. See [the JSON fields](json.md#agora-sessions---json-v-1).
 | `dev-debug` | `[profile.dev]` sets `debug = "line-tables-only"` (or lower) | Faster links, smaller target; panics keep lines |
 | `toolchain` | `rust-toolchain.toml` pins the compiler | The same compiler on every machine and in CI |
 | `test-files` | No crate holds more than 3 integration-test files | Each file is a binary: one link and one first-run scan. Fold fast ones into `tests/<name>/main.rs` with modules; keep a slow one apart so it runs beside the others |
+| `empty-tests` | Every library and program without a test sets `test = false` | A full test otherwise builds, links and starts an empty program for each. Doc tests still run. A target the rule cannot read whole is never named |
 | `feature-split` | No crate's dev-dependency turns on a feature of another crate in the workspace | Cargo then builds that crate twice: once for package sets with the tester, once for those without. Testing one crate, or a few, recompiles it. Turn the feature on in one place (a normal dependency, or only in the crate that owns it) |
 | `quiet-check` | Every `cargo test --workspace` in `AGENTS.md` has `-q` | Failures and totals only; the rest is noise to an agent |
 | `full-run` | Every `cargo test --workspace` in `AGENTS.md` has `--no-fail-fast` | Cargo stops at the first test binary that fails; one failing test hides the rest |
@@ -47,7 +48,7 @@ keeps no history. See [the JSON fields](json.md#agora-sessions---json-v-1).
 The reader skips links below the configured root, including linked parent folders. A rule
 with nothing to read says `unknown`. Nothing is built or run. Each private
 `agora diff` keeps the answers in the log as `practice.RULE` on the repository (`fix 23` carries
-the count for `test-files` and `file-size`), so the brief names a rule that moved:
+the count for the rules that count, such as `test-files`), so the brief names a rule that moved:
 `practice file-size fix 23→fix 21`.
 
 ## Practice command contract

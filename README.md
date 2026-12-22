@@ -149,7 +149,7 @@ Only enable this for workspaces whose full inventory may be shared.
   "font": "~/fonts/YourFont.woff2" }
 ```
 
-`agora practice [REPO...]` checks [twelve rules](docs/practice.md#the-rules-practice-reads).
+`agora practice [REPO...]` checks [thirteen rules](docs/practice.md#the-rules-practice-reads).
 Use `agora practice --json` for names, states and counts. Text reports can include filenames.
 `agora sweep RULE [REPO...]` prints private prompts that can contain local paths. Neither
 command edits a repository or reads session records.
