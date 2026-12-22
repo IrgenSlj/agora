@@ -8,7 +8,7 @@ use crate::{CubeView, cube_viewer};
 use agora_graph::Graph;
 use agora_layout::{
     Block, Callout, Cube, CubeLayout, FLOORS, Group, MIX, NAME_PX, Name, Projection, Rect, Role,
-    SIDE, STILL_ZOOM, Size, View, floor_gap,
+    SIDE, STILL_ZOOM, STRIP_PX, Size, View, floor_gap, strip_zooms,
 };
 use agora_model::{Node, Vocab};
 use std::collections::BTreeMap;
@@ -135,6 +135,7 @@ svg.cube :is(.c,.u){{--series:var(--c-repo)}}
 svg.cube .u{{fill:none;stroke:var(--series);stroke-width:.9;stroke-opacity:.45}}
 svg.cube .up{{fill:none;stroke:var(--fail);stroke-width:2.6}}
 svg.cube .dist{{fill:var(--series);font-size:{};font-weight:bold;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}}
+svg.cube .dist:not(.named){{display:none}}
 svg.cube .edge{{stroke:var(--dim);stroke-width:1;stroke-dasharray:6 5}}
 svg.cube .edge.hid{{stroke-opacity:.35}}
 svg.cube .ln{{display:none}}
@@ -154,7 +155,7 @@ dl.roles{{margin:8px 0 0}}
         px(13.0),
         px(NAME_PX),
         px(2.4),
-        px(15.0),
+        px(STRIP_PX),
         px(NAME_PX),
     )
 }
@@ -451,13 +452,21 @@ impl Picture<'_> {
             }
         }
 
-        // Strip names above the cube's back edge; a side view looks along them.
+        // Strip names above the cube's back edge, each from the zoom where it clears the others;
+        // a side view looks along them.
         if view != View::Side {
+            let middles: Vec<(f64, f64)> = walls
+                .windows(2)
+                .map(|w| at((w[0] + w[1]) / 2.0, 0.0, SIDE))
+                .collect();
+            let chars: Vec<usize> = layout.strips.iter().map(|s| s.chars().count()).collect();
+            let zooms = strip_zooms(&middles, &chars);
             for (k, name) in layout.strips.iter().enumerate() {
-                let (tx, ty) = at((walls[k] + walls[k + 1]) / 2.0, 0.0, SIDE);
+                let ((tx, ty), zoom) = (middles[k], zooms[k]);
+                let named = if zoom <= STILL_ZOOM { " named" } else { "" };
                 let _ = writeln!(
                     out,
-                    "<text x=\"{tx:.1}\" y=\"{:.1}\" class=\"dist\" style=\"--series:var(--repo{})\" data-d=\"{k}\">{}</text>",
+                    "<text x=\"{tx:.1}\" y=\"{:.1}\" class=\"dist{named}\" data-z=\"{zoom:.2}\" style=\"--series:var(--repo{})\" data-d=\"{k}\">{}</text>",
                     ty - 8.0,
                     k % 4,
                     esc(name)

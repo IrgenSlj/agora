@@ -13,8 +13,8 @@ pub use cube::{
     Block, Cube, CubeLayout, FLOORS, File, Group, MIX, Part, Role, SIDE, Size, floor_gap,
 };
 pub use cube_view::{
-    CALLOUT_GAP, Callout, NAME_PX, NAME_ROOM, Name, Point, Projection, STILL_ZOOM, UNIT, View,
-    hull, inside,
+    CALLOUT_GAP, Callout, NAME_PX, NAME_ROOM, Name, Point, Projection, STILL_ZOOM, STRIP_PX, UNIT,
+    View, hull, inside, strip_zooms,
 };
 pub use matrix::{Mark, Matrix};
 pub use treemap::{Rect, squarify};

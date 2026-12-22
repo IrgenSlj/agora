@@ -2,7 +2,7 @@
 //! (`cube.js`). Rust placed and named everything; the script only shows, hides and zooms it. The
 //! still page needs none of this: the controls stay hidden until the script shows them.
 
-use agora_layout::{FLOORS, NAME_PX, View};
+use agora_layout::{FLOORS, NAME_PX, STRIP_PX, View};
 use std::fmt::Write;
 
 /// The script, inline: no request leaves the page.
@@ -191,7 +191,7 @@ svg.cube .hc .f{{stroke:var(--text);stroke-opacity:1;stroke-width:1.5}}
         name = at(NAME_PX),
         halo = at(2.4),
         layer = at(13.0),
-        dist = at(15.0),
+        dist = at(STRIP_PX),
         distw = at(4.0),
     )
 }

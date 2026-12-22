@@ -10,6 +10,8 @@ use crate::cube::{Block, FLOORS, SIDE};
 pub const UNIT: f64 = 20.0;
 /// A name's size on screen, in pixels, whatever the zoom.
 pub const NAME_PX: f64 = 10.5;
+/// A strip name's size on screen, in pixels, whatever the zoom.
+pub const STRIP_PX: f64 = 15.0;
 /// Room for callout names on each side of the cube, in world units.
 pub const NAME_ROOM: f64 = 17.0;
 /// Room above and below the cube, in world units.
@@ -309,6 +311,37 @@ fn name_box(chars: usize) -> (f64, f64) {
     (0.6 * NAME_PX * chars as f64 + 4.0, 1.15 * NAME_PX)
 }
 
+/// The zoom from which each strip's name clears the others; the first always shows. `at` is each
+/// name's middle on the page, `chars` its length in characters. The name that can show earliest
+/// is placed next, so a crowded edge keeps its two ends, then names spread between them.
+pub fn strip_zooms(at: &[Point], chars: &[usize]) -> Vec<f64> {
+    let mut zooms: Vec<Option<f64>> = vec![None; at.len()];
+    let wait = |i: usize, zooms: &[Option<f64>]| {
+        let clear = |j: usize| clear_zoom(at[i], chars[i], at[j], chars[j]);
+        let placed = zooms.iter().enumerate();
+        placed
+            .filter_map(|(j, z)| Some(clear(j)).filter(|c| z.is_some_and(|z| z < *c)))
+            .fold(0.0, f64::max)
+    };
+    for _ in at {
+        let left = (0..at.len()).filter(|&i| zooms[i].is_none());
+        let next = left
+            .map(|i| (i, wait(i, &zooms)))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((i, zoom)) = next {
+            zooms[i] = Some(zoom);
+        }
+    }
+    zooms.into_iter().map(Option::unwrap_or_default).collect()
+}
+
+/// The least zoom at which two strip names stand side by side or one above the other.
+fn clear_zoom(p: Point, n: usize, q: Point, m: usize) -> f64 {
+    let width = 0.6 * STRIP_PX * (n + m) as f64 / 2.0 + 4.0;
+    let height = 0.85 * STRIP_PX;
+    (width / (p.0 - q.0).abs()).min(height / (p.1 - q.1).abs())
+}
+
 fn flat(view: View) -> impl Fn(f64, f64, f64) -> Point {
     let a = view.axes();
     move |x, y, z| {
@@ -442,6 +475,30 @@ mod tests {
         assert!(name(STILL_ZOOM, &[]).shows_still());
         assert!(!name(STILL_ZOOM + 0.01, &[]).shows_still());
         assert!(!name(0.1, &[(2, 0)]).shows_still());
+    }
+
+    #[test]
+    fn strip_names_never_meet_and_a_crowded_edge_keeps_its_ends() {
+        // Five names of one length down an even slope: the ends, then the middle, then the rest.
+        let at: Vec<Point> = (0..5)
+            .map(|k| (100.0 * f64::from(k), 40.0 * f64::from(k)))
+            .collect();
+        let z = strip_zooms(&at, &[6; 5]);
+        assert_eq!(z[0], 0.0);
+        assert!((z[2] - 2.0 * z[4]).abs() < 1e-9, "{z:?}");
+        assert!((z[1] - 2.0 * z[2]).abs() < 1e-9 && z[1] == z[3], "{z:?}");
+        // Uneven names and steps, a flat edge too: whenever two show, they are clear.
+        let chars = [11, 6, 6, 5, 21];
+        for drop in [0.0, 0.42] {
+            let at = [70.0, 211.0, 416.0, 621.0, 700.0].map(|x: f64| (x, drop * x));
+            let z = strip_zooms(&at, &chars);
+            for i in 0..5 {
+                for j in 0..i {
+                    let clear = clear_zoom(at[i], chars[i], at[j], chars[j]);
+                    assert!(z[i].max(z[j]) >= clear, "{i} and {j}: {z:?}");
+                }
+            }
+        }
     }
 
     #[test]

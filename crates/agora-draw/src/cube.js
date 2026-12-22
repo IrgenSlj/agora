@@ -111,6 +111,8 @@
     });
     sv.querySelectorAll('.c').forEach((b) =>
       b.classList.toggle('named', +b.dataset.z <= e && !(b.dataset.o && kept(b.dataset.o))));
+    // A strip's name waits for the names beside it; alone, it always shows.
+    sv.querySelectorAll('.dist').forEach((t) => t.classList.toggle('named', c === d || +t.dataset.z <= e));
   }
   function clip() {
     const sv = cur(), n = +sv.dataset.n, strips = sv.dataset.names.split('|');

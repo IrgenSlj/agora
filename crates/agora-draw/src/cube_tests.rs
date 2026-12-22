@@ -403,6 +403,12 @@ fn every_picture_carries_the_marks_a_viewer_needs() {
         let points = grid[..grid.find('"').expect("closed")].split(' ').count();
         assert_eq!(points, (strips + 1) * 9 * 2, "{id}");
     }
+    // A strip's name knows the zoom from which it clears the others, and the first always shows.
+    let still = picture(&html, "s-items-repo-iso");
+    assert!(still.contains("class=\"dist named\" data-z=\"0.00\""));
+    let names = still.matches("class=\"dist").count();
+    assert!(names > 1 && still.matches(" data-z=").count() == names + 6);
+    assert!(html.contains("svg.cube .dist:not(.named){display:none}"));
     // The still picture names a block only where its name fits; the callouts give the count.
     let still = picture(&html, "s-items-repo-iso");
     assert!(still.contains("class=\"c i0 named\""));

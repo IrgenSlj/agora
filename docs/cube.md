@@ -12,6 +12,9 @@ and [presentations](presentations.md) sets the audiences.
   (`the_cube_holds_a_picture_for_each_size_grouping_and_view`).
 - A block's footprint follows its size: items (types, functions, constants, traits) or source
   lines. Its height follows its number of files. Its lid and sides are cut into its files.
+- A strip's name shows from the zoom where it clears the others: first the two ends, then
+  those between. The legend names every strip by its colour
+  (`strip_names_never_meet_and_a_crowded_edge_keeps_its_ends`).
 - A crate with no layer is listed under the cube, not placed
   (`the_cube_draws_every_crate_on_a_floor_and_lists_the_rest`). A graph with no floors gives a
   page that says so.
