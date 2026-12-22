@@ -99,14 +99,15 @@ own git-ignored settings, and reports whether the brief helped.
   keeps fractions of a second, and averages the two middles. Agora's rule still counts a
   heredoc that only mentions both commands; dropping heredoc bodies would also drop gate
   scripts written and run in one call, the longest checks, so the rule stays.
-- **E37. History v2** (gear 2; the owner, 2026-12-22, from the direction review). Each entry
-  stores every crate's whole item list again: the private log is 2.1 MB after 21 entries, and
-  the public log on `watch` is 961 KB after 7 days. Each list is stored once, under its hash,
-  and an entry names the hash; `log --verify` checks the stored lists as well as the chain.
-  The public log starts a new chain in the new format (the owner's choice); the old one stays
-  in the `watch` branch's history. *Done when* an entry for an unchanged scan is small (sizes
-  before and after in the commit), `brief` and `log` print as before (goldens), and one
-  changed byte in a stored list fails `--verify`.
+- **E37. History v2** (gear 2; the owner, 2026-12-22, from the direction review). A changed
+  crate item list was stored whole twice, once removed and once added: item lists were 2.06 MB
+  of the private log's growth in 21 entries. The owner chose patches: such a line stores a
+  patch on the old list (the shortest edit script), and a line with nothing to patch stays
+  version 1. The public log already stores one fact per item, so it keeps its chain; it has been
+  off since 12-19 (the `PREVIEW_INVENTORY` switch), and the owner keeps it off. *Done when* a
+  changed list is stored as a patch, every past state reads back the same, and a patch that
+  does not fit names its line. Done on 2026-12-22. The private log, re-encoded: 2.70 MB to
+  0.86 MB; growth after the first entry 2.22 MB to 0.38 MB; open 77 to 53 ms (median of 7).
 - **E38. Session stage** (gear 1, then 2; the owner, 2026-12-22). About 2,900 lines in the
   command crate read session records, CI runs and practice files (practice, sessions, speed,
   spend, sweep, touched) outside the `Source` trait, so what they find never becomes a fact
@@ -241,7 +242,6 @@ agents read and extend it; a shared Git dependency only where the need is truly 
 
 | Limit | Fix |
 |---|---|
-| The log stores a crate's whole item list again when one item changes: 953 KB after 8 entries, 90 % of it items | [E37](#engine-lane), now |
 | The map uses declared normal and build dependencies, path and Git | Resolved registry, feature and target graphs need their own step |
 | The item map indexes written `pub` declarations under `src/` | Reachability needs module, re-export, macro and configuration analysis |
 | One brief position per repository, not per reader | [E22 readers](docs/factory.md#e22--readers-and-notes), when two sessions share a repository |

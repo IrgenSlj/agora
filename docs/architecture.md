@@ -172,6 +172,22 @@ is one entry:
 - `hash` is the SHA-256, in lowercase hex, of the canonical JSON (RFC 8785) of the entry
   without its `hash` member.
 
+When a held list changes, the line stores a patch on the old list instead of both lists. Such a
+line is version 2 and has one more member, `changed`:
+
+```
+{"v":2,...,"changed":[{"subject":"..","key":"..","source":"..","v":1,"at":"..","patch":[[skip,drop,[elements]]]}],"hash":"<hex>"}
+```
+
+- A fact is patched when its old and new values are lists, the log holds it once (one fact
+  with that subject, key and source), and the entry removes and adds it once. Its facts are
+  then in neither `added` nor `removed`.
+- Each hunk keeps `skip` elements of the old list, drops the next `drop`, then inserts its
+  elements; elements after the last hunk are kept. `v` and `at` belong to the new fact.
+- A line with nothing to patch stays version 1, so a log of version 1 lines is still valid.
+- Opening the log applies each patch to the fact held at that point; a patch that does not fit
+  names its line. A writer reads each line back before it writes it.
+
 A fact is the same fact when its subject, key, source and value are the same. Its own time is
 ignored, so a rescan with no real change adds no entry. Opening the log replays every line and
 checks the order and the chain. A bad line is an error that names the line. A last line with no
