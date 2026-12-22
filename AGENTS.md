@@ -46,10 +46,17 @@ across repositories. It only reads the repositories it maps.
 
 **Check command:** `cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked -q --no-fail-fast`
 
+**While editing:** `cargo test -p CRATE -q` for one crate; `cargo test -p agora -q --test cli NAME`
+for one command-line test. `AGORA_BLESS=1` before either rewrites its golden files and prints the
+diff. `cargo run -q -p agora -- COMMAND` tries a change without installing it.
+
 ## Shape (see `docs/architecture.md`)
 - One spine: sources → facts → log → graph → checks → views → commands. A new feature is a
   module at one stage. Dependencies point down the layers only (the `layer` in each crate's
   `[package.metadata.agora]`).
+- The session side (agent sessions, check times, CI runs) leaves the spine after the sources:
+  read only when a command asks, never a fact, never logged. Its sums go in `agora-work`, its
+  text in `agora-term`.
 - A new crate only when its dependencies differ or another repository could reuse it; otherwise a
   module inside the stage's crate.
 - Sources and checks are traits (`Source`, `Check`), each registered in one plain list. Views and

@@ -59,8 +59,7 @@ commands). From the direction review (2026-12-22): for one week (12-22 to 12-29)
 product session starts with `agora diff` and `agora brief REPO --advance`, set in its own
 git-ignored settings, and reports whether the brief helped.
 
-**Order** (the owner, 2026-12-22): S22 starts on the owner's word after the design round; on
-12-29 the hook trial reports.
+**Order** (the owner, 2026-12-22): S22's sketch is running; on 12-29 the hook trial reports.
 
 ### Engine lane
 
