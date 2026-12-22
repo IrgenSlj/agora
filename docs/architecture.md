@@ -122,6 +122,10 @@ continuations), then the longest chain of uses as one journey. Hover a box to li
 scroll snaps slide to slide; print gives one page per slide. `--public --slides` draws catalogue
 crates only. See [the audience and interaction contract](presentations.md) for diagrams and slides.
 
+On a screen narrower than 760 pixels the stack shows one repository at a time: a choice per
+repository, then its layers as a list, each crate a link to its card. It needs no script, and
+print always gives the whole picture. The cube there waits for a tap before it takes the finger.
+
 ### Presentation scope
 
 The private default and explicit `draw --local` use the local graph. Public drawings project

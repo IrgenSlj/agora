@@ -98,6 +98,25 @@ svg .riser .reads{fill:var(--panel)}
 svg .riser text{fill:var(--dim);stroke:none}
 svg .riser:hover{stroke:var(--accent)}
 svg .riser:hover .writes,svg .riser:hover text{fill:var(--accent)}
+.one{display:none}
+@media screen and (max-width:760px){
+#map .scroll,#map .wide{display:none}
+.one{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.one input{position:absolute;opacity:0;pointer-events:none}
+.one label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--panel);cursor:pointer;overflow-wrap:anywhere}
+.one label::before{content:"";flex:none;width:10px;height:10px;border-radius:2px;background:var(--series)}
+.one label span{margin-left:auto;color:var(--dim);font:12px ui-monospace,monospace}
+.one input:checked+label{border-color:var(--accent);background:var(--raised);font-weight:600}
+.one input:focus-visible+label{outline:2px solid var(--person);outline-offset:2px}
+.one ol{display:none;grid-column:1/-1;margin:8px 0 0;padding:0;list-style:none}
+.one li{display:flex;gap:8px;align-items:center;min-height:28px;padding:4px 0;border-top:1px solid var(--line)}
+.one li b{flex:none;width:28px;color:var(--accent);font:700 13px ui-monospace,monospace}
+.one li b.amber{color:var(--warn)}
+.one li div{display:flex;flex-wrap:wrap;gap:4px;color:var(--dim)}
+.one a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;border:1px solid var(--series);border-radius:4px;background:var(--panel);color:var(--text);text-decoration:none;font:13px ui-monospace,monospace;overflow-wrap:anywhere}
+.one input:nth-of-type(1):checked~ol:nth-of-type(1){display:block}
+.one input:nth-of-type(2):checked~ol:nth-of-type(2){display:block}
+}
 </style>
 <script>
 // The colour mode: the one a frame around the page asks for, else ?theme= in the address,
@@ -163,7 +182,32 @@ svg .riser:hover .writes,svg .riser:hover text{fill:var(--accent)}
 <g class="riser"><title>Wire (wire@1) · writers alpha/core · readers beta/beta-one</title><line x1="261" y1="91" x2="261" y2="406" class="hit"/><line x1="261" y1="91" x2="261" y2="406"/><line x1="261" y1="334" x2="240" y2="334"/><circle cx="240" cy="337" r="3" class="writes"/><line x1="261" y1="406" x2="296" y2="406"/><circle cx="296" cy="409" r="4" class="reads"/><text x="264" y="87" transform="rotate(-90 264 87)" class="small">wire@1</text></g>
 </svg>
 </div>
-<p class="legend">Parts placed by layer, one column per repository. An arrow marks a dependency on a higher layer. A line down a gutter is a format: a dot marks a crate that writes it, a ring one that reads it. Click a crate for its card.</p>
+<div class="one" role="group" aria-label="Repository">
+<input type="radio" name="one" id="one-0" checked><label for="one-0" style="--series:var(--repo0)">alpha<span>2</span></label>
+<input type="radio" name="one" id="one-1"><label for="one-1" style="--series:var(--repo1)">beta<span>1</span></label>
+<ol aria-label="alpha, top layer first" style="--series:var(--repo0)">
+<li><b title="Interface">L7</b><div>none</div></li>
+<li><b title="Hosts">L6</b><div><a href="#card-alpha-app">■ app</a></div></li>
+<li><b title="Control, surface, render">L5</b><div>none</div></li>
+<li><b title="Session">L4</b><div>none</div></li>
+<li><b title="Engines">L3</b><div>none</div></li>
+<li><b title="Modules and adapters">L2</b><div>none</div></li>
+<li><b title="Contracts">L1</b><div><a href="#card-alpha-core">■ core</a></div></li>
+<li><b title="Primitives">L0</b><div>none</div></li>
+</ol>
+<ol aria-label="beta, top layer first" style="--series:var(--repo1)">
+<li><b title="Interface">L7</b><div>none</div></li>
+<li><b title="Hosts">L6</b><div>none</div></li>
+<li><b title="Control, surface, render">L5</b><div>none</div></li>
+<li><b title="Session">L4</b><div>none</div></li>
+<li><b title="Engines">L3</b><div>none</div></li>
+<li><b title="Modules and adapters">L2</b><div>none</div></li>
+<li><b title="Contracts">L1</b><div>none</div></li>
+<li><b title="Primitives">L0</b><div>none</div></li>
+<li><b class="amber" title="needs a plate">?</b><div><a href="#card-beta-beta-one">■ beta-one</a></div></li>
+</ol>
+</div>
+<p class="legend">Parts placed by layer.<span class="wide"> One column per repository. An arrow marks a dependency on a higher layer. A line down a gutter is a format: a dot marks a crate that writes it, a ring one that reads it.</span> Click a crate for its card.</p>
 </section>
 <section id="cards">
 <h2>PART CARDS</h2>

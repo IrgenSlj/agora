@@ -8,6 +8,7 @@ mod base64;
 mod cards;
 mod cube;
 mod cube_viewer;
+mod one;
 mod risers;
 mod slides;
 mod stack;
@@ -459,7 +460,8 @@ fn page(
     let nodes: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
     let slugs = text::slugs(&nodes);
 
-    let mut out = head(font, STACK_CSS);
+    let narrow = one::css(layout.columns.len());
+    let mut out = head(font, &format!("{STACK_CSS}{narrow}"));
     out.push_str(&header(graph, &nodes, public));
     out.push_str("<main>\n<section id=\"map\">\n<h2>STACK MAP</h2>\n");
     out.push_str("<div class=\"scroll\">\n");
@@ -472,9 +474,10 @@ that reads it."
     };
     out.push_str(&stack);
     out.push_str("</div>\n");
+    out.push_str(&one::html(graph, layout, vocab, &slugs));
     out.push_str(&format!(
-        "<p class=\"legend\">Parts placed by layer, one column per repository. \
-An arrow marks a dependency on a higher layer.{risers} Click a crate for its card.</p>\n</section>\n",
+        "<p class=\"legend\">Parts placed by layer.<span class=\"wide\"> One column per repository. \
+An arrow marks a dependency on a higher layer.{risers}</span> Click a crate for its card.</p>\n</section>\n",
     ));
     out.push_str("<section id=\"cards\">\n<h2>PART CARDS</h2>\n");
     out.push_str(&cards::cards(graph, vocab, &nodes, &slugs, public));

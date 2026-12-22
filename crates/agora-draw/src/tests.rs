@@ -505,6 +505,40 @@ fn the_stack_page_takes_the_sketch_look_and_the_other_pages_keep_theirs() {
 }
 
 #[test]
+fn a_narrow_screen_shows_one_repository_at_a_time_with_every_crate() {
+    let graph = fixture("d");
+    let html = page(&graph, None);
+    let one = &html[html.find("<div class=\"one\"").expect("the narrow list")..];
+    let one = &one[..one.find("</div>\n<p").expect("closed")];
+    let repos = StackLayout::build(&graph).columns.len();
+    assert!(repos > 1);
+    assert_eq!(one.matches("<input type=\"radio\"").count(), repos);
+    assert_eq!(one.matches(" checked>").count(), 1, "one starts chosen");
+    assert_eq!(one.matches("<ol ").count(), repos);
+    // The same crates as the picture, each once.
+    let links = |part: &str| {
+        let ends = part.match_indices("href=\"#card-");
+        let mut all: Vec<String> = ends
+            .map(|(i, _)| part[i + 12..].split('"').next().unwrap_or("").to_string())
+            .collect();
+        all.sort();
+        all
+    };
+    let wide = &html[html.find("<svg id=\"stack\"").expect("the picture")..];
+    let wide = &wide[..wide.find("</svg>").expect("closed")];
+    assert_eq!(links(one), links(wide));
+    // Each choice shows its own list, and only below the width where the picture leaves.
+    for k in 1..=repos {
+        let rule =
+            format!(".one input:nth-of-type({k}):checked~ol:nth-of-type({k}){{display:block}}");
+        assert!(html.contains(&rule), "{rule}");
+    }
+    let narrow =
+        html.find("@media screen and (max-width:760px){\n#map .scroll,#map .wide{display:none}");
+    assert!(narrow.is_some_and(|at| html.find(".one{display:none}").is_some_and(|hid| hid < at)));
+}
+
+#[test]
 fn the_tab_page_opens_each_view_in_a_frame_and_holds_no_data() {
     let html = render_tabs();
     golden("tabs.html", &html);

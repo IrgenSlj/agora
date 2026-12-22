@@ -24,11 +24,13 @@ pub(crate) struct Spot {
     pub(crate) w: usize,
 }
 
-struct Band {
-    id: String,
-    name: String,
-    plate: bool,
-    cells: Vec<Vec<NodeId>>,
+/// One layer, top first, or the row of crates that need a plate.
+pub(crate) struct Band {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) plate: bool,
+    /// Its crates, a cell per repository.
+    pub(crate) cells: Vec<Vec<NodeId>>,
 }
 
 /// An approximate width in pixels of text in 12 pixel monospace.
@@ -36,7 +38,7 @@ fn text_w(chars: usize) -> usize {
     chars * 37 / 5 + 1
 }
 
-fn bands(layout: &StackLayout, vocab: &Vocab) -> Vec<Band> {
+pub(crate) fn bands(layout: &StackLayout, vocab: &Vocab) -> Vec<Band> {
     let empty = || vec![Vec::new(); layout.columns.len()];
     let mut out: Vec<Band> = (0..=7u8)
         .rev()
@@ -68,7 +70,7 @@ fn bands(layout: &StackLayout, vocab: &Vocab) -> Vec<Band> {
 }
 
 /// The label a crate's box shows: its name without the column's shared prefix.
-fn box_label(name: &str, prefix: Option<&String>) -> String {
+pub(crate) fn box_label(name: &str, prefix: Option<&String>) -> String {
     let rest = prefix
         .and_then(|p| name.strip_prefix(p.as_str()))
         .filter(|r| !r.is_empty())
