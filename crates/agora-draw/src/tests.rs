@@ -420,6 +420,68 @@ fn slides(graph: &Graph) -> String {
     render_slides(graph, &Vocab::builtin(), None)
 }
 
+/// Eight layers in each of `repos` repositories; one layer of the first holds `crowd` crates.
+fn crowded(repos: usize, crowd: usize) -> Graph {
+    let mut facts = Vec::new();
+    let mut roots = Vec::new();
+    for r in 0..repos {
+        roots.push((format!("repo{r}"), PathBuf::from(format!("/r/repo{r}"))));
+        for layer in 0..8 {
+            let here = if r == 0 && layer == 2 { crowd } else { 2 };
+            for k in 0..here {
+                let id = format!("crate:repo{r}/repo{r}-part-{layer}-number-{k}");
+                facts.push(Fact::new(&id, "cargo.layer", json!(layer), "t", "t"));
+            }
+        }
+    }
+    Graph::from_facts(&facts, &roots)
+}
+
+#[test]
+fn the_shape_keeps_every_chip_in_its_layer_however_crowded() {
+    for (repos, crowd) in [(4, 2), (4, 7), (4, 24), (2, 90)] {
+        let html = slides(&crowded(repos, crowd));
+        let sheet = &html[html.find(">The shape<").expect("the shape")..];
+        let sheet = &sheet[..sheet.find("</svg>").expect("closed")];
+        let number = |tag: &str, name: &str| -> f64 {
+            let at = tag.find(&format!(" {name}=\"")).expect(name) + name.len() + 3;
+            let text = tag[at..].split('"').next().expect("closed");
+            text.parse().expect("a number")
+        };
+        let rules: Vec<f64> = sheet
+            .split("<line ")
+            .skip(1)
+            .filter(|l| l.contains("class=\"band\""))
+            .map(|l| number(&format!(" {l}"), "y1"))
+            .collect();
+        assert_eq!(rules.len(), 8);
+        // Each chip's box, and the layer its name says it is in.
+        let chips: Vec<([f64; 4], usize)> = sheet
+            .split("<g class=\"chip\"")
+            .skip(1)
+            .map(|g| {
+                let (x, y) = (number(g, "x"), number(g, "y"));
+                let layer = g.split("-part-").nth(1).expect("a name")[..1].parse();
+                let sides = [x, y, x + number(g, "width"), y + number(g, "height")];
+                (sides, layer.expect("a layer"))
+            })
+            .collect();
+        assert_eq!(chips.len(), repos * 16 - 2 + crowd);
+        for (i, (a, layer)) in chips.iter().enumerate() {
+            let band = 7 - layer;
+            let below = rules.get(band + 1).copied().unwrap_or(900.0 - 56.0);
+            assert!(
+                a[1] > rules[band] && a[3] < below,
+                "{crowd}: a chip of L{layer} leaves its band"
+            );
+            for (b, _) in &chips[i + 1..] {
+                let apart = a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
+                assert!(apart, "{crowd}: two chips overlap in L{layer}");
+            }
+        }
+    }
+}
+
 #[test]
 fn slides_golden() {
     golden("slides.html", &slides(&fixture("The core")));

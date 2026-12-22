@@ -259,6 +259,31 @@ fn bands_of(layers: impl Iterator<Item = Option<u8>>) -> Vec<Option<u8>> {
     bands
 }
 
+/// From one row of chips to the next.
+const CHIP_ROW: f64 = 24.0;
+
+/// The least height of a layer with this many rows of chips: never less than its name needs.
+fn band_height(rows: usize, f: f64) -> f64 {
+    (10.0 + rows as f64 * CHIP_ROW * f).max(56.0)
+}
+
+/// Each chip's place in a cell of width `cw`, as its offset, its row and its width, at scale
+/// `f`; then the count of rows.
+fn chips(cell: &[&Part], cw: f64, f: f64) -> (Vec<(f64, usize, f64)>, usize) {
+    let (mut x, mut row) = (0.0, 0);
+    let mut out = Vec::with_capacity(cell.len());
+    for p in cell {
+        let w = (p.node.name.chars().count() as f64 * 7.6 + 18.0) * f;
+        if x > 0.0 && x + w > cw - 16.0 {
+            (x, row) = (0.0, row + 1);
+        }
+        out.push((x, row, w));
+        x += w + 6.0 * f;
+    }
+    let rows = if cell.is_empty() { 0 } else { row + 1 };
+    (out, rows)
+}
+
 /// The layer cake: layers down the side, repositories across, each crate a chip in its cell.
 fn shape(parts: &[Part], repos: &[String], vocab: &Vocab) -> String {
     let mut o = heading(
@@ -309,47 +334,70 @@ fn shape(parts: &[Part], repos: &[String], vocab: &Vocab) -> String {
         o.push_str("</g>");
     }
     let bands = bands_of(parts.iter().map(|p| p.node.layer));
-    let rh = (H - TOP - FOOT - 50.0) / bands.len().max(1) as f64;
-    for (row, &layer) in bands.iter().enumerate() {
-        let y = TOP + 44.0 + row as f64 * rh;
+    let cells: Vec<Vec<Vec<&Part>>> = bands
+        .iter()
+        .map(|&layer| {
+            let cell = |&r: &usize| {
+                let mut here: Vec<&Part> = parts
+                    .iter()
+                    .filter(|p| p.node.layer == layer && p.node.repo == repos[r])
+                    .collect();
+                here.sort_by(|a, b| a.node.name.cmp(&b.node.name));
+                here
+            };
+            full.iter().map(cell).collect()
+        })
+        .collect();
+    // Each layer is as tall as its fullest cell needs, and the room left over is shared. When
+    // the layers need more than the sheet has, every chip shrinks until they fit.
+    let room = H - TOP - FOOT - 50.0;
+    let mut f = 1.0;
+    let (rows, spare) = loop {
+        let fullest = |cells: &Vec<Vec<&Part>>| cells.iter().map(|c| chips(c, cw, f).1).max();
+        let rows: Vec<usize> = cells.iter().map(|b| fullest(b).unwrap_or(0)).collect();
+        let need: f64 = rows.iter().map(|&n| band_height(n, f)).sum();
+        if need <= room || f < 0.1 {
+            break (rows, (room - need).max(0.0) / bands.len().max(1) as f64);
+        }
+        f *= 0.95;
+    };
+    let mut y = TOP + 44.0;
+    for ((&layer, cells), rows) in bands.iter().zip(&cells).zip(rows) {
         let (id, name) = layer_name(vocab, layer);
         let _ = write!(
             o,
-            "<line x1=\"80\" x2=\"{}\" y1=\"{y}\" y2=\"{y}\" class=\"band\"/>\
-<text x=\"80\" y=\"{}\" class=\"lay\">{id}</text><text x=\"80\" y=\"{}\" class=\"layn\">{}</text>",
+            "<line x1=\"80\" x2=\"{}\" y1=\"{y:.1}\" y2=\"{y:.1}\" class=\"band\"/>\
+<text x=\"80\" y=\"{:.1}\" class=\"lay\">{id}</text><text x=\"80\" y=\"{:.1}\" class=\"layn\">{}</text>",
             W - 80.0,
             y + 22.0,
             y + 40.0,
             tspans(&name, 80.0, 16)
         );
-        for &r in &full {
-            let (x0, w) = x_of(r);
-            let (mut cx, mut cy) = (x0 + 8.0, y + 10.0);
-            let mut here: Vec<&Part> = parts
-                .iter()
-                .filter(|p| p.node.layer == layer && p.node.repo == repos[r])
-                .collect();
-            here.sort_by(|a, b| a.node.name.cmp(&b.node.name));
-            for p in here {
-                let cw = p.node.name.chars().count() as f64 * 7.6 + 18.0;
-                if cx + cw > x0 + w - 8.0 && cx > x0 + 8.0 {
-                    cx = x0 + 8.0;
-                    cy += 24.0;
-                }
+        for (&r, cell) in full.iter().zip(cells) {
+            let left = x_of(r).0 + 8.0;
+            for (p, (dx, row, w)) in cell.iter().zip(chips(cell, cw, f).0) {
+                let (cx, cy) = (left + dx, y + 10.0 + row as f64 * CHIP_ROW * f);
+                let size = if f < 1.0 {
+                    format!(" style=\"font-size:{:.1}px\"", 12.5 * f)
+                } else {
+                    String::new()
+                };
                 let _ = write!(
                     o,
                     "<g class=\"chip\" style=\"--series:var(--repo{})\"><title>{}</title>\
-<rect x=\"{cx:.1}\" y=\"{cy:.1}\" width=\"{cw:.1}\" height=\"20\" rx=\"10\"/>\
-<text x=\"{:.1}\" y=\"{:.1}\">{}</text></g>",
+<rect x=\"{cx:.1}\" y=\"{cy:.1}\" width=\"{w:.1}\" height=\"{:.1}\" rx=\"{:.1}\"/>\
+<text x=\"{:.1}\" y=\"{:.1}\"{size}>{}</text></g>",
                     p.series,
                     esc(&p.says),
-                    cx + 9.0,
-                    cy + 14.0,
+                    20.0 * f,
+                    10.0 * f,
+                    cx + 9.0 * f,
+                    cy + 14.0 * f,
                     esc(&p.node.name)
                 );
-                cx += cw + 6.0;
             }
         }
+        y += band_height(rows, f) + spare;
     }
     o
 }
