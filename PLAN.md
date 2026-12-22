@@ -59,6 +59,9 @@ sketch (E25), since in six days and six versions no repository's shared rules di
 agora's for longer than 50 minutes (a check must compare prose word for word, not by line);
 and E15, gears on the map, since gear-2 work lives as hidden `draft` commands inside
 engineered crates, and none of the 66 crates in the five repositories is at gear 2.
+From the direction review (2026-12-22): E37 and E38 go up; for one week (12-22 to 12-29)
+every product session starts with `agora diff` and `agora brief REPO --advance`, set in its
+own git-ignored settings, and reports whether the brief helped.
 
 ### Engine lane
 
@@ -96,6 +99,23 @@ engineered crates, and none of the 66 crates in the five repositories is at gear
   keeps fractions of a second, and averages the two middles. Agora's rule still counts a
   heredoc that only mentions both commands; dropping heredoc bodies would also drop gate
   scripts written and run in one call, the longest checks, so the rule stays.
+- **E37. History v2** (gear 2; the owner, 2026-12-22, from the direction review). Each entry
+  stores every crate's whole item list again: the private log is 2.1 MB after 21 entries, and
+  the public log on `watch` is 961 KB after 7 days. Each list is stored once, under its hash,
+  and an entry names the hash; `log --verify` checks the stored lists as well as the chain.
+  The public log starts a new chain in the new format (the owner's choice); the old one stays
+  in the `watch` branch's history. *Done when* an entry for an unchanged scan is small (sizes
+  before and after in the commit), `brief` and `log` print as before (goldens), and one
+  changed byte in a stored list fails `--verify`.
+- **E38. Session stage** (gear 1, then 2; the owner, 2026-12-22). About 2,900 lines in the
+  command crate read session records, CI runs and practice files (practice, sessions, speed,
+  spend, sweep, touched) outside the `Source` trait, so what they find never becomes a fact
+  and no check reads it. First a contract: a section in `docs/architecture.md` naming the
+  stage, its sources (granted session folders, CI runs, practice files) and its log rule
+  (private only; spend is never logged). Then `speed` moves into it as the trial; E16, E22,
+  E29 and steer start there; the rest moves when next touched. *Done when* the contract is
+  written, `agora speed` prints the same (golden) from its new home, and the command crate
+  shrinks by those lines.
 
 ### Screen lane
 
@@ -221,7 +241,7 @@ agents read and extend it; a shared Git dependency only where the need is truly 
 
 | Limit | Fix |
 |---|---|
-| The log stores a crate's whole item list again when one item changes: 953 KB after 8 entries, 90 % of it items | One fact per item, when the log passes 10 MB or `brief` takes over 0.1 s |
+| The log stores a crate's whole item list again when one item changes: 953 KB after 8 entries, 90 % of it items | [E37](#engine-lane), now |
 | The map uses declared normal and build dependencies, path and Git | Resolved registry, feature and target graphs need their own step |
 | The item map indexes written `pub` declarations under `src/` | Reachability needs module, re-export, macro and configuration analysis |
 | One brief position per repository, not per reader | [E22 readers](docs/factory.md#e22--readers-and-notes), when two sessions share a repository |
