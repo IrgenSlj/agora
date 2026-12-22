@@ -137,10 +137,6 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
 - **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
   in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done
   when* a diamond, a cycle and a hidden neighbour pass [the view spec](docs/presentations.md).
-- **S14. Brief trial** (gear 1). Does the view text help an agent make the right edit for fewer
-  tokens? Three tasks that cross crates, each run twice with the text and twice without; score
-  the edit and the tokens read before it. *Done when* the verdict is written; up turns S13 into
-  `agora map --view`, no gain drops the text and keeps the drawing.
 
 ## Sketches to pick from
 
@@ -225,6 +221,7 @@ agents read and extend it; a shared Git dependency only where the need is truly 
 | `--spend` rereads every granted record on each run | Read only newer records, if it matters in use |
 | Spend counts reads and edits, not tokens | If a need is named |
 | No page shows the public history on the `watch` branch | If a need is named |
+| The CLI's JSON golden test fails in a checkout with no upstream (a worktree): `unpushed` is null, the golden expects a number | Mask a null `unpushed` too, when worktrees become a habit |
 | No kind fits a crate built to run in a web page | Add one to `vocab.json`, with its meaning |
 
 Not now: a full-screen interactive terminal. It needs raw terminal mode, so unsafe code or a
@@ -234,6 +231,10 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **S14. Brief trial.** Twelve helper runs on three edits that cross crates: all twelve made
+  the right edit, with or without the view text, for about the same reading. Each helper found
+  every caller with one search by name. No gain, so S13 stays a hidden draft and the drawing
+  keeps `--view`.
 - **S12. Formats on screen.** The brief's **Formats** section names a format whose ends moved
   or whose other side changed. The stack page draws each format as a riser down a gutter: a dot
   on each writer's box, a ring on each reader's. The public page draws the catalogue's only.
@@ -272,8 +273,6 @@ One line per step, newest first. Git holds the detail.
   private.
 - **E17 to E20. Integrity.** One name per repository; no partial scan reaches a log, a check or
   public output; the log checks an entry before writing it; public uses keep their repository.
-- **S13. View spec** (gear 2). Hidden `agora draft view SPEC [--tokens N]`: one line per crate
-  within a budget; a 61-crate map in about 1,100 tokens.
 - **Daily check.** The preview workflow runs `agora check` over every repository it draws.
 - **E13. Spend on the map.** `show --spend`, `draw --spend`; never logged or public.
 - **E12. Session checks.** Waiting on CI, a third read with no edit, effort changed mid-session.
