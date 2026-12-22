@@ -574,6 +574,33 @@ mod tests {
         assert_eq!(glyphs.len(), 7);
     }
 
+    /// A colour's relative luminance, by the web's contrast rule.
+    fn luminance(colour: &Value) -> f64 {
+        let hex = colour.as_str().expect("a colour is text");
+        let part = |at: usize| {
+            let c = u8::from_str_radix(&hex[at..at + 2], 16).expect("two hex digits");
+            let c = f64::from(c) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * part(1) + 0.7152 * part(3) + 0.0722 * part(5)
+    }
+
+    #[test]
+    fn a_crate_nobody_depends_on_still_stands_out_from_the_page() {
+        for mode in ["dark", "light"] {
+            let cube = theme("cube").get(mode).and_then(Value::as_object);
+            let low = cube.and_then(|c| c.get("reach-low")).expect("a low end");
+            let low = luminance(low);
+            let page = luminance(theme(mode).get("bg").expect("a background"));
+            let contrast = (low.max(page) + 0.05) / (low.min(page) + 0.05);
+            assert!(contrast >= 2.0, "{mode}: {contrast:.2} to 1");
+        }
+    }
+
     #[test]
     fn finding_round_trips() {
         let f = Finding {
