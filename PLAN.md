@@ -172,6 +172,14 @@ Each starts when a step needs it; the written contracts stay in `docs/factory.md
 - **E16. Experiments** (gear 1): a change to how agents work is a commit to the rules file;
   Agora compares the periods before and after on one metric (tokens per green step, red pushes,
   steps per active hour), with the spread, never one ratio. It reruns nothing.
+- **S22. One camera** (gear 1, after the design round; the owner, 2026-12-22). The cube's four
+  fixed views become one camera (yaw, pitch, zoom, pan) in `agora-layout`, with today's views as
+  its presets. The same Rust runs twice: the command draws stills from any camera, and the page
+  runs it compiled for the browser so the visitor can orbit, pan and zoom on phone, tablet and
+  desktop. Blocks on a floor are drawn in an order found from their footprints, because a
+  centre-depth order fails for boxes of different sizes. The sketch borrows Ludwig's way of
+  building Rust for the browser (plain exports, no binding library). *Done when:* a verdict
+  with numbers: the module's size and the time per frame on a desktop and a phone.
 - **Drawing sheets**, each a gear-1 sketch first: a plan per layer; a metric city (private
   only); a filmstrip of the log; bundled cross-repository edges; the matrix as a sheet.
 - **Shared views.** The [audience matrix](docs/presentations.md) governs every drawing. The
