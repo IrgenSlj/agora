@@ -45,7 +45,7 @@ sources → facts → log → graph → checks → views → commands
 | 3 | `agora-graph` | the graph and its queries; formats; the catalogue and the library of public items |
 | 3 | `agora-check` | the `Check` trait, the six graph checks and the privacy rules |
 | 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |
-| 3 | `agora-work` | sums over how the work goes: check and CI records into rows; no I/O |
+| 3 | `agora-work` | sums over how the work goes: check and CI records into rows, and the practice rules; no I/O |
 | 4 | `agora-log` | the hash-chained log of scans and saved brief positions |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |
@@ -64,14 +64,14 @@ Practice files are the one exception: they are small and hold no private text, s
 
 | Part | Crate | Rule |
 |---|---|---|
-| Readers | `agora-source`: `sessions`, `ci`, `touched` | Read only when a command asks. Session folders only with a grant; CI only through `gh`. |
-| Sums | `agora-work` (layer 3) | Pure functions from records to rows, such as check medians per day. No I/O. |
+| Readers | `agora-source`: `sessions`, `ci`, `touched`, `practice` | Read only when a command asks. Session folders only with a grant; CI only through `gh`. |
+| Sums | `agora-work` (layer 3) | Pure functions from records to rows, such as check medians per day, and the practice rules. No I/O. |
 | Text | `agora-term` | Draws the rows. |
 | Command | `agora` | Reads, sums and prints; nothing else. |
 
 `agora-work` depends on `agora-model` and `agora-source`, which no layer-3 crate does, so it
-is its own crate. `speed` moves there first. `sessions`, `spend`, `practice`, `sweep` and
-`touched` move when next changed. New session-side features start there.
+is its own crate. `speed` and `practice` are there. `sessions`, `spend`, `sweep` and `touched`
+move when next changed. New session-side features start there.
 
 ## Computed and kept
 

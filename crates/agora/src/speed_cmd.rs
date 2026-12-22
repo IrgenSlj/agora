@@ -2,15 +2,16 @@
 //! when asked; checks are timed from the session folders that hold a grant.
 //!
 //! A push is green or red by its run of the test workflow, the one workflow that runs the
-//! tests on a push (`practice::test_workflows`). Days are UTC days; a day with neither a run
+//! tests on a push (`test_workflows` in `agora-work`). Days are UTC days; a day with neither a run
 //! nor a check has no row.
 
 use crate::cli::Args;
-use crate::practice::{one_line, test_workflows, workflows};
 use crate::{Failure, Outcome, Setup, check_cmd, now, sessions_cmd, write_out};
 use agora_source::ci::runs;
+use agora_source::practice::workflows;
 use agora_source::sessions::{self, Timed};
-use agora_term::{SPEED_LEGEND, render_speed, render_speed_head};
+use agora_term::{SPEED_LEGEND, one_line, render_speed, render_speed_head};
+use agora_work::practice::test_workflows;
 use agora_work::speed::{DAYS, day, days};
 use std::process::ExitCode;
 

@@ -70,8 +70,9 @@ git-ignored settings, and reports whether the brief helped.
   at layer 3; `agora-term` draws the text. The contract is
   [the session side](docs/architecture.md#the-session-side). `speed` moved on 2026-12-22: its
   sums are in `agora-work`, its text in `agora-term`, the same golden passes, and
-  `speed_cmd.rs` went from 386 to 103 lines. Open: `sessions`, `spend`, `practice`, `sweep`
-  and `touched` move when next changed.
+  `speed_cmd.rs` went from 386 to 103 lines. `practice` followed the same day: its
+  1,735 lines in the command crate became 65. Open: `sessions`, `spend`, `sweep` and `touched`
+  move when next changed.
 
 ### Screen lane
 
@@ -182,6 +183,12 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **Empty test programs.** `agora practice` gains `empty-tests`: a library or program without a
+  test sets `test = false`, or a full test builds and starts an empty program for it.
+- **Phone pages.** The cube waits for a tap before it takes the finger, then drags and pinches;
+  the stack shows one repository at a time, without a script. Both fit 320 pixels.
+- **Readable pictures.** A crate nobody depends on stands out from the page (2 to 1 at least),
+  and a crowded layer on the slide The shape gets the height it needs.
 - **Worktree golden.** The CLI's JSON golden passes in a checkout with no upstream: a null
   `unpushed` is masked like a count, and every other null still shows.
 - **E37. History v2.** A changed list is stored as a patch on the old one (log line version

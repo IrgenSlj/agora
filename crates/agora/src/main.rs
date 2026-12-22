@@ -772,7 +772,7 @@ fn diff(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
         let answers = practice::answers(&scan);
         let mut facts = scan.facts;
         for (repo, findings) in &answers {
-            facts.extend(practice::facts(repo, findings, &at));
+            facts.extend(agora_work::practice::facts(repo, findings, &at));
         }
         (facts, scan.repos.len())
     };

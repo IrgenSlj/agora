@@ -11,6 +11,7 @@ mod home;
 mod matrix;
 mod neon;
 mod part;
+mod practice;
 mod screens;
 mod speed;
 mod stack;
@@ -19,6 +20,7 @@ pub use find::render_find;
 pub use home::render_home;
 pub use matrix::render_matrix;
 pub use part::{find_parts, near_names, render_parts, render_parts_json};
+pub use practice::render_practice;
 pub use screens::{
     LogRow, finding_repo, render_change, render_check, render_dupes, render_first_entry, render_log,
 };

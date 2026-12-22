@@ -1,8 +1,6 @@
-//! The `empty-tests` rule: library and program targets that hold no test. A full test builds,
-//! links and starts an empty program for each, unless its manifest says `test = false`. Doc
-//! tests run either way.
+//! The library and programs of a crate, and whether each may hold a test.
 
-use super::{Answer, State, list, plain, text};
+use super::{list, plain, text};
 use std::path::{Path, PathBuf};
 
 /// A crate's library or one of its programs, as Cargo finds it.
@@ -134,31 +132,6 @@ fn module(line: &str) -> Option<&str> {
     (public && word && !name.is_empty()).then_some(name)
 }
 
-/// The answer for the targets read, each with whether it needs the line, and their count.
-pub(super) fn empty_tests(targets: &[(String, bool)]) -> (Answer, usize) {
-    if targets.is_empty() {
-        return ((State::Unknown, "no crates on the map".into()), 0);
-    }
-    let empty: Vec<&str> = targets
-        .iter()
-        .filter(|(_, empty)| *empty)
-        .map(|(name, _)| name.as_str())
-        .collect();
-    let answer = if empty.is_empty() {
-        let note = format!("{} targets; none starts an empty test", targets.len());
-        (State::Ok, note)
-    } else {
-        let named = empty[..empty.len().min(3)].join(", ");
-        let more = match empty.len() {
-            0..=3 => String::new(),
-            n => format!(" and {} more", n - 3),
-        };
-        let note = format!("{named}{more}: no test inside, so say test = false");
-        (State::Fix, note)
-    };
-    (answer, empty.len())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,26 +209,5 @@ mod tests {
             let c = Crate::new("empty-unread", &[("src/lib.rs", body)]);
             assert!(c.empty("").is_empty(), "{body}");
         }
-    }
-
-    #[test]
-    fn the_answer_names_three_and_counts_the_rest() {
-        assert_eq!(empty_tests(&[]).0.0, State::Unknown);
-        let t = |n: usize| -> Vec<(String, bool)> {
-            (0..5).map(|i| (format!("c{i} lib"), i < n)).collect()
-        };
-        assert_eq!(
-            empty_tests(&t(0)),
-            (
-                (State::Ok, "5 targets; none starts an empty test".into()),
-                0
-            )
-        );
-        let ((state, note), count) = empty_tests(&t(4));
-        assert_eq!((state, count), (State::Fix, 4));
-        assert_eq!(
-            note,
-            "c0 lib, c1 lib, c2 lib and 1 more: no test inside, so say test = false"
-        );
     }
 }

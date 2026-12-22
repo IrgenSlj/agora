@@ -1,6 +1,6 @@
 [package]
 name = "agora-work"
-description = "Sums over how the work goes: session, check and CI records into rows, with no I/O"
+description = "Sums over how the work goes: session, check and CI records into rows, and the practice rules, with no I/O"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

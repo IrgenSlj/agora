@@ -281,7 +281,7 @@ fn awaited(text: &str) -> Vec<String> {
 /// A workflow's own `name:`, at the top level.
 /// The names of the workflows that run the tests on a push or a pull request, as the CI
 /// reports them: the `name:`, else the file's path. Advice workflows and comments don't count.
-pub(crate) fn test_workflows(workflows: &[(String, String)]) -> Vec<String> {
+pub fn test_workflows(workflows: &[(String, String)]) -> Vec<String> {
     const RUNS: [&str; 3] = ["cargo test", "cargo nextest", "cargo xtask check"];
     workflows
         .iter()

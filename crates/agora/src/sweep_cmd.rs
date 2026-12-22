@@ -4,8 +4,9 @@
 //! Agora writes no repository: the prompts go to agent sessions, which change, check, measure
 //! and commit. The procedure behind them is in `docs/practice.md`, "Sweeps across repositories".
 
-use crate::practice::{self, Change, Finding, RULES, Rule, State, one_line};
-use crate::{Failure, Outcome, Scanned, Setup, cli::Args, print};
+use crate::{Failure, Outcome, Scanned, Setup, cli::Args, practice, print};
+use agora_term::one_line;
+use agora_work::practice::{Change, Finding, RULES, Rule, State};
 use std::path::PathBuf;
 
 pub(crate) fn check(args: &Args) -> Result<(), Failure> {
