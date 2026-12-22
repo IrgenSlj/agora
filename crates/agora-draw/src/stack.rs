@@ -1,5 +1,6 @@
 //! The stack as one inline SVG: layers down, one column per repository.
 
+use crate::risers::{self, LANE};
 use crate::text::{esc, shorten, wrap};
 use agora_graph::Graph;
 use agora_layout::StackLayout;
@@ -7,7 +8,7 @@ use agora_model::{NodeId, Vocab};
 use std::collections::BTreeMap;
 
 const BOX_H: usize = 22;
-const GAP: usize = 6;
+pub(crate) const GAP: usize = 6;
 const PAD: usize = 8;
 const LABEL_W: usize = 150;
 const COL_GAP: usize = 14;
@@ -17,10 +18,10 @@ const EMPTY_H: usize = 30;
 
 /// Where a crate's box sits.
 #[derive(Clone, Copy)]
-struct Spot {
-    x: usize,
-    y: usize,
-    w: usize,
+pub(crate) struct Spot {
+    pub(crate) x: usize,
+    pub(crate) y: usize,
+    pub(crate) w: usize,
 }
 
 struct Band {
@@ -107,21 +108,32 @@ pub fn svg(
             _ => 3,
         };
     }
+    // Formats run as risers in the gutter after their column, so the gutter widens.
+    let column_of: BTreeMap<NodeId, usize> = bands
+        .iter()
+        .flat_map(|b| b.cells.iter().enumerate())
+        .flat_map(|(c, cell)| cell.iter().map(move |id| (id.clone(), c)))
+        .collect();
+    let risers = risers::plan(graph, &column_of);
+    let lanes = risers::lanes(&risers, cols);
     let col_w: Vec<usize> = (0..cols)
         .map(|c| per_row[c] * box_w[c] + (per_row[c] - 1) * GAP + 2 * PAD)
         .collect();
     let mut col_x = Vec::with_capacity(cols);
+    let mut gutters = Vec::with_capacity(cols);
     let mut x = LABEL_W;
-    for w in &col_w {
+    for (w, lanes) in col_w.iter().zip(&lanes) {
         col_x.push(x);
-        x += w + COL_GAP;
+        gutters.push(x + w);
+        x += w + lanes * LANE + COL_GAP;
     }
     let width = x.max(LABEL_W + 40);
 
     // Band heights and box positions.
     let mut spots: BTreeMap<NodeId, Spot> = BTreeMap::new();
     let mut tops = Vec::new();
-    let mut y = HEAD_H;
+    let top = HEAD_H + risers::label_room(&risers);
+    let mut y = top;
     for band in &bands {
         let label_lines = wrap(&band.name, 18).len();
         let label_h = 18 + label_lines * 12 + 6;
@@ -253,6 +265,7 @@ markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/>
             }
         }
     }
+    out.push_str(&risers::svg(&risers, &spots, &gutters, top));
     out.push_str("</svg>\n");
     out
 }

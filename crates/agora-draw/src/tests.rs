@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 fn fixture(description: &str) -> Graph {
     let f = |s: &str, k: &str, v: Value| Fact::new(s, k, v, "t", "t");
-    let facts = vec![
+    let mut facts = vec![
         f("crate:alpha/core", "cargo.layer", json!(1)),
         f("crate:alpha/core", "cargo.kind", json!("component")),
         f("crate:alpha/core", "cargo.description", json!(description)),
@@ -50,6 +50,22 @@ fn fixture(description: &str) -> Graph {
             json!("crate:alpha/core"),
         ),
     ];
+    // One format crosses the repositories; one comes from outside.
+    for (id, name, v, writer, reader) in [
+        (
+            "format:wire@1",
+            "Wire",
+            1,
+            "crate:alpha/core",
+            "crate:beta/beta-one",
+        ),
+        ("format:conf@2", "Settings", 2, "outside", "crate:alpha/app"),
+    ] {
+        facts.push(f(id, "format.name", json!(name)));
+        facts.push(f(id, "format.v", json!(v)));
+        facts.push(f(id, "format.writer", json!(writer)));
+        facts.push(f(id, "format.reader", json!(reader)));
+    }
     let repos = [
         ("alpha".to_string(), PathBuf::from("/r/alpha")),
         ("beta".to_string(), PathBuf::from("/r/beta")),
@@ -246,7 +262,13 @@ fn public_catalogue() -> agora_graph::catalogue::Catalogue {
                 crates: vec![krate("beta-one", None, &["crate:alpha/core"])],
             },
         ],
-        formats: Vec::new(),
+        formats: vec![agora_graph::catalogue::CatalogueFormat {
+            id: "wire".to_string(),
+            name: "Wire".to_string(),
+            v: 1,
+            writers: vec![NodeId("crate:alpha/core".to_string())],
+            readers: vec![NodeId("crate:beta/beta-one".to_string())],
+        }],
     }
 }
 

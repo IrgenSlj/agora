@@ -15,7 +15,7 @@ The drawing audience and the light or dark theme are independent. Local is the d
 | Private findings, Git state, test results, metrics, reader positions, notes and labs | Request by purpose, with permission where required | Omit |
 | Session activity | Aggregate reads and edits with `--spend` and permission | Refuse |
 | Font | Configured local font or system | System only |
-| Format links, when implemented | Show known endpoints | Explicitly approved format and every endpoint public |
+| Format risers on the stack | Show known endpoints | Explicitly approved format and every endpoint public |
 
 Both audiences may show upward relationships derived directly from visible layers. Never include a private shortcut through a hidden module. Test visible HTML, attributes, tooltips, fragments, serialized data, print and accessibility text. Adding an unrelated private repository must leave public bytes identical. Stop on ambiguous workspace scope. Detailed inventory is a separate publication decision described in the [README](../README.md).
 

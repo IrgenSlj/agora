@@ -8,6 +8,7 @@ mod base64;
 mod cards;
 mod cube;
 mod cube_viewer;
+mod risers;
 mod slides;
 mod stack;
 mod tabs;
@@ -181,6 +182,7 @@ svg .repo{fill:var(--text);font-weight:bold;text-decoration:underline;text-decor
 /// The stack page's own look, from the owner's sketch: sans-serif text (code and drawings stay
 /// monospace), headings in the text colour with a small glowing square, a pink glow on the
 /// opened card and a glow on the box under the pointer. Boxes keep their repository colours.
+/// A format's riser is dim until the pointer lights the whole of it.
 const STACK_CSS: &str = "\
 body{font-family:ui-sans-serif,system-ui,sans-serif}
 code{font-family:ui-monospace,monospace}
@@ -189,6 +191,13 @@ h2{display:flex;align-items:center;gap:10px}
 h2::before{content:\"\";width:10px;height:10px;background:var(--accent);box-shadow:0 0 8px var(--accent)}
 .card:target{border-color:var(--person);background:var(--raised);box-shadow:0 0 0 1px var(--person),0 0 22px color-mix(in srgb,var(--person) 30%,transparent)}
 svg a:hover .box{filter:drop-shadow(0 0 6px var(--accent))}
+svg .riser{stroke:var(--dim);fill:none}
+svg .riser .hit{stroke:transparent;stroke-width:9}
+svg .riser .writes{fill:var(--dim);stroke:none}
+svg .riser .reads{fill:var(--panel)}
+svg .riser text{fill:var(--dim);stroke:none}
+svg .riser:hover{stroke:var(--accent)}
+svg .riser:hover .writes,svg .riser:hover text{fill:var(--accent)}
 ";
 
 fn counts_line(graph: &Graph, nodes: &[&Node]) -> String {
@@ -281,7 +290,11 @@ pub fn public_graph(cat: &Catalogue) -> Graph {
         .collect();
     // Project before layout. Hidden details must not survive in titles, links or print.
     let mut facts = agora_graph::catalogue::facts(cat);
-    facts.retain(|f| matches!(f.key.as_str(), "cargo.kind" | "cargo.layer" | "cargo.uses"));
+    // The catalogue holds only public formats, so their facts may stay.
+    facts.retain(|f| {
+        matches!(f.key.as_str(), "cargo.kind" | "cargo.layer" | "cargo.uses")
+            || f.key.starts_with("format.")
+    });
     Graph::from_facts(&facts, &roots)
 }
 
@@ -450,12 +463,19 @@ fn page(
     out.push_str(&header(graph, &nodes, public));
     out.push_str("<main>\n<section id=\"map\">\n<h2>STACK MAP</h2>\n");
     out.push_str("<div class=\"scroll\">\n");
-    out.push_str(&stack::svg(graph, layout, vocab, &slugs));
+    let stack = stack::svg(graph, layout, vocab, &slugs);
+    let risers = if stack.contains("<g class=\"riser\">") {
+        " A line down a gutter is a format: a dot marks a crate that writes it, a ring one \
+that reads it."
+    } else {
+        ""
+    };
+    out.push_str(&stack);
     out.push_str("</div>\n");
-    out.push_str(
+    out.push_str(&format!(
         "<p class=\"legend\">Parts placed by layer, one column per repository. \
-An arrow marks a dependency on a higher layer. Click a crate for its card.</p>\n</section>\n",
-    );
+An arrow marks a dependency on a higher layer.{risers} Click a crate for its card.</p>\n</section>\n",
+    ));
     out.push_str("<section id=\"cards\">\n<h2>PART CARDS</h2>\n");
     out.push_str(&cards::cards(graph, vocab, &nodes, &slugs, public));
     out.push_str("</section>\n</main>\n</body>\n</html>\n");

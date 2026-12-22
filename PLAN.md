@@ -137,11 +137,6 @@ computing geometry. See [the presentation trial](docs/presentations.md#acceptanc
 - **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
   in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done
   when* a diamond, a cycle and a hidden neighbour pass [the view spec](docs/presentations.md).
-- **S12. Formats on screen** (gear 3). Formats drawn as services that run through the floors,
-  from the writer to its readers, in `draw`; `show` already has a format card. The brief names
-  a format whose writer or reader changed: done on 2026-12-22, a **Formats** section for a
-  format with an end in the repository whose ends were added or dropped, or whose crate at
-  one end changed while another end is there. The drawing waits for the owner's choice.
 - **S14. Brief trial** (gear 1). Does the view text help an agent make the right edit for fewer
   tokens? Three tasks that cross crates, each run twice with the text and twice without; score
   the edit and the tokens read before it. *Done when* the verdict is written; up turns S13 into
@@ -230,7 +225,6 @@ agents read and extend it; a shared Git dependency only where the need is truly 
 | `--spend` rereads every granted record on each run | Read only newer records, if it matters in use |
 | Spend counts reads and edits, not tokens | If a need is named |
 | No page shows the public history on the `watch` branch | If a need is named |
-| `draw` and the brief do not show formats | S12 |
 | No kind fits a crate built to run in a web page | Add one to `vocab.json`, with its meaning |
 
 Not now: a full-screen interactive terminal. It needs raw terminal mode, so unsafe code or a
@@ -240,6 +234,9 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **S12. Formats on screen.** The brief's **Formats** section names a format whose ends moved
+  or whose other side changed. The stack page draws each format as a riser down a gutter: a dot
+  on each writer's box, a ring on each reader's. The public page draws the catalogue's only.
 - **S19. Wordmark.** AGORA from the Confu sources: inline SVG in every page's header; on the
   home screen, neon pixels on a truecolor terminal, the block logo on other colour terminals,
   the name as text in plain output. One script, `scripts/wordmark.py`, draws both.

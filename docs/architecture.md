@@ -285,5 +285,8 @@ named crate it finds; a named crate in a scanned repository that it does not fin
 `check` reports. A format whose crates all sit in repositories outside the scan stays off the
 map. Two versions are two nodes. `show` finds a format by id, `ID@V` or node id. The catalogue
 and public scans keep a format only when it names at least one crate and every one is public.
-The brief names a format whose other side moved (see the brief above); `draw` does not show
-formats yet.
+The brief names a format whose other side moved (see the brief above). The stack page in `draw`
+draws each format as a riser: a thin line down the gutter after its first writer's column, with
+its `ID@V` on top. A tap runs in the gap above each end's box and ends in a mark on the box's
+top edge: a dot for a writer, a ring for a reader. Hovering lights the whole riser. The public
+page draws the catalogue's formats only.
