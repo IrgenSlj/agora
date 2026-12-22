@@ -52,27 +52,19 @@ Take the first open step in a lane and read only the section it links. Solo use 
 one workspace, no agent records, no service. Contracts: [factory](docs/factory.md),
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
-**Verdicts.** Dropped on 2026-12-22: the `rules` sketch (E25), since in six days no
-repository's shared rules differed from agora's for longer than 50 minutes; and E15, gears on
-the map, since none of the 66 crates is at gear 2 (gear-2 work lives as hidden `draft`
-commands). From the direction review (2026-12-22): for one week (12-22 to 12-29) every
-product session starts with `agora diff` and `agora brief REPO --advance`, set in its own
-git-ignored settings, and reports whether the brief helped.
-
-**Order** (the owner, 2026-12-22): S22's sketch is running; on 12-29 the hook trial reports.
+**Running.** S22's sketch ([Later](#later)), and the hook trial: from 12-22 to 12-29 every
+product session starts with `agora diff` and `agora brief REPO --advance`, then reports whether
+the brief helped. **Dropped** (2026-12-22): E25, the `rules` sketch, since no repository's shared
+rules differed from agora's for longer than 50 minutes in six days; E15, gears on the map, since
+none of the 66 crates is at gear 2.
 
 ### Engine lane
 
-- **E38. Session stage** (gear 1, then 2; the owner, 2026-12-22). About 2,900 lines in the
-  command crate (practice, sessions, speed, spend, sweep, touched) mix reading, sums and text.
-  The owner chose: session readings are read on demand and never enter a log (reading the
-  granted records takes 5.4 s, a scan 0.36 s); the sums go to a new pure crate, `agora-work`,
-  at layer 3; `agora-term` draws the text. The contract is
-  [the session side](docs/architecture.md#the-session-side). `speed` moved on 2026-12-22: its
-  sums are in `agora-work`, its text in `agora-term`, the same golden passes, and
-  `speed_cmd.rs` went from 386 to 103 lines. `practice` followed the same day: its
-  1,735 lines in the command crate became 65. Open: `sessions`, `spend`, `sweep` and `touched`
-  move when next changed.
+- **E38. Session stage** (gear 2; the owner, 2026-12-22). The commands that read sessions mixed
+  reading, sums and text. Sums go to `agora-work`, text to `agora-term`, and readings never
+  enter a log; the contract is [the session side](docs/architecture.md#the-session-side).
+  `speed` and `practice` have moved. Open: `sessions`, `spend`, `sweep` and `touched` move when
+  next changed.
 
 ### Screen lane
 
@@ -92,7 +84,6 @@ to run next.
 |---|---|---|---|
 | `stale` | Is a crate's stated meaning out of date? A plate is stale when its crate's code changed since the plate was last touched; Git answers it | A person agrees with each plate it names | One plate in three that it names is still right |
 | `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
-| `efficiency` (up on 2026-12-22 as E36, check times only) | Where do agents and people lose time (check, tests, builds, CI waits), and which small central change saves most? Read from records, running nothing | It finds what was measured by hand: a check that grew from about 24 s to about 200 s, and the tests behind it | The records are too thin, or the suggestions are obvious |
 
 ## Later
 
@@ -118,7 +109,7 @@ Each starts when a step needs it; the written contracts stay in `docs/factory.md
 - **E16. Experiments** (gear 1): a change to how agents work is a commit to the rules file;
   Agora compares the periods before and after on one metric (tokens per green step, red pushes,
   steps per active hour), with the spread, never one ratio. It reruns nothing.
-- **S22. One camera** (gear 1, after the design round; the owner, 2026-12-22). The cube's four
+- **S22. One camera** (gear 1, running; the owner, 2026-12-22). The cube's four
   fixed views become one camera (yaw, pitch, zoom, pan) in `agora-layout`, with today's views as
   its presets. The same Rust runs twice: the command draws stills from any camera, and the page
   runs it compiled for the browser so the visitor can orbit, pan and zoom on phone, tablet and
@@ -148,9 +139,8 @@ repository; nothing goes out before the owner says so:
 6. **The sketching app's pad.** An Agora sheet as an underlay to draw over; later a hand sketch
    of the intended architecture compared with the map as built.
 7. **Shared rules on top.** Each `AGENTS.md` opens with the shared rules; the repository's own
-   guidance follows. Once E25 lands, the shared rules are rewritten to say what Agora does for
-   every repository and how repositories pass messages through it (owner, 2026-12-19).
-   E25 was dropped on 2026-12-22, so this rewrite waits for the owner's word.
+   guidance follows. A rewrite that says what Agora does for every repository, and how they pass
+   messages through it (owner, 2026-12-19), waits for the owner's word.
 
 **CI, loose for now.** A push runs the check on Linux and Windows plus `deny`; macOS runs on pull
 requests, weekly and by hand. The first outside contributor or public release puts every system
@@ -221,7 +211,7 @@ One line per step, newest first. Git holds the detail.
   `writes` and `reads` edges in `show`, `map --json`, `check` and the catalogue; `outside`
   names an end that is no crate. Agora's six formats are mapped.
 
-- **E32. Practice.** [Eleven checks](docs/practice.md#practice-command-contract) in
+- **E32. Practice.** [Thirteen rules](docs/practice.md#the-rules-practice-reads) in
   `agora practice [--json]`, private history and `agora sweep RULE`. Sessions report context
   per request and tool text by kind.
 - **E27. Impact.** `agora impact REPO/CRATE [--json]` before a shared change. Ten
