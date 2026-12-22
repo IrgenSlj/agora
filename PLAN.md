@@ -59,8 +59,7 @@ commands). From the direction review (2026-12-22): for one week (12-22 to 12-29)
 product session starts with `agora diff` and `agora brief REPO --advance`, set in its own
 git-ignored settings, and reports whether the brief helped.
 
-**Order** (the owner, 2026-12-22): the engine lane's next step is the Known limit "the CLI's
-JSON golden fails in a worktree"; S22 starts on the owner's word after the design round; on
+**Order** (the owner, 2026-12-22): S22 starts on the owner's word after the design round; on
 12-29 the hook trial reports.
 
 ### Engine lane
@@ -174,7 +173,6 @@ agents read and extend it; a shared Git dependency only where the need is truly 
 | `--spend` rereads every granted record on each run | Read only newer records, if it matters in use |
 | Spend counts reads and edits, not tokens | If a need is named |
 | No page shows the public history on the `watch` branch | If a need is named |
-| The CLI's JSON golden test fails in a checkout with no upstream (a worktree): `unpushed` is null, the golden expects a number | Mask a null `unpushed` too, when worktrees become a habit |
 | No kind fits a crate built to run in a web page | Add one to `vocab.json`, with its meaning |
 
 Not now: a full-screen interactive terminal. It needs raw terminal mode, so unsafe code or a
@@ -184,6 +182,8 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **Worktree golden.** The CLI's JSON golden passes in a checkout with no upstream: a null
+  `unpushed` is masked like a count, and every other null still shows.
 - **E37. History v2.** A changed list is stored as a patch on the old one (log line version
   2). The private log, re-encoded: 2.70 to 0.86 MB; open 77 to 53 ms. The public log is off.
 - **S14. Brief trial.** Twelve helper runs on three edits that cross crates: all twelve made

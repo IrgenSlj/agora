@@ -156,7 +156,8 @@ fn grant(state: &Path, records: &Path) {
 }
 
 /// Makes JSON output machine-free: values that change with the clock, the head or the folder
-/// become `"<varies>"`, so a golden file pins the shape and the stable values.
+/// become `"<varies>"`, so a golden file pins the shape and the stable values. A null stays,
+/// except `unpushed`: a checkout with no upstream, such as a worktree, has no such count.
 fn steady(bytes: &[u8]) -> String {
     use agora_model::agora_json::{self, Object, Value};
     const VARIES: [&str; 10] = [
@@ -174,16 +175,20 @@ fn steady(bytes: &[u8]) -> String {
     fn walk(v: &Value, varies_here: bool) -> Value {
         match v {
             Value::Object(o) => {
-                let git_fact = o
-                    .get("key")
-                    .and_then(Value::as_str)
-                    .is_some_and(|k| k.starts_with("git."));
+                let key = o.get("key").and_then(Value::as_str).unwrap_or_default();
+                let git_fact = key.starts_with("git.");
                 let mut out = Object::new();
                 for (k, v) in o.iter() {
                     let varies = VARIES.contains(&k.as_str())
                         || (git_fact && k == "value")
                         || (k == "prev" && v.as_str().is_some_and(|p| !p.is_empty()));
-                    out.insert(k.clone(), walk(v, varies));
+                    let unpushed = k == "unpushed" || (key == "git.unpushed" && k == "value");
+                    let shown = if unpushed && v.is_null() {
+                        Value::from("<varies>")
+                    } else {
+                        walk(v, varies)
+                    };
+                    out.insert(k.clone(), shown);
                 }
                 Value::Object(out)
             }
@@ -196,6 +201,19 @@ fn steady(bytes: &[u8]) -> String {
     let mut text = agora_json::to_string_pretty(&walk(&v, false));
     text.push('\n');
     text
+}
+
+#[test]
+fn steady_masks_unpushed_with_and_without_an_upstream() {
+    let row = |n: &str| {
+        format!(
+            r#"{{"unpushed":{n},"last_commit":null,"facts":[{{"key":"git.unpushed","value":{n}}}]}}"#
+        )
+    };
+    let masked = steady(row("null").as_bytes());
+    assert_eq!(masked, steady(row("2").as_bytes()));
+    // Any other null is part of the shape, so it still shows.
+    assert!(masked.contains(r#""last_commit": null"#), "{masked}");
 }
 
 /// Three repositories: `kit` (core, and extra on core), `kit-old` (core) with the same Git
