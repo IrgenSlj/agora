@@ -100,7 +100,9 @@ Each starts when a step needs it; the written contracts stay in `docs/factory.md
 - **Practice follow-up**, when the owner asks for the first sweep. Use `agora sweep test-files`
   for current counts. Ludwig can go first. In Confustudio wait for the ledger batches because
   the rows name test files. Compare tokens per finished step on similar work. The goal is to
-  halve them.
+  halve them. Add a rule `empty-tests`: a library or program target without a unit test sets
+  `test = false`, or every full test builds, links and starts an empty program (2026-12-22: 14
+  such targets in three repositories, none here).
 
 - **Scan cost**, only when 200 ms per command starts to matter: two thirds of the scan's own time
   lexes every Rust file again, so keep each file's items by size and change time; and one
