@@ -5,7 +5,7 @@
 Contracts for queued engine steps. What is built is in `architecture.md`; a contract here is a
 proposal until its tests land.
 
-## E22 · Readers and notes
+## E39 · Readers and notes
 
 Built: one saved position per repository (see Private handoffs in `architecture.md`). Next,
 when two sessions on one repository need it: one position per reader id, and notes left for the

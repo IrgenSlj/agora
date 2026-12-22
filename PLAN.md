@@ -52,62 +52,15 @@ Take the first open step in a lane and read only the section it links. Solo use 
 one workspace, no agent records, no service. Contracts: [factory](docs/factory.md),
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
-**Verdicts.** The owner (2026-12-21): the cube and the slides are up, both on the deploy;
-S18 and S15 are done. The efficiency sketch went up as E36 (2026-12-22). The `look` and
-`privacy` sketches went up as S17 and E23 and are closed. Dropped on 2026-12-22: the `rules`
-sketch (E25), since in six days and six versions no repository's shared rules differed from
-agora's for longer than 50 minutes (a check must compare prose word for word, not by line);
-and E15, gears on the map, since gear-2 work lives as hidden `draft` commands inside
-engineered crates, and none of the 66 crates in the five repositories is at gear 2.
-From the direction review (2026-12-22): E37 and E38 go up; for one week (12-22 to 12-29)
-every product session starts with `agora diff` and `agora brief REPO --advance`, set in its
-own git-ignored settings, and reports whether the brief helped.
+**Verdicts.** Dropped on 2026-12-22: the `rules` sketch (E25), since in six days no
+repository's shared rules differed from agora's for longer than 50 minutes; and E15, gears on
+the map, since none of the 66 crates is at gear 2 (gear-2 work lives as hidden `draft`
+commands). From the direction review (2026-12-22): for one week (12-22 to 12-29) every
+product session starts with `agora diff` and `agora brief REPO --advance`, set in its own
+git-ignored settings, and reports whether the brief helped.
 
 ### Engine lane
 
-- **E33. Tests and CI, wave 1** (gear 3). The owner, 2026-12-21, for every repository. Advice
-  (clippy, deny) moves to its own `advice` workflow with no `continue-on-error`, so a red shows;
-  `check` stays the run that must be green. Every workflow gets `permissions: contents: read`.
-  A `repeat` workflow, run by hand, runs the tests 20 times and counts failures per test. The
-  three golden helpers (`agora-draw`, `agora-term`, the CLI tests) become one, which refuses to
-  bless when `CI` is set and prints a line diff for each golden it changes (47 of the last 200
-  commits changed a golden, counted 2026-12-21). One test fails on a count, not on time.
-  *Done when* both workflows run on a push, the repeat summary is in the commit, and an
-  injected fault fails the count test. Done on 2026-12-21: `agora-golden` holds the helper;
-  the git source's scan pins five git calls per repository.
-- **E34. Touched tests** (gear 2). The owner chose a printed list, not a block: one agora
-  command prints which existing tests and goldens a change touched, against a base commit, in
-  any repository. *Done when* a fixture change that edits one test and one golden prints those
-  two and nothing else. Done on 2026-12-21: `agora touched [--base REV] [REPO...]`; it also
-  lists helpers, the plain functions inside test code.
-- **E35. Speed on the map** (gear 2). The owner chose to build it here: [CI on the
-  map](#later) (item 3) plus the measures of E16, per repository and day: green steps, red
-  pushes, CI minutes, time from push to green. Read only, from git and the CI's run list.
-  *Done when* the four repositories show today's numbers and a day with no CI shows none.
-  Done on 2026-12-21: `agora speed [REPO...]` reads runs through `gh` only when asked (the
-  owner's choice); a push is green or red by the one workflow that runs the tests on a push.
-- **E36. Check times** (gear 2; the owner, 2026-12-22, raised the efficiency sketch for this
-  half only). `agora speed` gains CHECK: per repository and day, the middle time of a local
-  check, read from the session folders that hold a grant, as `agora sessions` reads them. A
-  check is one shell call that runs `xtask check` without `--fast`, or both `cargo clippy` and
-  `cargo test`; background calls do not count; the command is matched, never kept. Naming the
-  slow tests stays out. *Done when* the column agrees with the sketch's check-by-day medians
-  for the same days, and a day with checks but no CI has a row. Done on 2026-12-22, with the
-  owner's grant of the session folder: the sketch run with agora's rule gives the same middle
-  in all 20 days with checks. With its own rule it differs on 4 days by 1 to 4 s: it also
-  counts calls that only mention the commands (35 in 7 days: heredocs, `pgrep`, sleep loops),
-  keeps fractions of a second, and averages the two middles. Agora's rule still counts a
-  heredoc that only mentions both commands; dropping heredoc bodies would also drop gate
-  scripts written and run in one call, the longest checks, so the rule stays.
-- **E37. History v2** (gear 2; the owner, 2026-12-22, from the direction review). A changed
-  crate item list was stored whole twice, once removed and once added: item lists were 2.06 MB
-  of the private log's growth in 21 entries. The owner chose patches: such a line stores a
-  patch on the old list (the shortest edit script), and a line with nothing to patch stays
-  version 1. The public log already stores one fact per item, so it keeps its chain; it has been
-  off since 12-19 (the `PREVIEW_INVENTORY` switch), and the owner keeps it off. *Done when* a
-  changed list is stored as a patch, every past state reads back the same, and a patch that
-  does not fit names its line. Done on 2026-12-22. The private log, re-encoded: 2.70 MB to
-  0.86 MB; growth after the first entry 2.22 MB to 0.38 MB; open 77 to 53 ms (median of 7).
 - **E38. Session stage** (gear 1, then 2; the owner, 2026-12-22). About 2,900 lines in the
   command crate (practice, sessions, speed, spend, sweep, touched) mix reading, sums and text.
   The owner chose: session readings are read on demand and never enter a log (reading the
@@ -123,38 +76,6 @@ own git-ignored settings, and reports whether the brief helped.
 The neon theme and both audiences carry through every new view. Project public data before
 computing geometry. See [the presentation trial](docs/presentations.md#acceptance-trial).
 
-- **S15. Cube in draw** (gear 2, then 3; S11 up on 2026-12-21). `agora draw --cube [--view SPEC]`,
-  rewritten from the sketch: layout and names in Rust from the spec, the viewer as
-  `docs/architecture.md` describes it under Views, the theme's variables, a golden for the
-  fixture cube, and a test that `--public --cube` holds catalogue crates only. Gear 3 adds
-  `docs/cube.md`, the viewer's contract. Steps, each with its tests (1 to 4 done on 2026-12-21):
-  1. *Layout* (`agora-layout`, `cube.rs`): blocks by floor and strip, sized by items or lines,
-     grouped by repository or role; crates off the floors listed, not placed.
-  2. *Projection*: the four views and each name's zoom and covers, in Rust.
-  3. *The page without script*: `agora draw --cube`, the theme, the fixture's golden, the
-     public test.
-  4. *The viewer*: views, modes, floor and strip sliders, hover and pin, keys, the address as a
-     view spec; `--view SPEC`. In four parts: (a) the colour modes as data, (b) every view as
-     its own SVG, (c) the script, (d) `--view SPEC`. The owner, 2026-12-21: the sketch's
-     colours in `theme.json`, with a dark version of each at the same hue, judged on the
-     deploy; the public cube keeps unit blocks, without the size control or the item-mix and
-     balance modes (both need item kinds). The address holds spec words only: `repos=` when
-     the strips are repositories, and a role cut stays out of it. `--view` ghosts the crates
-     outside the pick in place (faint, their uses hidden), and `floors=` sets the floor
-     slider. Done on 2026-12-21.
-  5. *The deploy*: the cube on the preview, inside S21's bar, and
-     [the viewer's contract](docs/cube.md). Done on 2026-12-21.
-- **S21. The deploy's viewer** (gear 2; the owner, 2026-12-21, from the "Agora views" sketch,
-  wordmark excepted). The preview opens on a bar with the neon wordmark, tabs for Stack, Cube
-  and Slides, a Bright/Dark button and Full screen; each page sits in a frame. Each tool page
-  gains a small script that takes the mode from the bar or from `?theme=`, and still follows
-  the device without it. The stack page takes the sketch's look: sans-serif body (code and
-  drawings stay monospace), headings in the text colour with a small glowing square, a pink
-  glow on the opened card, a glow on the box under the pointer; boxes keep their repository
-  colours. *Done when* the deploy shows the three tabs, the button switches all three pages,
-  and the stack golden shows the new styles. In three parts: (1) the theme script in every
-  page, (2) `agora draw --tabs` and the deploy's four pages, (3) the stack's look. Done on
-  2026-12-21.
 - **S20. Architecture diagrams** (gear 2, after the screen trial). Provider and consumer paths
   in two dimensions; cycles kept, upward uses marked; selection shared with the cube. *Done
   when* a diamond, a cycle and a hidden neighbour pass [the view spec](docs/presentations.md).
@@ -183,7 +104,7 @@ Each starts when a step needs it; the written contracts stay in `docs/factory.md
   lexes every Rust file again, so keep each file's items by size and change time; and one
   `git status --porcelain=v2 --branch` answers four of the six git calls per repository.
 
-- **E22. Readers and notes** (gear 2): a position per reader and notes for the next one.
+- **E39. Readers and notes** (gear 2): a position per reader and notes for the next one.
 - **E24. Ideas intake** (gear 2): proposals by [the written policy](CONTRIBUTING.md), text
   only, selected and specified by a maintainer, built from scratch.
 - **E29. Inbox** (gear 1): tasks and decisions from explicit events; no stale approvals.
@@ -244,7 +165,7 @@ agents read and extend it; a shared Git dependency only where the need is truly 
 |---|---|
 | The map uses declared normal and build dependencies, path and Git | Resolved registry, feature and target graphs need their own step |
 | The item map indexes written `pub` declarations under `src/` | Reachability needs module, re-export, macro and configuration analysis |
-| One brief position per repository, not per reader | [E22 readers](docs/factory.md#e22--readers-and-notes), when two sessions share a repository |
+| One brief position per repository, not per reader | [E39 readers](docs/factory.md#e39--readers-and-notes), when two sessions share a repository |
 | Live map commands rescan the collection | Refresh by Git tree hashes, when the count of repositories makes it matter |
 | `--spend` rereads every granted record on each run | Read only newer records, if it matters in use |
 | Spend counts reads and edits, not tokens | If a need is named |
@@ -259,6 +180,8 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **E37. History v2.** A changed list is stored as a patch on the old one (log line version
+  2). The private log, re-encoded: 2.70 to 0.86 MB; open 77 to 53 ms. The public log is off.
 - **S14. Brief trial.** Twelve helper runs on three edits that cross crates: all twelve made
   the right edit, with or without the view text, for about the same reading. Each helper found
   every caller with one search by name. No gain, so S13 stays a hidden draft and the drawing
@@ -266,6 +189,18 @@ One line per step, newest first. Git holds the detail.
 - **S12. Formats on screen.** The brief's **Formats** section names a format whose ends moved
   or whose other side changed. The stack page draws each format as a riser down a gutter: a dot
   on each writer's box, a ring on each reader's. The public page draws the catalogue's only.
+- **E36. Check times.** `agora speed` gains CHECK, the middle local check per day, from the
+  granted session folders; it agrees with the sketch on all 20 days with checks.
+- **S21. The deploy's viewer.** A bar with the wordmark, tabs for Stack, Cube and Slides, a
+  Bright/Dark button and full screen; the stack takes the sketch's look.
+- **S15. Cube in draw.** `agora draw --cube [--view SPEC]`: layout and projection in Rust, the
+  viewer script, the fixture's golden, the public test and [its contract](docs/cube.md).
+- **E35. Speed on the map.** `agora speed [REPO...]`: green and red pushes, CI minutes and the
+  wait to green per day, read through `gh` only when asked.
+- **E34. Touched tests.** `agora touched [--base REV] [REPO...]` prints the tests, goldens and
+  test helpers a change edits.
+- **E33. Tests and CI, wave 1.** An `advice` workflow, read-only permissions, a `repeat`
+  workflow, and one golden helper, `agora-golden`, that refuses to bless in CI.
 - **S19. Wordmark.** AGORA from the Confu sources: inline SVG in every page's header; on the
   home screen, neon pixels on a truecolor terminal, the block logo on other colour terminals,
   the name as text in plain output. One script, `scripts/wordmark.py`, draws both.
