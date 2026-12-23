@@ -96,6 +96,32 @@ another repository is needed.
   30 s and 2.6 GB. Past 20 GB, delete `target/debug` (and `target/mutants`); clear it too after a
   profile change, which rebuilds everything anyway.
 
+## Tests: one structure
+
+The layout every repository moves to, a file at a time, when that file is next changed.
+
+```
+crates/NAME/src/thing.rs           a private rule's tests beside it (long ones: thing/tests.rs)
+crates/NAME/tests/NAME/main.rs     one program per crate, a module per feature
+crates/NAME/tests/slow/main.rs     tests over 5 s, if any (test = false; run by name, at night)
+crates/NAME/tests/golden/FEATURE/  expected output, one small file per case
+```
+
+- **The lowest level that can show the fault.** A browser is for about ten whole journeys; page
+  logic and the WebAssembly border run in Node.
+- **An independent truth.** A hand-worked value, a published vector, a law (undo gives back the
+  first document) or a second implementation. Never the code's own output, unless a person read
+  it.
+- **Odd input and chains of edits.** Whatever edits a saved document has one test that applies
+  random edits in chains and, along the way, saves, reopens and undoes. In two repositories this
+  found in minutes the worst fault that thousands of ordinary tests had missed. Print the call
+  before it runs, so a hang names itself.
+- **A proof reaches its case.** Before a green result counts, show that the test met the thing it
+  is about: count the cases, or break the code once.
+- **Four tiers.** Edit: one crate, about 10 s. Step: everything, about 60 s. Push: under ten
+  minutes. Night: the slow suites. One slow test sets the length of a whole run: split it by case
+  or move its widest sweep to the night, and keep a small one by day.
+
 ## Sweeps across repositories
 
 A sweep brings one practice to every repository at once, when the owner asks for it.

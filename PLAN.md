@@ -52,17 +52,35 @@ Take the first open step in a lane and read only the section it links. Solo use 
 one workspace, no agent records, no service. Contracts: [factory](docs/factory.md),
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
-**Running.** The hook trial, 12-22 to 12-29: sessions here, in Confustudio and in Ludwig start
-with `agora diff` and `agora brief REPO --advance`, then report whether the brief helped. JuneAI
-has no such hook yet. By 12-23 the hook had run 13 times and always had something to say, while
+**Running.** The hook trial, 12-22 to 12-29: sessions here, in Confustudio and in Ludwig, and in
+JuneAI since 12-23, start with `agora diff` and `agora brief REPO --advance`, then report whether
+the brief helped. By 12-23 the hook had run 13 times and always had something to say, while
 the three products' sessions had typed an Agora command 3 times. What reaches an agent is the
 brief, so better words there come before new commands for agents.
 
 ### Engine lane, in order
 
-E40 and E41 come from the review of 2026-12-23; both faults were reproduced, the sizes measured.
+E40, E41 and E42 come from the review of 2026-12-23: the faults were reproduced, the sizes
+measured, and each line of the health page was first counted by hand in four repositories.
 
-1. **E40. One way to start Git** (gear 3). Five modules start Git; only `privacy` clears the
+1. **E42. One health page per repository** (gear 2; the owner's first pick). `agora health REPO`
+   answers "what would a careful reviewer look at first?" on one screen, worst first:
+   - *from the source, each time:* public items no product code uses; functions over 100 lines;
+     checks that run in debug builds only; tests by place, test programs, tests over 80 lines;
+     files near the size limit; broken links between tracked pages; plan rows without a "done
+     when";
+   - *from the last saved results, with their age:* the slowest tests, the rebuild time after one
+     edit, the last full run and the last CI run on all systems. Agora runs nothing in the
+     repository: `scripts/measure.sh` saves them;
+   - *disk:* the size of `target/` and of the private lab.
+
+   It repeats no other command: `practice` judges settings and `sweep` writes the prompt to fix
+   them, `check` judges structure, `speed` shows days, `dupes` shows copies. Health gives one line
+   for each, with the command to type. *Done when* it finds, in the four repositories at the
+   review's commits, what the review found by hand; each line names a file and a line; and its two
+   worst lines stand in the brief, which is what an agent reads. A new module per source
+   (`agora-check` for the counts, `agora-work` for the results), nothing in `main.rs` but its row.
+2. **E40. One way to start Git** (gear 3). Five modules start Git; only `privacy` clears the
    variables a Git hook sets. *Fault 1:* inside a Git hook, `agora diff` reads the hook's
    repository in place of each mapped one. It logged branch and head as removed and a foreign
    address as added, from a scan that called itself complete. *Fault 2:* `agora status` starts
@@ -70,13 +88,13 @@ E40 and E41 come from the review of 2026-12-23; both faults were reproduced, the
    function in `agora-source` starts Git, clears those variables and turns such settings off; a
    folder with `.git` that Git does not take for a work tree is an error; and a test for each
    fault failed first.
-2. **E41. History without line numbers** (gear 3). Every edit moves the line of each public item
+3. **E41. History without line numbers** (gear 3). Every edit moves the line of each public item
    below it. Of the text the log stored for 181 changed item lists, 83% was line numbers (650 KB
    against 110), and 42 of the lists had no other change. The log is 3.6 MB after 38 entries, and
    each `brief` and `diff` opens it (0.18 s). *Done when* a commit that only moves code adds no
    item change, old entries still verify, `find` keeps its lines (it reads the live scan), and the
    commit gives the size per entry before and after.
-3. **E38. Commands only read and print** (gear 2; the owner, 2026-12-22, for the session side).
+4. **E38. Commands only read and print** (gear 2; the owner, 2026-12-22, for the session side).
    Sums go to a crate on layer 3, text to `agora-term`, and session readings never enter a log;
    the contract is [the session side](docs/architecture.md#the-session-side). `speed` and
    `practice` have moved. Open, each when next changed: `sessions`, `spend`, `sweep`, `touched`,
@@ -122,6 +140,13 @@ Grouped by whom it serves. Each starts when a step needs it; the written contrac
   finished step on similar work; the goal is to halve them.
 
 **Several repositories at once**
+- **E43. The first shared crate: saving a file whole** (gear 1). Four repositories hold at least ten
+  own functions that write a file beside its place and rename it. They differ in what they forget:
+  the file's rights, a link at the name, the folder's own sync. *Test:* one list of cases that all
+  must pass; then judge whether one small crate serves all four better than ten functions. It
+  would also be the first use of `behind`.
+- **One standard for the owner's saved files**, and one folder of sample files (good, cut off,
+  newer, hostile) that every reader runs. The products build it; Agora keeps the list.
 - **E28. Reuse** (gear 2): share, merge, approved copy or separation, each with a reason; the
   scanner never writes a target project.
 - **E30. Other languages** (gear 1): one non-Rust reader of a Rust-written format.
