@@ -85,8 +85,7 @@ waits for the owner's comments.
 
 | Sketch | Question | Test | Drop when |
 |---|---|---|---|
-| `stale` (the owner, 2026-12-23: build it as a check, not a sketch) | Is a crate's stated meaning out of date? Measured on 66 crates: "its code changed" names 60, too many. Best so far: its opening comment changed and its description did not, 11 named, about half rightly | A person agrees with each crate it names; it asks and never fails a run | One in three that it names is still right, after one more try at the rule |
-| `behind` | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
+| `behind` (waits: on 2026-12-23 no mapped repository depends on another) | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
 | `anatomy` (S23; the owner, 2026-12-22: on the right path; locked until their comments) | Can one drawing explain an agent program, its parts and one request passing through them? Three drafts of one plant: factory, tower, line | A person who has not seen the code can say what the agent was allowed to do, what it chose and what left the machine | The cube with one lit path, or a flat drawing, explains it as well |
 | `templates` (S25, after the comments on S23; the owner, 2026-12-22) | Can any agent make a drawing at our quality for its own project? A template holds the layout; the agent fills a small plan (parts, places, steps, words) by a one-page guide; code checks the plan against the map and lists the faults | An agent that has not seen S23 draws three repositories; the owner would show two of them, after at most three rounds each | Each project needs new layout code |
 
@@ -178,6 +177,9 @@ dependency.
 
 One line per step, newest first. Git holds the detail.
 
+- **Outgrown descriptions.** `agora check` gains the rule `stale`: a crate whose opening comment
+  gained words that its description lacks gets a question, never a failure. It named 8 of 66
+  crates, 5 of them rightly. The check takes 0.6 s instead of 0.5.
 - **S24. Tool cards on a small model** (sketch, kept). Better words, one rule and code that finds
   the day took one local model from 30 to 48 right answers of 60, and a second from 41 to 51.
   The bench left this repository: it is now a private skill any of the owner's repositories can use.

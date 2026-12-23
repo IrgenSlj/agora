@@ -20,6 +20,7 @@ mod scan;
 mod sessions_cmd;
 mod speed_cmd;
 mod spend;
+mod stale;
 mod sweep_cmd;
 mod touched_cmd;
 
@@ -782,7 +783,13 @@ fn diff(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
 
 fn check(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     let c = &s.config;
-    let findings = privacy::inspect(&scan.repos, &args.names, &c.private, s.home.as_deref());
+    // Both read the repositories, one its files and one its history, so they run side by side.
+    let findings = std::thread::scope(|scope| {
+        let stale = scope.spawn(|| stale::inspect(&scan.graph, &scan.repos, &args.names));
+        let mut found = privacy::inspect(&scan.repos, &args.names, &c.private, s.home.as_deref());
+        found.extend(stale.join().expect("the rule does not panic"));
+        found
+    });
     let (out, failed) = check_cmd::check(
         &scan.graph,
         &args.names,

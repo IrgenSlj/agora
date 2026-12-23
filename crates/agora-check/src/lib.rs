@@ -9,6 +9,7 @@ mod licence;
 mod plate;
 
 pub mod privacy;
+pub mod stale;
 
 pub use floor::{Floor, FloorError};
 

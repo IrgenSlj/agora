@@ -80,11 +80,12 @@ It is exact, cannot drift, and is cheap: a full scan of five repositories takes 
 Agents keep *meaning*, which code cannot give: each crate's description, layer and kind in its
 `[package.metadata.agora]`, the plate. No agent is asked to keep a list that code can compute.
 
+Meaning can go out of date. The `stale` rule [below](#checks) asks about a description when the
+crate's own opening comment has moved on without it.
+
 [Factory contracts](factory.md) define the next steps and their acceptance tests.
 
 Planned on this split:
-- **Stale meaning.** A plate is stale when its crate's code has changed since the plate was last
-  touched. Git answers it without reading the code (the `stale` sketch).
 - **Refresh by Git.** One `git ls-tree` per repository gives every crate's tree hash; a crate
   whose hash is unchanged keeps its facts. Not needed at today's scale.
 - **Deltas for agents.** An agent gets what changed for it, under a fixed cap, never an
@@ -249,7 +250,7 @@ beside the graph checks, not a `Check`: it reads files, which a graph check neve
 
 ## Checks
 
-`agora check` runs six graph checks, then the privacy checks above. Each finding is `fail` or `warn`. Any `fail`
+`agora check` runs six graph checks, then the privacy checks above and the `stale` rule. Each finding is `fail` or `warn`. Any `fail`
 makes the command exit 1. The expected values are data, in `crates/agora-check/floor.json`.
 
 | Check | Level | Looks for |
@@ -263,6 +264,13 @@ makes the command exit 1. The expected values are data, in `crates/agora-check/f
 
 A format finding counts for a selection when a selected repository holds one of the crates it
 names; a format that names none counts everywhere.
+
+**The `stale` rule** warns and never fails: it is a question for a person. Two Git calls per
+repository find the commit that last wrote each crate's `description` and the first paragraph of
+the crate's `//!` comment at that commit. The rule names the crate when today's paragraph has two
+or more words that neither the old paragraph nor the description has, and lists them. Rewording
+the description answers it. A shallow clone holds no older comment, so the rule is silent there.
+Measured on 66 crates (2026-12-23): it named 8, of which 5 were out of date.
 
 The `files` source reads the facts `floor` needs: `files.present`, `files.workflows`,
 `files.toolchain` and `files.resolver`. It reads only names and two small files.

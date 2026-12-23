@@ -9,6 +9,7 @@ mod formats;
 mod history;
 mod safety;
 mod sessions;
+mod stale;
 
 /// A folder of its own for one test.
 fn scratch(name: &str) -> PathBuf {
