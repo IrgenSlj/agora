@@ -31,6 +31,10 @@ publish, including relative source filenames. Local roots, branches and heads st
 `agora check --policy home` to treat the house floor and preferred licence as guidance.
 Architecture and privacy failures still block a check. Both outputs identify the policy used.
 
+`agora check` also asks about a crate whose opening comment gained words that its description
+lacks. It reads each repository's Git history for this. The question is a warning and never fails
+the check: reword the description, or the comment. See [the `stale` rule](architecture.md#checks).
+
 `agora check` also runs the privacy checks over each repository's tracked files: tracked labs,
 private paths (a repository's optional `"private_paths"`), environment and credential files,
 missing ignore rules, and the home path, Git email or private keys in tracked text. Findings are

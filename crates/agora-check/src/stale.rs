@@ -6,7 +6,7 @@
 use crate::short;
 use agora_model::{Finding, Level, NodeId};
 
-/// Fewer new words than this are a rewording. Measured on 66 crates: of the 8 this names, 5 were
+/// Fewer new words than this are a rewording. Measured on 65 crates: of the 8 this names, 5 were
 /// out of date; naming one new word adds 3 more, of which 1 was.
 const ENOUGH: usize = 2;
 /// How many of the words a finding shows.

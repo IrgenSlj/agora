@@ -56,7 +56,7 @@ one workspace, no agent records, no service. Contracts: [factory](docs/factory.m
 product session starts with `agora diff` and `agora brief REPO --advance`, then reports whether
 the brief helped. **Dropped** (2026-12-22): E25, the `rules` sketch, since no repository's shared
 rules differed from agora's for longer than 50 minutes in six days; E15, gears on the map, since
-none of the 66 crates is at gear 2.
+none of the crates is at gear 2.
 
 ### Engine lane
 
@@ -178,7 +178,7 @@ dependency.
 One line per step, newest first. Git holds the detail.
 
 - **Outgrown descriptions.** `agora check` gains the rule `stale`: a crate whose opening comment
-  gained words that its description lacks gets a question, never a failure. It named 8 of 66
+  gained words that its description lacks gets a question, never a failure. It named 8 of 65
   crates, 5 of them rightly. The check takes 0.6 s instead of 0.5.
 - **S24. Tool cards on a small model** (sketch, kept). Better words, one rule and code that finds
   the day took one local model from 30 to 48 right answers of 60, and a second from 41 to 51.

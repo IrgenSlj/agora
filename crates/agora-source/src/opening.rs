@@ -73,6 +73,8 @@ fn descriptions_written(root: &Path) -> Result<BTreeMap<String, String>, SourceE
         "core.quotePath=false",
         "log",
         "-G^description *=",
+        // Without this, a description reworded while merging is not seen.
+        "--cc",
         "--no-renames",
         "--no-ext-diff",
         "--no-textconv",
@@ -225,6 +227,29 @@ mod tests {
         };
         assert_eq!(found, [a("a")]);
         assert_eq!(inside, [a("")]);
+    }
+
+    #[test]
+    fn a_description_reworded_while_merging_counts() {
+        let dir = std::env::temp_dir().join(format!("agora-opening-merge-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
+        sh(&dir, &["init", "-q", "-b", "main"]);
+        write(&dir, "Cargo.toml", "[package]\ndescription = \"One\"\n");
+        write(&dir, "src/lib.rs", "//! One.\n");
+        commit(&dir);
+        sh(&dir, &["checkout", "-q", "-b", "side"]);
+        write(&dir, "note", "x\n");
+        commit(&dir);
+        sh(&dir, &["checkout", "-q", "main"]);
+        write(&dir, "src/lib.rs", "//! Two.\n");
+        commit(&dir);
+        sh(&dir, &["merge", "-q", "--no-commit", "side"]);
+        write(&dir, "Cargo.toml", "[package]\ndescription = \"Two\"\n");
+        commit(&dir);
+        let found = openings(&dir, &["."]).expect("reads");
+        fs::remove_dir_all(&dir).expect("cleanup");
+        assert_eq!(found[0].then, "Two.");
     }
 
     #[test]

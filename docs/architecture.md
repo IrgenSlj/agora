@@ -269,8 +269,9 @@ names; a format that names none counts everywhere.
 repository find the commit that last wrote each crate's `description` and the first paragraph of
 the crate's `//!` comment at that commit. The rule names the crate when today's paragraph has two
 or more words that neither the old paragraph nor the description has, and lists them. Rewording
-the description answers it. A shallow clone holds no older comment, so the rule is silent there.
-Measured on 66 crates (2026-12-23): it named 8, of which 5 were out of date.
+the description answers it. A shallow clone holds no older comment, so the rule is silent
+there. Moving a crate counts as writing its description.
+Measured on 65 crates (2026-12-23): it named 8, of which 5 were out of date.
 
 The `files` source reads the facts `floor` needs: `files.present`, `files.workflows`,
 `files.toolchain` and `files.resolver`. It reads only names and two small files.
