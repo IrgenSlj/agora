@@ -52,7 +52,7 @@ Take the first open step in a lane and read only the section it links. Solo use 
 one workspace, no agent records, no service. Contracts: [factory](docs/factory.md),
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
-**Running.** S22's sketch ([Later](#later)), and the hook trial: from 12-22 to 12-29 every
+**Running.** The hook trial: from 12-22 to 12-29 every
 product session starts with `agora diff` and `agora brief REPO --advance`, then reports whether
 the brief helped. **Dropped** (2026-12-22): E25, the `rules` sketch, since no repository's shared
 rules differed from agora's for longer than 50 minutes in six days; E15, gears on the map, since
@@ -67,6 +67,9 @@ none of the 66 crates is at gear 2.
   next changed.
 
 ### Screen lane
+
+**Paused** (the owner, 2026-12-23): the owner is adjusting the drawings, so no step here or in
+the sketches `anatomy`, `templates` and S22 starts before their word.
 
 The neon theme and both audiences carry through every new view. Project public data before
 computing geometry. See [the presentation trial](docs/presentations.md#acceptance-trial).
@@ -111,7 +114,7 @@ Each starts when a step needs it; the written contracts stay in `docs/factory.md
 - **E16. Experiments** (gear 1): a change to how agents work is a commit to the rules file;
   Agora compares the periods before and after on one metric (tokens per green step, red pushes,
   steps per active hour), with the spread, never one ratio. It reruns nothing.
-- **S22. One camera** (gear 1, running; the owner, 2026-12-22). The cube's four
+- **S22. One camera** (gear 1, paused; the owner, 2026-12-22). The cube's four
   fixed views become one camera (yaw, pitch, zoom, pan) in `agora-layout`, with today's views as
   its presets. The same Rust runs twice: the command draws stills from any camera, and the page
   runs it compiled for the browser so the visitor can orbit, pan and zoom on phone, tablet and
