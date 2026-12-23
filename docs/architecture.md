@@ -41,9 +41,9 @@ sources → facts → log → graph → checks → views → commands
 | 0 | `agora-golden` | golden files for tests: compare, or bless and print a line diff; a dev-dependency only |
 | 0 | `agora-lex` | the Rust lexer: tokens with exact text and line, shared by sources and the duplicate finder |
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
-| 2 | `agora-source` | the `Source` trait; `git`, `cargo`, `files`, `remote` and `rust` (files and public items) modules; `sessions`, the agent session reader, which also times local checks on request; `touched`, the tests and goldens a change edits; `ci`, CI runs read through `gh` only when a command asks |
+| 2 | `agora-source` | the `Source` trait; `git`, `cargo`, `files`, `remote` and `rust` (files and public items) modules; `sessions`, the agent session reader, which also times local checks on request; `touched`, the tests and goldens a change edits; `opening`, how each crate's source opens now and opened before; `ci`, CI runs read through `gh` only when a command asks |
 | 3 | `agora-graph` | the graph and its queries; formats; the catalogue and the library of public items |
-| 3 | `agora-check` | the `Check` trait, the six graph checks and the privacy rules |
+| 3 | `agora-check` | the `Check` trait, the six graph checks, the privacy rules and the `stale` rule |
 | 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |
 | 3 | `agora-work` | sums over how the work goes: check and CI records into rows, and the practice rules; no I/O |
 | 4 | `agora-log` | the hash-chained log of scans and saved brief positions |
@@ -89,7 +89,7 @@ Planned on this split:
 - **Refresh by Git.** One `git ls-tree` per repository gives every crate's tree hash; a crate
   whose hash is unchanged keeps its facts. Not needed at today's scale.
 - **Deltas for agents.** An agent gets what changed for it, under a fixed cap, never an
-  overview: the whole map as JSON is about 184,000 tokens.
+  overview: the whole map as JSON is about 257,000 tokens (2026-12-23).
 - **Pull first, push later.** A session pulls its brief when it starts, through its tool's
   start hook or one line in `AGENTS.md`. Pushing into a running session waits for steer mode
   and a stable way to do it.
@@ -269,9 +269,9 @@ names; a format that names none counts everywhere.
 repository find the commit that last wrote each crate's `description` and the first paragraph of
 the crate's `//!` comment at that commit. The rule names the crate when today's paragraph has two
 or more words that neither the old paragraph nor the description has, and lists them. Rewording
-the description answers it. A shallow clone holds no older comment, so the rule is silent
-there. Moving a crate counts as writing its description.
-Measured on 65 crates (2026-12-23): it named 8, of which 5 were out of date.
+the description answers it. A shallow clone holds no older comment, so the rule is silent there.
+Moving a crate counts as writing its description. Measured on 65 crates (2026-12-23): it named 8,
+of which 5 were out of date.
 
 The `files` source reads the facts `floor` needs: `files.present`, `files.workflows`,
 `files.toolchain` and `files.resolver`. It reads only names and two small files.

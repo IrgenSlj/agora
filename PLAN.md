@@ -52,9 +52,9 @@ Take the first open step in a lane and read only the section it links. Solo use 
 one workspace, no agent records, no service. Contracts: [factory](docs/factory.md),
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
-**Running.** The hook trial: from 12-22 to 12-29 every
-product session starts with `agora diff` and `agora brief REPO --advance`, then reports whether
-the brief helped. **Dropped** (2026-12-22): E25, the `rules` sketch, since no repository's shared
+**Running.** The hook trial, 12-22 to 12-29: sessions here, in Confustudio and in Ludwig start
+with `agora diff` and `agora brief REPO --advance`, then report whether the brief helped. JuneAI
+has no such hook yet. **Dropped** (2026-12-22): E25, the `rules` sketch, since no repository's shared
 rules differed from agora's for longer than 50 minutes in six days; E15, gears on the map, since
 none of the crates is at gear 2.
 
