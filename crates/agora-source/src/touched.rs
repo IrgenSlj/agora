@@ -311,16 +311,16 @@ pub fn test_fns(text: &str, whole: bool) -> Vec<TestFn> {
     out
 }
 
-fn bare(name: &str) -> &str {
+pub(crate) fn bare(name: &str) -> &str {
     name.strip_prefix("r#").unwrap_or(name)
 }
 
-fn punct(t: Option<&Token<'_>>, text: &str) -> bool {
+pub(crate) fn punct(t: Option<&Token<'_>>, text: &str) -> bool {
     t.is_some_and(|t| t.kind == Kind::Punct && t.text == text)
 }
 
 /// The index of the `]` that closes the `[` at `open`, or the end.
-fn closing(toks: &[Token<'_>], open: usize) -> usize {
+pub(crate) fn closing(toks: &[Token<'_>], open: usize) -> usize {
     let mut depth = 0usize;
     for (k, t) in toks.iter().enumerate().skip(open) {
         if punct(Some(t), "[") {
@@ -337,7 +337,7 @@ fn closing(toks: &[Token<'_>], open: usize) -> usize {
 
 /// Whether an attribute's tokens mark a test (its path ends in `test`), and whether they
 /// are `cfg(test)` or a `cfg` that needs `test` without `not`.
-fn attribute(body: &[Token<'_>]) -> (bool, bool) {
+pub(crate) fn attribute(body: &[Token<'_>]) -> (bool, bool) {
     let path: Vec<&str> = body
         .iter()
         .take_while(|t| t.kind == Kind::Ident || punct(Some(t), ":"))

@@ -49,7 +49,8 @@ The reader skips links below the configured root, including linked parent folder
 with nothing to read says `unknown`. Nothing is built or run. Each private
 `agora diff` keeps the answers in the log as `practice.RULE` on the repository (`fix 23` carries
 the count for the rules that count, such as `test-files`), so the brief names a rule that moved:
-`practice file-size fix 23→fix 21`.
+`practice file-size fix 23→fix 21`. The counts of `agora health` are kept beside them as
+`health.RULE`, so a brief also says `health long-functions 57→58`: you made one more.
 
 ## Practice command contract
 

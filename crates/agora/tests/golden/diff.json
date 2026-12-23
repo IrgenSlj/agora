@@ -384,6 +384,62 @@
     {
       "v": 1,
       "subject": "repo:fx",
+      "key": "health.broken-links",
+      "value": "0",
+      "source": "health",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "health.debug-only",
+      "value": "0",
+      "source": "health",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "health.ignored-tests",
+      "value": "0",
+      "source": "health",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "health.long-functions",
+      "value": "0",
+      "source": "health",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "health.long-tests",
+      "value": "0",
+      "source": "health",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "health.no-done-when",
+      "value": "0",
+      "source": "health",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
+      "key": "health.unused",
+      "value": "1",
+      "source": "health",
+      "at": "<varies>"
+    },
+    {
+      "v": 1,
+      "subject": "repo:fx",
       "key": "practice.ci-advice",
       "value": "ok",
       "source": "practice",

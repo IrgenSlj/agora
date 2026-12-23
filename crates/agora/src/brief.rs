@@ -33,8 +33,8 @@ const COUNTED: [&str; 8] = [
     "cargo.manifest_dir",
 ];
 const USES: [&str; 3] = ["cargo.uses", "cargo.uses_git", "cargo.uses_path"];
-/// The repository keys `diff` adds for each practice rule.
-const PRACTICE: &str = "practice.";
+/// The repository keys `diff` adds for each rule of a command that judges a repository.
+const JUDGES: [&str; 2] = ["practice.", "health."];
 
 #[derive(Default)]
 pub(crate) struct Options {
@@ -251,22 +251,28 @@ fn repo_summary(old: Option<&Keys>, new: Option<&Keys>) -> String {
         .collect();
     for key in keys {
         let running = key.starts_with("git.") || key == "cargo.packages";
-        let own = key.starts_with(PRACTICE);
+        let own = JUDGES.iter().any(|judge| key.starts_with(judge));
         if !running && !own && members(old, &[key]) != members(new, &[key]) {
             parts.push(tail(key));
         }
     }
-    parts.extend(practice(old, new));
+    parts.extend(
+        JUDGES
+            .iter()
+            .filter_map(|judge| answers_moved(judge, old, new)),
+    );
     parts.join(", ")
 }
 
-/// The practice answers that moved, `rule fix→ok`; a first reading says only how many to fix.
-fn practice(old: Option<&Keys>, new: Option<&Keys>) -> Option<String> {
+/// The answers of one judge that moved, `rule fix→ok`; a first reading says only how many need a
+/// look.
+fn answers_moved(judge: &str, old: Option<&Keys>, new: Option<&Keys>) -> Option<String> {
+    let name = judge.trim_end_matches('.');
     let answers = |keys: Option<&Keys>| -> BTreeMap<String, String> {
         keys.into_iter()
             .flat_map(|k| k.keys())
             .filter_map(|key| {
-                let rule = key.strip_prefix(PRACTICE)?;
+                let rule = key.strip_prefix(judge)?;
                 let value = members(keys, &[*key]).into_iter().next()?;
                 Some((rule.to_owned(), value))
             })
@@ -277,8 +283,9 @@ fn practice(old: Option<&Keys>, new: Option<&Keys>) -> Option<String> {
         return None;
     }
     if a.is_empty() {
-        let fix = b.values().filter(|v| v.starts_with("fix")).count();
-        return Some(format!("practice read, {fix} to fix"));
+        let fine = |v: &&String| matches!(v.as_str(), "ok" | "unknown" | "0");
+        let fix = b.values().filter(|v| !fine(v)).count();
+        return Some(format!("{name} read, {fix} to fix"));
     }
     let rules: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
     let moved: Vec<String> = rules
@@ -291,7 +298,7 @@ fn practice(old: Option<&Keys>, new: Option<&Keys>) -> Option<String> {
             format!("{rule} {}→{}", side(&a), side(&b))
         })
         .collect();
-    Some(format!("practice {}", moved.join(", ")))
+    Some(format!("{name} {}", moved.join(", ")))
 }
 
 /// One repository's changes: its own summary and its crates, largest change first.

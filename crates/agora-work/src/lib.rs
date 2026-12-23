@@ -4,5 +4,6 @@
 //! the architecture).
 #![forbid(unsafe_code)]
 
+pub mod health;
 pub mod practice;
 pub mod speed;

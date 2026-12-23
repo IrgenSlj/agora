@@ -12,6 +12,7 @@ mod draw_cmd;
 mod dupes_cmd;
 mod find_cmd;
 mod formats;
+mod health_cmd;
 mod impact_cmd;
 mod log_cmd;
 mod practice;
@@ -52,6 +53,9 @@ commands:
                    who depends on a crate and which packages to test
   practice [--json] [REPO...]
                    build, test and session habits in the selected repositories
+  health [--json] [--full] [REPO...]
+                   what to look at first: checks release builds skip, long
+                   functions, unused public items, broken links and more
   sweep RULE [REPO...]
                    print private instructions for repositories that need a fix
   draw [--local | --public] [--spend] [--slides | --cube [--view SPEC] | --tabs] [-o FILE]
@@ -144,7 +148,7 @@ enum Run {
 /// words after it and what it reads. Any other name runs `agora-<name>` from
 /// PATH. `draft` is hidden: it holds work in the develop gear. The nameless
 /// row is the home view.
-const COMMANDS: [Command<Run>; 20] = [
+const COMMANDS: [Command<Run>; 21] = [
     Command::new(
         "brief",
         &[Flag::Since, Flag::Through, Flag::Full, Flag::Advance],
@@ -172,6 +176,12 @@ const COMMANDS: [Command<Run>; 20] = [
             },
             practice::run,
         ),
+    ),
+    Command::new(
+        "health",
+        &[Flag::Json, Flag::Full],
+        Words::Any,
+        Run::Config(health_cmd::run),
     ),
     Command::new(
         "sweep",
@@ -763,18 +773,24 @@ fn show(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     })
 }
 
-/// A private entry also keeps each repository's practice answers, so a rule that moved shows.
+/// A private entry also keeps each repository's practice and health answers, so one that
+/// moved shows.
 fn diff(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     let (facts, repos) = if args.public {
         let public = &s.config.public;
         (catalogue_cmd::facts(&scan.graph, public), public.len())
     } else {
         let at = now_rfc3339();
-        let answers = practice::answers(&scan);
+        let (answers, health) = std::thread::scope(|scope| {
+            let health = scope.spawn(|| health_cmd::facts(&scan.repos, &at));
+            let answers = practice::answers(&scan);
+            (answers, health.join().expect("the rules do not panic"))
+        });
         let mut facts = scan.facts;
         for (repo, findings) in &answers {
             facts.extend(agora_work::practice::facts(repo, findings, &at));
         }
+        facts.extend(health);
         (facts, scan.repos.len())
     };
     let path = s.history.path(args.public).map_err(Failure::Error)?;

@@ -733,12 +733,14 @@ fn a_draft_refuses_an_unknown_key_a_small_budget_and_a_wrong_shape() {
 }
 
 #[test]
-fn practice_and_sweep_pin_their_reports() {
+fn practice_health_and_sweep_pin_their_reports() {
     let help = text(&agora(&["help"]).stdout);
     assert!(help.contains("practice [--json] [REPO...]"));
     assert!(help.contains("sweep RULE [REPO...]"));
     for (name, args) in [
         ("practice.txt", &["practice", "fx"][..]),
+        ("health.txt", &["health", "fx"][..]),
+        ("health.json", &["health", "--json"][..]),
         ("practice.json", &["practice", "--json"][..]),
         ("sweep.txt", &["sweep", "ci-pins", "fx"][..]),
     ] {
@@ -751,6 +753,7 @@ fn practice_and_sweep_pin_their_reports() {
     assert!(text(&fix.stdout).contains("Done when `agora practice fx` says dev-debug ok"));
     for args in [
         &["practice", "--public"][..],
+        &["health", "absent"],
         &["practice", "absent"],
         &["sweep"],
         &["sweep", "unknown"],

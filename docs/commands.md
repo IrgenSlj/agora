@@ -113,6 +113,12 @@ Only enable this for workspaces whose full inventory may be shared.
   "font": "~/fonts/YourFont.woff2" }
 ```
 
+`agora health [REPO...]` says what a careful reviewer looks at first: checks that only debug
+builds make, functions over 100 lines, public items no shipped code names, tests over 80 lines or
+ignored without a reason, broken links between tracked pages, and plan steps without a "done
+when". It reads tracked files only and compares names, not types, so an "unused" item is a
+question, not a verdict. `--full` lists every place.
+
 `agora practice [REPO...]` checks [thirteen rules](practice.md#the-rules-practice-reads).
 Use `agora practice --json` for names, states and counts. Text reports can include filenames.
 `agora sweep RULE [REPO...]` prints private prompts that can contain local paths. Neither

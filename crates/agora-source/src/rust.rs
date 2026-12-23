@@ -122,7 +122,11 @@ fn declared(toks: &[Token<'_>], mut at: usize, in_impl: bool) -> Option<(&'stati
 /// left out, as are `pub use`, struct fields, `const _` and macros. A `fn` inside an
 /// `impl` block is a method.
 pub fn items(text: &str) -> Vec<Item> {
-    let toks = tokens(text);
+    items_of(&tokens(text))
+}
+
+/// [`items`] of a file already cut into tokens.
+pub(crate) fn items_of(toks: &[Token<'_>]) -> Vec<Item> {
     let mut out = Vec::new();
     let mut blocks: Vec<bool> = Vec::new();
     let mut impl_next = false;
@@ -148,7 +152,7 @@ pub fn items(text: &str) -> Vec<Item> {
                     continue;
                 }
                 let in_impl = blocks.last().copied().unwrap_or(false);
-                let Some((kind, at)) = declared(&toks, i + 1, in_impl) else {
+                let Some((kind, at)) = declared(toks, i + 1, in_impl) else {
                     continue;
                 };
                 let Some(name) = toks.get(at).filter(|n| n.kind == Kind::Ident) else {

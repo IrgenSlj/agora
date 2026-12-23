@@ -79,6 +79,13 @@ repository and their messages give counts and remedies. They omit matching text 
 - `checks` pairs each `repo` with a suggested `run` command for the target, users and possible
   users still on the map. These commands do not change Git pins or select optional features.
 
+## `agora health --json [REPO...]` (v 1)
+
+`repos` lists the selected repositories in configuration order. Each has its `name`, its
+`tests` counted by place (`beside` the code, in an `own_file` inside `src`, in a `tests`
+`folder`) and `rules` in the order of the page. A rule has every one of its `places`, worst
+first: a repository-relative `path`, a `line` and `what` is there. Treat the report as private.
+
 ## `agora practice --json [REPO...]` (v 1)
 
 `repos` lists the selected repositories in configuration order. Each has a configured `name`

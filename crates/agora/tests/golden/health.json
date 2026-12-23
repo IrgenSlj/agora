@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "repos": [
+    {
+      "name": "fx",
+      "tests": {
+        "beside": 0,
+        "own_file": 0,
+        "folder": 0
+      },
+      "rules": [
+        {
+          "rule": "debug-only",
+          "places": []
+        },
+        {
+          "rule": "long-functions",
+          "places": []
+        },
+        {
+          "rule": "unused",
+          "places": [
+            {
+              "path": "alpha/src/lib.rs",
+              "line": 4,
+              "what": "hello"
+            }
+          ]
+        },
+        {
+          "rule": "long-tests",
+          "places": []
+        },
+        {
+          "rule": "ignored-tests",
+          "places": []
+        },
+        {
+          "rule": "broken-links",
+          "places": []
+        },
+        {
+          "rule": "no-done-when",
+          "places": []
+        }
+      ]
+    }
+  ]
+}

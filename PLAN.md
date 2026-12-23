@@ -60,26 +60,14 @@ brief, so better words there come before new commands for agents.
 
 ### Engine lane, in order
 
-E41 and E42 come from the review of 2026-12-23: the faults were reproduced, the sizes
-measured, and each line of the health page was first counted by hand in four repositories.
+E41 and E42b come from the review of 2026-12-23.
 
-1. **E42. One health page per repository** (gear 2; the owner's first pick). `agora health REPO`
-   answers "what would a careful reviewer look at first?" on one screen, worst first:
-   - *from the source, each time:* public items no product code uses; functions over 100 lines;
-     checks that run in debug builds only; tests by place, test programs, tests over 80 lines;
-     files near the size limit; broken links between tracked pages; plan rows without a "done
-     when";
-   - *from the last saved results, with their age:* the slowest tests, the rebuild time after one
-     edit, the last full run and the last CI run on all systems. Agora runs nothing in the
-     repository: `scripts/measure.sh` saves them;
-   - *disk:* the size of `target/` and of the private lab.
-
-   It repeats no other command: `practice` judges settings and `sweep` writes the prompt to fix
-   them, `check` judges structure, `speed` shows days, `dupes` shows copies. Health gives one line
-   for each, with the command to type. *Done when* it finds, in the four repositories at the
-   review's commits, what the review found by hand; each line names a file and a line; and its two
-   worst lines stand in the brief, which is what an agent reads. A new module per source
-   (`agora-check` for the counts, `agora-work` for the results), nothing in `main.rs` but its row.
+1. **E42b. What the last runs say, on the health page** (gear 2). `agora health` reads the source
+   and the pages; a second part shows the last saved results with their age: the slowest tests,
+   the rebuild time after one edit, the last full run, the last CI run on all systems, the size
+   of `target/` and of the lab. Agora runs nothing in the repository: `scripts/measure.sh` saves
+   them. *Done when* a run on one system that failed while pushes were green stands on the page
+   (June, 2026-12-23: red for eleven hours), and each number names the file or run it came from.
 2. **E41. History without line numbers** (gear 3). Every edit moves the line of each public item
    below it. Of the text the log stored for 181 changed item lists, 83% was line numbers (650 KB
    against 110), and 42 of the lists had no other change. The log is 3.6 MB after 38 entries, and
@@ -91,7 +79,8 @@ measured, and each line of the health page was first counted by hand in four rep
    the contract is [the session side](docs/architecture.md#the-session-side). `speed` and
    `practice` have moved. Open, each when next changed: `sessions`, `spend`, `sweep`, `touched`,
    and by the same rule `brief` (850 lines) and `impact` (781). Before another command arrives,
-   the JSON of `status` and `map` leaves `main.rs`, which is at 958 of 1,000 lines.
+   the JSON of `status` and `map` leaves `main.rs`, which is at 974 of 1,000 lines. *Done when* no
+   command file holds a sum or a layout.
 
 ### Screen lane
 
