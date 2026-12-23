@@ -1,6 +1,7 @@
 //! Reads where a repository is published, so a Git dependency can be matched to it.
 
-use crate::{RepoConfig, Source, SourceError, failed, run};
+use crate::start::{ask, failed};
+use crate::{RepoConfig, Source, SourceError};
 use agora_model::{Fact, json, now_rfc3339};
 
 /// The remote source: one fact, the address of the remote named `origin`.
@@ -16,7 +17,7 @@ impl Source for Remote {
         if !repo.path.join(".git").exists() {
             return Ok(Vec::new());
         }
-        let ran = run("git", &["config", "--get", "remote.origin.url"], &repo.path)?;
+        let ran = ask(&repo.path, &["config", "--get", "remote.origin.url"])?;
         // Git says nothing when the key is not set, and says why when it fails.
         if !ran.ok && !ran.stderr.trim().is_empty() {
             return Err(failed("git config", &ran));

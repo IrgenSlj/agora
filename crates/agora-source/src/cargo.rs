@@ -1,6 +1,7 @@
 //! Reads the crates of a Cargo workspace with `cargo metadata`, offline and locked.
 
-use crate::{RepoConfig, Source, SourceError, failed, present, remote, run, rust, source_text};
+use crate::start::{failed, run};
+use crate::{RepoConfig, Source, SourceError, present, remote, rust, source_text};
 use agora_model::agora_json::{self, Object};
 use agora_model::{Fact, Value, Vocab, json, now_rfc3339};
 use std::collections::BTreeMap;

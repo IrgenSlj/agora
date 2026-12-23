@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 mod commands;
 mod formats;
+mod git;
 mod history;
 mod safety;
 mod sessions;

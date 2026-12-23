@@ -7,7 +7,8 @@
 //! `tests.rs` or in a file that opens with `#![cfg(test)]`. A golden is a file under a folder
 //! named `golden`. New tests and goldens are not listed: only those the base already had.
 
-use crate::{SourceError, failed, run};
+use crate::SourceError;
+use crate::start::{ask, ask_of_files, failed};
 use agora_lex::{Kind, Token, tokens};
 use std::path::Path;
 
@@ -56,11 +57,7 @@ enum Change {
 
 /// The tests, helpers and goldens in `dir` that the working tree changed since `base`.
 pub fn touched(dir: &Path, base: &str) -> Result<Vec<Touch>, SourceError> {
-    let git = |args: &[&str]| {
-        let mut full = vec!["--no-optional-locks"];
-        full.extend_from_slice(args);
-        run("git", &full, dir)
-    };
+    let git = |args: &[&str]| ask(dir, args);
     // Never an option: git would read `--output=FILE` as one, and write.
     if base.starts_with('-') {
         return Err(SourceError::Failed(format!("{base} is not a commit")));
@@ -75,7 +72,11 @@ pub fn touched(dir: &Path, base: &str) -> Result<Vec<Touch>, SourceError> {
         return Err(SourceError::Failed(format!("{base} is not a commit here")));
     }
     let base = known.stdout.trim();
-    let diff = git(&["diff", "--name-status", "-z", "--find-renames", base, "--"])?;
+    let diff = ask_of_files(
+        dir,
+        "diff",
+        &["--name-status", "-z", "--find-renames", base, "--"],
+    )?;
     if !diff.ok {
         return Err(failed("git diff", &diff));
     }

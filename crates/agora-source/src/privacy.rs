@@ -1,7 +1,8 @@
 //! Git path evidence for the privacy check. Never opens tracked contents.
+use crate::start::git;
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 /// An ephemeral inventory of a Git root.
 pub struct Inventory {
@@ -9,20 +10,6 @@ pub struct Inventory {
     pub tracked: Vec<u8>,
     /// Number of required private roots that Git does not ignore.
     pub unignored: usize,
-}
-
-fn git(root: &Path) -> Command {
-    let mut cmd = Command::new("git");
-    cmd.current_dir(root).arg("--no-optional-locks");
-    for key in [
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_INDEX_FILE",
-        "GIT_COMMON_DIR",
-    ] {
-        cmd.env_remove(key);
-    }
-    cmd
 }
 
 /// Read paths and check ignore coverage at a mapped Git root. Other folders have no index.

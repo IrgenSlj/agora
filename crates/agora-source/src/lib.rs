@@ -11,12 +11,12 @@ pub mod privacy;
 pub mod remote;
 pub mod rust;
 pub mod sessions;
+mod start;
 pub mod touched;
 
 use agora_model::Fact;
 use std::fmt;
 use std::path::PathBuf;
-use std::process::Command;
 
 /// A repository to scan.
 #[derive(Clone, Debug)]
@@ -109,46 +109,4 @@ pub(crate) fn source_text(path: &std::path::Path) -> Result<Option<String>, Sour
         message: e.to_string(),
     })?;
     Ok(String::from_utf8(bytes).ok())
-}
-
-/// The first line a failed program wrote to its error output.
-pub(crate) fn failed(program: &str, ran: &Ran) -> SourceError {
-    let line = ran.stderr.lines().find(|l| !l.trim().is_empty());
-    SourceError::Failed(line.map_or_else(|| format!("{program} failed"), str::to_string))
-}
-
-/// What a finished program left behind.
-pub(crate) struct Ran {
-    pub ok: bool,
-    pub stdout: String,
-    pub stderr: String,
-}
-
-#[cfg(test)]
-thread_local! {
-    /// Programs this thread has started, for the tests that pin a count.
-    pub(crate) static STARTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-/// Runs a program in a directory.
-pub(crate) fn run(
-    program: &'static str,
-    args: &[&str],
-    dir: &std::path::Path,
-) -> Result<Ran, SourceError> {
-    #[cfg(test)]
-    STARTED.with(|n| n.set(n.get() + 1));
-    let out = Command::new(program)
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .map_err(|e| SourceError::Spawn {
-            program,
-            message: e.to_string(),
-        })?;
-    Ok(Ran {
-        ok: out.status.success(),
-        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-    })
 }

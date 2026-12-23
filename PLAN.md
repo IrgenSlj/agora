@@ -60,7 +60,7 @@ brief, so better words there come before new commands for agents.
 
 ### Engine lane, in order
 
-E40, E41 and E42 come from the review of 2026-12-23: the faults were reproduced, the sizes
+E41 and E42 come from the review of 2026-12-23: the faults were reproduced, the sizes
 measured, and each line of the health page was first counted by hand in four repositories.
 
 1. **E42. One health page per repository** (gear 2; the owner's first pick). `agora health REPO`
@@ -80,21 +80,13 @@ measured, and each line of the health page was first counted by hand in four rep
    review's commits, what the review found by hand; each line names a file and a line; and its two
    worst lines stand in the brief, which is what an agent reads. A new module per source
    (`agora-check` for the counts, `agora-work` for the results), nothing in `main.rs` but its row.
-2. **E40. One way to start Git** (gear 3). Five modules start Git; only `privacy` clears the
-   variables a Git hook sets. *Fault 1:* inside a Git hook, `agora diff` reads the hook's
-   repository in place of each mapped one. It logged branch and head as removed and a foreign
-   address as added, from a scan that called itself complete. *Fault 2:* `agora status` starts
-   the program a mapped repository's own Git settings name (`core.fsmonitor`). *Done when* one
-   function in `agora-source` starts Git, clears those variables and turns such settings off; a
-   folder with `.git` that Git does not take for a work tree is an error; and a test for each
-   fault failed first.
-3. **E41. History without line numbers** (gear 3). Every edit moves the line of each public item
+2. **E41. History without line numbers** (gear 3). Every edit moves the line of each public item
    below it. Of the text the log stored for 181 changed item lists, 83% was line numbers (650 KB
    against 110), and 42 of the lists had no other change. The log is 3.6 MB after 38 entries, and
    each `brief` and `diff` opens it (0.18 s). *Done when* a commit that only moves code adds no
    item change, old entries still verify, `find` keeps its lines (it reads the live scan), and the
    commit gives the size per entry before and after.
-4. **E38. Commands only read and print** (gear 2; the owner, 2026-12-22, for the session side).
+3. **E38. Commands only read and print** (gear 2; the owner, 2026-12-22, for the session side).
    Sums go to a crate on layer 3, text to `agora-term`, and session readings never enter a log;
    the contract is [the session side](docs/architecture.md#the-session-side). `speed` and
    `practice` have moved. Open, each when next changed: `sessions`, `spend`, `sweep`, `touched`,
@@ -162,7 +154,8 @@ Grouped by whom it serves. Each starts when a step needs it; the written contrac
      pass messages through it (the owner, 2026-12-19).
 
 **People outside, before a first release**
-- **Untrusted repositories.** After E40, `cargo metadata` still follows the mapped folder's
+- **Untrusted repositories.** Git starts no program for a mapped repository's settings
+  (`crates/agora-source/src/start.rs`). `cargo metadata` still follows the mapped folder's
   toolchain file, and one with an absolute path starts the program it names (reproduced
   2026-12-23). Until that is closed, [the security note](SECURITY.md) says: map what you trust.
 - **E24. Ideas intake** (gear 2): proposals by [the written policy](CONTRIBUTING.md), text
@@ -175,7 +168,7 @@ Grouped by whom it serves. Each starts when a step needs it; the written contrac
 
 **Speed**, only when 200 ms per command starts to matter: two thirds of the scan's own time lexes
 every Rust file again, so keep each file's items by size and change time; and one
-`git status --porcelain=v2 --branch` answers four of the six git calls per repository.
+`git status --porcelain=v2 --branch` answers three of the seven git calls per repository.
 
 **Drawings** (paused with the screen lane)
 - **S22. One camera** (gear 1). The cube's four fixed views become one camera in `agora-layout`,

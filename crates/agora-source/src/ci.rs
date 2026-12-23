@@ -1,7 +1,8 @@
 //! Reads a repository's CI runs through the `gh` program, only when a command asks: scans
 //! and the log never read the network.
 
-use crate::{SourceError, failed, run};
+use crate::SourceError;
+use crate::start::{failed, run};
 use agora_model::agora_json::{self, Value};
 use agora_model::seconds;
 use std::path::Path;

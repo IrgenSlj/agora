@@ -1,10 +1,11 @@
 //! Reads how crates open now, and how each opened when its description was last written.
 
-use crate::{SourceError, failed, present, run};
+use crate::start::{ask, failed, git};
+use crate::{SourceError, present};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// The first paragraph of a crate's opening comment, at two moments.
 #[derive(Debug, PartialEq, Eq)]
@@ -68,7 +69,6 @@ pub fn openings(root: &Path, dirs: &[&str]) -> Result<Vec<Opening>, SourceError>
 /// For each manifest, the newest commit that changed a `description` line in it.
 fn descriptions_written(root: &Path) -> Result<BTreeMap<String, String>, SourceError> {
     let args = [
-        "--no-optional-locks",
         "-c",
         "core.quotePath=false",
         "log",
@@ -86,7 +86,7 @@ fn descriptions_written(root: &Path) -> Result<BTreeMap<String, String>, SourceE
         "--",
         "*Cargo.toml",
     ];
-    let ran = run("git", &args, root)?;
+    let ran = ask(root, &args)?;
     if !ran.ok {
         return Err(failed("git log", &ran));
     }
@@ -114,9 +114,8 @@ fn blobs(root: &Path, names: &[&str]) -> Result<Vec<Option<Vec<u8>>>, SourceErro
         program: "git",
         message: e.to_string(),
     };
-    let mut child = Command::new("git")
-        .args(["--no-optional-locks", "cat-file", "--batch"])
-        .current_dir(root)
+    let mut child = git(root)
+        .args(["cat-file", "--batch"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -165,6 +164,7 @@ fn paragraph(source: &[u8]) -> String {
 mod tests {
     use super::*;
     use std::fs;
+    use std::process::Command;
 
     fn sh(dir: &Path, args: &[&str]) {
         let ok = Command::new("git")
