@@ -448,7 +448,7 @@ fn privacy_text_reports_categories_without_values_and_bounds_reads() {
         .unwrap();
     let seeded = format!("{home}/private-fixture\n{address}\n{key_open}\n");
     std::fs::write(root.join("tracked.txt"), seeded.as_bytes()).unwrap();
-    let mut binary = vec![0; 513 * 1024];
+    let mut binary = vec![0; (4 << 20) + 1];
     binary.extend_from_slice(seeded.as_bytes());
     std::fs::write(root.join("binary.dat"), binary).unwrap();
     #[cfg(unix)]
@@ -474,7 +474,12 @@ fn privacy_text_reports_categories_without_values_and_bounds_reads() {
             assert!(!report.contains(value) && !err.contains(value));
         }
     }
-    std::fs::write(root.join("tracked.txt"), "z".repeat(513 * 1024)).unwrap();
+    // A big data file is read to its end; only one past the limit is not.
+    let big = format!("{}\n{seeded}", "z".repeat(3 << 20));
+    std::fs::write(root.join("tracked.txt"), big).unwrap();
+    let report = text(&run_args(&["check", "--json"]).stdout);
+    assert!(report.contains("privacy.home-path") && !report.contains("files exceeded"));
+    std::fs::write(root.join("tracked.txt"), "z".repeat((4 << 20) + 1)).unwrap();
     let report = text(&run_args(&["check", "--json"]).stdout);
     assert!(report.contains("1 files exceeded"));
     assert!(

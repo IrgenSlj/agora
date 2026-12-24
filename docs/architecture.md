@@ -286,7 +286,7 @@ The `files` source reads the facts `floor` needs: `files.present`, `files.workfl
 project, turns `floor` and `licence` into warnings; layer, privacy and incomplete-scan failures
 stay. Text and JSON name the policy used. The brief and the publishing workflow use `house`.
 
-**What the text scan covers.** Tracked working-tree files only, up to 512 KiB a file and 32 MiB
+**What the text scan covers.** Tracked working-tree files only, up to 4 MiB a file and 32 MiB
 a repository. It skips links and binary files; a read error fails the check, and a limit warns in
 `check` and blocks public exports. Staged bytes, untracked files and Git history are outside it.
 

@@ -82,7 +82,7 @@ pub fn inventory(root: &Path, private: &[String]) -> Result<Option<Inventory>, &
     }))
 }
 
-const PER_FILE: u64 = 512 * 1024;
+const PER_FILE: u64 = 4 * 1024 * 1024;
 const PER_ROOT: u64 = 32 * 1024 * 1024;
 
 /// Coverage of a bounded inspection of tracked working-tree files.
