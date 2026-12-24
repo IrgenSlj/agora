@@ -36,13 +36,6 @@ pub fn all() -> Vec<Box<dyn Check>> {
     ]
 }
 
-/// Runs every graph check in deterministic order.
-pub fn run_all(graph: &Graph, floor: &Floor) -> Vec<Finding> {
-    let mut findings = evaluate(graph, floor);
-    sort_findings(&mut findings);
-    findings
-}
-
 fn evaluate(graph: &Graph, floor: &Floor) -> Vec<Finding> {
     all()
         .iter()
@@ -299,6 +292,12 @@ mod tests {
         );
         assert_eq!(personal.fail, 1);
         assert_eq!(personal.policy, Policy::Home);
+    }
+
+    fn run_all(graph: &Graph, floor: &Floor) -> Vec<Finding> {
+        let mut findings = evaluate(graph, floor);
+        sort_findings(&mut findings);
+        findings
     }
 
     #[test]
