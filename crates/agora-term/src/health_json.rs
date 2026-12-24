@@ -4,7 +4,7 @@ use crate::health::{Ci, HealthPage};
 use agora_model::agora_json::{self, Object, Value};
 use agora_work::health::Place;
 use agora_work::measured::Measured;
-use agora_work::runs::Last;
+use agora_work::runs::{Last, Said};
 
 fn place_json(p: &Place) -> Value {
     Value::Object(
@@ -18,12 +18,19 @@ fn place_json(p: &Place) -> Value {
 /// The runs, null with no address on GitHub, or an object with the `error` that hid them.
 fn ci_json(ci: &Ci) -> Value {
     let run = |last: &Last| {
+        let (said, red) = match last.said {
+            Said::Green => ("green", 0),
+            Said::Red(n) => ("red", n),
+            Said::Cancelled => ("cancelled", 0),
+            Said::NoMachine => ("no machine", 0),
+        };
         let run = Object::new()
             .with("workflow", &last.workflow)
             .with("event", &last.event)
             .with("run", last.id)
             .with("at", agora_model::rfc3339(last.at))
-            .with("red_in_a_row", last.red)
+            .with("said", said)
+            .with("red_in_a_row", red)
             .with("last_green", last.green.map(agora_model::rfc3339));
         Value::Object(run)
     };

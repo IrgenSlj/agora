@@ -6,11 +6,12 @@ use crate::remote::address;
 use crate::start::{Ran, ask, failed, run, run_within};
 use agora_model::agora_json::{self, Value};
 use agora_model::seconds;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
 /// One CI run, its times in seconds since 1970.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CiRun {
     /// The workflow's name, as its file gives it.
     pub workflow: String,
@@ -28,6 +29,20 @@ pub struct CiRun {
     pub id: u64,
 }
 
+/// One job of a run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CiJob {
+    /// Its name, with the system it ran on when there are several.
+    pub name: String,
+    /// How it ended; empty while it runs.
+    pub conclusion: String,
+    /// It got a computer and took a step. GitHub cancels one that waited too long for a computer.
+    pub began: bool,
+}
+
+/// The jobs of some runs, by the run's number.
+pub type CiJobs = BTreeMap<u64, Vec<CiJob>>;
+
 /// What each run says of itself.
 const FIELDS: &str = "workflowName,event,status,conclusion,createdAt,startedAt,updatedAt";
 
@@ -37,8 +52,9 @@ const MOST: &str = "1000";
 /// The runs created on `since_day` (`YYYY-MM-DD`, UTC) or later, newest first.
 pub fn runs(dir: &Path, since_day: &str) -> Result<Vec<CiRun>, SourceError> {
     let created = format!(">={since_day}");
-    let which = ["--limit", MOST, "--created", &created];
-    answer(&run("gh", &args(&which, FIELDS), dir)?)
+    let list = ["run", "list", "--limit", MOST, "--created", &created];
+    let ran = run("gh", &[&list[..], &["--json", FIELDS]].concat(), dir)?;
+    parse(told(&ran)?).map_err(SourceError::Parse)
 }
 
 /// What starts a run on the main branch, each asked for on its own: a busy day of pushes would
@@ -48,43 +64,72 @@ const STARTS: [&str; 4] = ["push", "schedule", "workflow_dispatch", "workflow_ru
 /// How long the newest runs may take; they come in about two seconds.
 const LIMIT: Duration = Duration::from_secs(8);
 
-/// The newest runs on the main branch, up to a hundred for each thing that starts one. `None`
-/// when the repository has no address on GitHub, and nothing is asked then.
-pub fn latest(dir: &Path) -> Result<Option<Vec<CiRun>>, SourceError> {
+/// The repository's address on GitHub, for `--repo`: in a copy of another's repository `gh` would
+/// answer for the other's. `None` when it has none.
+fn origin(dir: &Path) -> Result<Option<String>, SourceError> {
     if !dir.join(".git").exists() {
         return Ok(None);
     }
     let origin = ask(dir, &["config", "--get", "remote.origin.url"])?;
-    if !address(&origin.stdout).is_some_and(|a| a.starts_with("github.com/")) {
+    Ok(address(&origin.stdout).filter(|a| a.starts_with("github.com/")))
+}
+
+/// The newest runs on the main branch, up to a hundred for each thing that starts one. `None`
+/// when the repository has no address on GitHub, and nothing is asked then.
+pub fn latest(dir: &Path) -> Result<Option<Vec<CiRun>>, SourceError> {
+    let Some(origin) = origin(dir)? else {
         return Ok(None);
-    }
+    };
     let head = ask(dir, &["symbolic-ref", "refs/remotes/origin/HEAD"])?;
     let branch = head.stdout.trim().strip_prefix("refs/remotes/origin/");
     let branch = branch.unwrap_or("main");
     let fields = format!("{FIELDS},databaseId");
-    let read = |start| {
-        let which = ["--limit", "100", "--branch", branch, "--event", start];
-        answer(&run_within("gh", &args(&which, &fields), dir, LIMIT)?)
-    };
-    let lists: Vec<_> = std::thread::scope(|scope| {
-        let asked = STARTS.map(|start| scope.spawn(move || read(start)));
-        let done = asked.into_iter();
-        done.map(|thread| thread.join().expect("a read does not panic"))
-            .collect()
-    });
-    let lists: Vec<Vec<CiRun>> = lists.into_iter().collect::<Result<_, _>>()?;
+    let lists = side_by_side(&STARTS, |start| {
+        let list = [
+            "run", "list", "--limit", "100", "--branch", branch, "--event", start,
+        ];
+        let args = [&list[..], &["--json", &fields, "--repo", &origin]].concat();
+        let ran = run_within("gh", &args, dir, LIMIT)?;
+        parse(told(&ran)?).map_err(SourceError::Parse)
+    })?;
     Ok(Some(lists.concat()))
 }
 
-fn args<'a>(which: &[&'a str], fields: &'a str) -> Vec<&'a str> {
-    [&["run", "list"], which, &["--json", fields]].concat()
+/// The jobs of the runs `ids`, for the few whose own word is not enough.
+pub fn jobs(dir: &Path, ids: &[u64]) -> Result<CiJobs, SourceError> {
+    let Some(origin) = origin(dir)?.filter(|_| !ids.is_empty()) else {
+        return Ok(CiJobs::new());
+    };
+    let read = side_by_side(ids, |id| {
+        let id = id.to_string();
+        let args = ["run", "view", &id, "--json", "jobs", "--repo", &origin];
+        let ran = run_within("gh", &args, dir, LIMIT)?;
+        parse_jobs(told(&ran)?).map_err(SourceError::Parse)
+    })?;
+    Ok(ids.iter().copied().zip(read).collect())
 }
 
-fn answer(ran: &Ran) -> Result<Vec<CiRun>, SourceError> {
+/// The answer to each question, all asked at once, or the first error.
+fn side_by_side<Q: Sync, A: Send>(
+    questions: &[Q],
+    ask: impl Fn(&Q) -> Result<A, SourceError> + Sync,
+) -> Result<Vec<A>, SourceError> {
+    std::thread::scope(|scope| {
+        let ask = &ask;
+        let asked = questions.iter().map(|q| scope.spawn(move || ask(q)));
+        let asked: Vec<_> = asked.collect();
+        let done = asked.into_iter();
+        done.map(|thread| thread.join().expect("a read does not panic"))
+            .collect()
+    })
+}
+
+/// What a program printed, or the error it ended with.
+fn told(ran: &Ran) -> Result<&str, SourceError> {
     if !ran.ok {
         return Err(failed("gh", ran));
     }
-    parse(&ran.stdout).map_err(SourceError::Parse)
+    Ok(&ran.stdout)
 }
 
 /// The runs in `gh run list --json` output.
@@ -116,6 +161,23 @@ fn one(v: &Value) -> Result<CiRun, String> {
         updated: time("updatedAt")?,
         id: v.get("databaseId").and_then(Value::as_u64).unwrap_or(0),
     })
+}
+
+/// The jobs in `gh run view --json jobs` output.
+pub fn parse_jobs(text: &str) -> Result<Vec<CiJob>, String> {
+    let value = agora_json::parse(text).map_err(|e| format!("gh run view: {e}"))?;
+    let jobs = value.get("jobs").and_then(Value::as_array);
+    let one = |job: &Value| {
+        let text = |key| job.get(key).and_then(Value::as_str);
+        let steps = job.get("steps").and_then(Value::as_array);
+        Some(CiJob {
+            name: text("name")?.into(),
+            conclusion: text("conclusion")?.into(),
+            began: !steps?.is_empty(),
+        })
+    };
+    let jobs = jobs.and_then(|jobs| jobs.iter().map(one).collect());
+    jobs.ok_or("gh run view: a job without a name, an end or steps".into())
 }
 
 #[cfg(test)]
@@ -151,5 +213,18 @@ mod tests {
         assert_eq!(runs.len(), 2);
         assert!(parse("{}").is_err());
         assert!(parse(r#"[{"workflowName":"x"}]"#).is_err());
+    }
+
+    #[test]
+    fn a_job_that_got_no_computer_has_no_steps() {
+        let text = r#"{"jobs":[
+          {"name":"rust (ubuntu)","conclusion":"success","steps":[{"name":"Set up job"}]},
+          {"name":"rust (macos)","conclusion":"cancelled","steps":[]}]}"#;
+        let jobs = parse_jobs(text).expect("parses");
+        let said: Vec<_> = jobs.iter().map(|j| (&*j.conclusion, j.began)).collect();
+        assert_eq!(said, [("success", true), ("cancelled", false)]);
+        assert_eq!(jobs[1].name, "rust (macos)");
+        assert!(parse_jobs("{}").is_err());
+        assert!(parse_jobs(r#"{"jobs":[{"name":"x"}]}"#).is_err());
     }
 }

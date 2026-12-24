@@ -63,8 +63,8 @@ fn repo_summary(repo: &Repo) -> String {
 pub struct BriefHead {
     /// The first line: the repository, the entries compared and the time.
     pub header: String,
-    /// CI runs that are red now, whatever changed.
-    pub red: Vec<String>,
+    /// The CI runs that are not green now, or why they were not read, whatever changed.
+    pub ci: Vec<String>,
     /// The last lines, whatever was cut.
     pub footer: Vec<String>,
     /// The command that prints this brief whole.
@@ -111,7 +111,7 @@ impl Brief {
 
     /// There is nothing to tell.
     pub fn is_empty(&self) -> bool {
-        self.head.red.is_empty()
+        self.head.ci.is_empty()
             && self.here.is_none()
             && self.uses.is_empty()
             && self.formats.is_empty()
@@ -121,7 +121,7 @@ impl Brief {
     /// The text with at most `k` crates per repository, and how many it left out.
     fn render(&self, k: usize) -> (Vec<String>, usize) {
         let mut out = vec![self.head.header.clone()];
-        out.extend(self.head.red.iter().map(|line| format!("CI red  {line}")));
+        out.extend(self.head.ci.iter().map(|line| format!("CI {line}")));
         let mut hidden = 0;
         if let Some((name, repo)) = &self.here {
             let short = |c: &str| c.strip_prefix(&format!("{name}/")).unwrap_or(c).to_owned();
@@ -436,7 +436,7 @@ mod tests {
         let brief = Brief {
             head: BriefHead {
                 header: "PRIVATE BRIEF r".into(),
-                red: Vec::new(),
+                ci: Vec::new(),
                 footer: vec!["Checks".into()],
                 replay: "agora brief r --since 1 --through 2 --full".into(),
             },

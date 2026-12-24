@@ -25,7 +25,7 @@ mod sweep;
 mod touched;
 pub use brief::{Brief, BriefHead};
 pub use find::render_find;
-pub use health::{Ci, HealthPage, red_run, render_health};
+pub use health::{Ci, HealthPage, not_green, render_health};
 pub use health_json::render_health_json;
 pub use home::render_home;
 pub use impact::{render_impact, render_impact_json};

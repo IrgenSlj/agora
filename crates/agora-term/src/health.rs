@@ -3,7 +3,7 @@
 use crate::one_line;
 use agora_work::health::{Health, RULES};
 use agora_work::measured::Measured;
-use agora_work::runs::Last;
+use agora_work::runs::{Last, Said};
 
 /// How many places of a rule the page of several repositories, or of one, names.
 const FEW: usize = 1;
@@ -72,8 +72,8 @@ pub fn render_health(all: &[HealthPage], full: bool, now: u64) -> String {
     out
 }
 
-/// A line for each red workflow, with the run to open, and one for the green ones: with `full`
-/// each by its name.
+/// A line for each workflow that is not green, with the run to open, and one for the green ones:
+/// with `full` each by its name.
 fn render_ci(ci: &Ci, full: bool, now: u64) -> String {
     let last = match ci {
         Ok(None) => return "       CI: no address on GitHub\n".into(),
@@ -83,18 +83,19 @@ fn render_ci(ci: &Ci, full: bool, now: u64) -> String {
     };
     let mut out = String::new();
     let mut green = Vec::new();
+    let mut oldest = None;
     for run in last {
-        let when = age(run.at, now);
-        if run.red == 0 {
-            green.push(format!("{} {when}", name(run)));
-            continue;
+        match not_green(run, now) {
+            Some((word, line)) => out.push_str(&format!("{word:>5}  {line}\n")),
+            None => {
+                green.push(format!("{} {}", name(run), age(run.at, now)));
+                oldest = oldest.into_iter().chain([run.at]).min();
+            }
         }
-        out.push_str(&format!("  red  {}\n", red_run(run, now)));
     }
-    let ages = last.iter().filter(|run| run.red == 0).map(|run| run.at);
     if full && !green.is_empty() {
         out.push_str(&format!("green  {} ago\n", green.join(", ")));
-    } else if let Some(oldest) = ages.min() {
+    } else if let Some(oldest) = oldest {
         let runs = match green.len() {
             1 => "1 last CI run, it ended".into(),
             n => format!("{n} last CI runs, the oldest ended"),
@@ -165,18 +166,23 @@ fn name(run: &Last) -> String {
     one_line(&format!("{} {start}", run.workflow))
 }
 
-/// A red run in one line: its age, how long it has been red and the command that opens it.
-pub fn red_run(run: &Last, now: u64) -> String {
-    let row = match run.red {
-        0 | 1 => String::new(),
-        n => format!(", {n} in a row"),
+/// A run that is not green in one line, after `red` or `none`: its age, how long it has been so
+/// or why it says nothing, and the command that opens it.
+pub fn not_green(run: &Last, now: u64) -> Option<(&'static str, String)> {
+    let (word, how) = match run.said {
+        Said::Green => return None,
+        Said::Red(0 | 1) => ("red", String::new()),
+        Said::Red(n) => ("red", format!(", {n} in a row")),
+        Said::Cancelled => ("none", ", stopped by hand or at its time limit".into()),
+        Said::NoMachine => ("none", ", GitHub had no computer free".into()),
     };
     let before = match run.green {
         Some(at) => format!("last green {} ago", age(at, now)),
         None => "no green one read".into(),
     };
     let (name, when) = (name(run), age(run.at, now));
-    format!("{name}: {when} ago{row}, {before}; gh run view {}", run.id)
+    let line = format!("{name}: {when} ago{how}, {before}; gh run view {}", run.id);
+    Some((word, line))
 }
 
 /// The time since `at` in its largest whole unit: `40m`, `11h`, `3d`.
@@ -279,24 +285,28 @@ mod tests {
     #[test]
     fn a_red_run_names_its_age_and_the_run_to_open_and_green_ones_share_a_line() {
         let hour = 3600;
-        let last = |event: &str, red, at, green| Last {
+        let last = |event: &str, said, at, green| Last {
             workflow: "check\x1b".into(),
             event: event.into(),
             id: 12,
             at,
-            red,
+            said,
             green,
         };
         let runs = Ok(Some(vec![
-            last("workflow_dispatch", 2, 10 * hour, Some(hour)),
-            last("schedule", 1, 11 * hour, None),
-            last("push", 0, 21 * hour - 300, Some(0)),
-            last("workflow_run", 0, 20 * hour, Some(0)),
+            last("workflow_dispatch", Said::Red(2), 10 * hour, Some(hour)),
+            last("schedule", Said::Red(1), 11 * hour, None),
+            last("release", Said::Cancelled, 12 * hour, Some(hour)),
+            last("tag", Said::NoMachine, 13 * hour, None),
+            last("push", Said::Green, 21 * hour - 300, Some(0)),
+            last("workflow_run", Said::Green, 20 * hour, Some(0)),
         ]));
         assert_eq!(
             render_ci(&runs, true, 21 * hour),
             "  red  check\\u{1b} by hand: 11h ago, 2 in a row, last green 20h ago; gh run view 12\n\
              \x20 red  check\\u{1b} on a timer: 10h ago, no green one read; gh run view 12\n\
+             \x20none  check\\u{1b} release: 9h ago, stopped by hand or at its time limit, last green 20h ago; gh run view 12\n\
+             \x20none  check\\u{1b} tag: 8h ago, GitHub had no computer free, no green one read; gh run view 12\n\
              green  check\\u{1b} on a push 5m, check\\u{1b} after another 1h ago\n"
         );
         let short = render_ci(&runs, false, 21 * hour);

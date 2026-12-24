@@ -3,14 +3,13 @@
 //! It compares the facts at the start with the facts at the end, so a change that came and
 //! went inside the interval does not show. It never scans and never reads a lab file.
 
-use crate::{Failure, now};
+use crate::{Failure, health_cmd::ci_of, now};
 use agora_check::{Floor, Policy, Report};
 use agora_graph::Graph;
 use agora_graph::changes::{changes, format_moves, providers};
 use agora_log::Log;
 use agora_source::RepoConfig;
-use agora_term::{Brief, BriefHead, one_line, red_run};
-use agora_work::runs::last_runs;
+use agora_term::{Brief, BriefHead, not_green, one_line};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -125,16 +124,18 @@ pub(crate) fn run(
         footer.push(format!("Local  {}", paths.join("  ")));
     }
     // A session starts with `--advance`: only then is CI worth the wait of a second or two.
-    let mut red = Vec::new();
+    let mut ci = Vec::new();
     if opt.advance {
         let now = now();
-        match agora_source::ci::latest(&repo.path) {
-            Ok(runs) => {
-                let last = last_runs(&runs.unwrap_or_default(), now);
-                let last = last.iter().filter(|run| run.red > 0);
-                red = last.map(|run| red_run(run, now)).collect();
+        match ci_of(&repo.path, now) {
+            Ok(last) => {
+                let last = last.unwrap_or_default();
+                let lines = last.iter().filter_map(|run| not_green(run, now));
+                ci = lines
+                    .map(|(word, line)| format!("{word}  {line}"))
+                    .collect();
             }
-            Err(e) => footer.push(format!("CI  cannot be read: {}", one_line(&e.to_string()))),
+            Err(e) => ci.push(format!("cannot be read: {}", one_line(&e))),
         }
     }
     let at = &entries[end - 1].at;
@@ -143,7 +144,7 @@ pub(crate) fn run(
             "PRIVATE BRIEF {name} · entries {since}→{end} · {}",
             at.get(..16).unwrap_or(at).replace('T', " ")
         ),
-        red,
+        ci,
         footer,
         replay: format!("agora brief {name} --since {since} --through {end} --full"),
     };

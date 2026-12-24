@@ -141,6 +141,8 @@ d=$(date -u +%Y-%m-%d)
 case "$*" in
   *"--branch main --event push "*) end=success id=2 ;;
   *"--event workflow_dispatch "*) end=failure id=1 ;;
+  "run view 1 "*) echo '{"jobs":[{"name":"mac","conclusion":"failure","steps":[{}]}]}'; exit ;;
+  "run view 2 "*) echo '{"jobs":[{"name":"linux","conclusion":"success","steps":[{}]}]}'; exit ;;
   *) echo '[]'; exit ;;
 esac
 printf '[{"workflowName":"check","event":"%s","status":"completed","conclusion":"%s",
@@ -193,15 +195,13 @@ fn health_shows_a_red_run_on_every_system_though_the_pushes_are_green() {
     let json = text(&json.stdout);
     assert!(json.contains(r#""red_in_a_row": 1"#), "{json}");
 
+    // Each question names the repository, so a copy of another's is not mistaken for the other.
+    let asked = std::fs::read_to_string(dir.join("asked.txt")).expect("gh was asked");
+    let named = |line: &str| line.ends_with(" --repo github.com/someone/rp");
+    assert!(asked.lines().all(named), "{asked}");
+
     // The rest of the page stands when CI cannot be read, and the command says it failed.
-    let git_only = dir.join("git-only");
-    std::fs::create_dir_all(&git_only).expect("folder");
-    let found = Command::new("which")
-        .arg("git")
-        .output()
-        .expect("which runs");
-    std::os::unix::fs::symlink(text(&found.stdout).trim(), git_only.join("git")).expect("link");
-    let out = with_path(&dir, &config, &git_only.to_string_lossy(), &["health"]);
+    let out = with_path(&dir, &config, &git_only(&dir), &["health"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let page = text(&out.stdout);
     assert!(
@@ -210,6 +210,16 @@ fn health_shows_a_red_run_on_every_system_though_the_pushes_are_green() {
     );
     assert!(page.contains("    0  debug-only"), "{page}");
     std::fs::remove_dir_all(&dir).expect("cleanup");
+}
+
+/// A PATH on which `git` is found and `gh` is not.
+fn git_only(dir: &Path) -> String {
+    let folder = dir.join("git-only");
+    std::fs::create_dir_all(&folder).expect("folder");
+    let found = Command::new("which").arg("git").output();
+    let found = text(&found.expect("which runs").stdout);
+    std::os::unix::fs::symlink(found.trim(), folder.join("git")).expect("link");
+    folder.to_string_lossy().into_owned()
 }
 
 /// The contract of E44: a session starts with `brief --advance`, and a red run stands at the top
@@ -232,6 +242,19 @@ fn a_red_run_stands_in_the_brief_a_session_starts_with() {
         assert!(second.starts_with("CI red  check by hand: "), "{brief}");
         assert!(!brief.contains("on a push"), "{brief}");
     }
+
+    // Nothing else changed, and still a session is told that it does not know of CI.
+    let out = with_path(
+        &dir,
+        &config,
+        &git_only(&dir),
+        &["brief", "rp", "--advance"],
+    );
+    let brief = text(&out.stdout);
+    assert!(
+        brief.contains("\nCI cannot be read: could not run gh"),
+        "{out:?}"
+    );
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
 

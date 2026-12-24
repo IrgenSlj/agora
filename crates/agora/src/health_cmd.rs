@@ -3,11 +3,12 @@
 
 use crate::{Failure, Outcome, Setup, check_cmd, cli::Args, now, write_out};
 use agora_model::{Fact, json};
-use agora_source::RepoConfig;
+use agora_source::{RepoConfig, SourceError, ci};
 use agora_term::{Ci, HealthPage, render_health, render_health_json};
 use agora_work::health::{Health, assess};
 use agora_work::measured;
-use agora_work::runs::last_runs;
+use agora_work::runs::{last_runs, unclear};
+use std::path::Path;
 use std::process::ExitCode;
 
 pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
@@ -74,16 +75,24 @@ fn answers(repos: &[&RepoConfig]) -> Vec<(String, Result<Health, String>)> {
     })
 }
 
+/// What the last CI runs of the repository at `path` said, and nothing when it has no address.
+pub(crate) fn ci_of(path: &Path, now: u64) -> Ci {
+    let read = || {
+        let Some(runs) = ci::latest(path)? else {
+            return Ok(None);
+        };
+        let jobs = ci::jobs(path, &unclear(&runs))?;
+        Ok(Some(last_runs(&runs, &jobs, now)))
+    };
+    read().map_err(|e: SourceError| e.to_string())
+}
+
 /// What each repository's last CI runs said, read side by side.
 fn last_ci(repos: &[&RepoConfig], now: u64) -> Vec<Ci> {
     std::thread::scope(|scope| {
-        let read = |repo: &RepoConfig| {
-            let runs = agora_source::ci::latest(&repo.path).map_err(|e| e.to_string())?;
-            Ok(runs.map(|runs| last_runs(&runs, now)))
-        };
         let asked: Vec<_> = repos
             .iter()
-            .map(|repo| scope.spawn(move || read(repo)))
+            .map(|repo| scope.spawn(move || ci_of(&repo.path, now)))
             .collect();
         let done = asked.into_iter();
         done.map(|thread| thread.join().expect("a read does not panic"))

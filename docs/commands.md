@@ -43,8 +43,8 @@ categories and counts. Public exports stop on any of them. See
 
 For a short handoff, run `agora diff > /dev/null && agora brief example --advance`: what
 changed since the last time, then the position moves on. With `--advance` the brief also names each
-CI run of that repository that is red now, for as long as it is red. `--since 7 --through 12` picks
-entries 8 to 12. See [Private handoffs](architecture.md#private-handoffs).
+CI run of that repository that is not green now, for as long as it is not, and says so when CI
+cannot be read. `--since 7 --through 12` picks entries 8 to 12. See [Private handoffs](architecture.md#private-handoffs).
 
 Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):
 
@@ -119,8 +119,10 @@ builds make, functions over 100 lines, public items no shipped code names, tests
 ignored without a reason, broken links between tracked pages, and plan steps without a "done
 when". The rules read tracked files only and compare names, not types, so an "unused" item is a
 question, not a verdict. Above the rules stands the last finished CI run of each workflow on the main
-branch, by what started it, so a red run on every system shows while each push is green. A red one
-names the run to open. That part asks GitHub through `gh`, for eight seconds at most; when no answer
+branch, by what started it, so a red run on every system shows while each push is green. `red` is a
+failure. `none` is a run that says nothing: it was stopped, by hand or at its time limit, or GitHub
+had no computer free for it. A red run whose failed jobs passed in a later run counts as green. Each
+line names the run to open. That part asks GitHub through `gh`, for eight seconds at most; when no answer
 comes, the page says so and the command ends with 1. `--full` lists every place and every green run.
 Below it stands what `scripts/measure.sh REPO` last saved in the repository's `lab/measure/`: the
 time of a clean build, of the build after one edit and of the tests, with its age, commit and file.
