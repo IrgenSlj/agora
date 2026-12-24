@@ -30,7 +30,7 @@ timed $build
 if (( rc )); then tail -20 "$log" >&2; echo "measure.sh: the build failed" >&2; exit 1; fi
 print "clean_build_ms $ms\nclean_target_mb $(du -sm "$CARGO_TARGET_DIR" | cut -f1)" >> "$new"
 # One edit in the source file that changed most often of late.
-edited=$(git log -300 --name-only --format= -- '*.rs' | grep '/src/' | sort | uniq -c | sort -rn |
+edited=$(git log -300 --name-only --format= -- '*.rs' | grep -E '(^|/)src/' | sort | uniq -c | sort -rn |
   awk '{print $2}' | while read -r f; do [[ -f $f ]] && { print -r -- "$f"; break }; done)
 if [[ -n $edited ]]; then
   echo '// one edit' >> "$edited"
@@ -41,7 +41,11 @@ test=(cargo test --workspace --locked -q --no-fail-fast)
 timed $test
 for i in 1 2; do timed $test; echo "tests_ms $ms" >> "$new"; done
 sum() { grep -o "[0-9]* $1" "$log" | awk '{s+=$1} END {print s+0}'; }
-echo "passed $(sum passed)\nfailed $(sum failed)\nignored $(sum ignored)" >> "$new"
+failed=$(sum failed)
+echo "passed $(sum passed)\nignored $(sum ignored)" >> "$new"
+# A program that dies counts no failed test: then the file holds no `failed` line, for "not known".
+(( rc && ! failed )) || echo "failed $failed" >> "$new"
+grep -oE '^---- .* stdout ----$' "$log" | sort -u | awk '{print "failed_test " $2}' >> "$new"
 if cargo nextest --version > /dev/null 2>&1; then
   timed cargo nextest run --workspace --locked --no-fail-fast --status-level all \
     --final-status-level none --hide-progress-bar --color never
