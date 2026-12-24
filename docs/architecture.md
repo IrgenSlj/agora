@@ -201,6 +201,10 @@ is one entry:
 - `hash` is the SHA-256, in lowercase hex, of the canonical JSON (RFC 8785) of the entry
   without its `hash` member.
 
+A private log keeps each public item by kind, name and file, sorted, and never its line: nearly every
+edit moves the items below it. `find` gives lines from the live scan. Entries before 2026-12-24 hold
+lines and still verify.
+
 When a held list changes, the line stores a patch on the old list instead of both lists. Such a
 line is version 2 and has one more member, `changed`:
 

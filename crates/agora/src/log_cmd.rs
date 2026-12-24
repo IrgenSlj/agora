@@ -74,6 +74,26 @@ fn facts_json(facts: &[Fact]) -> Value {
     Value::Array(facts.iter().map(ToJson::to_json).collect())
 }
 
+/// The facts as a private log keeps them: each public item without its line, in the order of its
+/// text. Nearly every edit moves the items below it, and that is not a change of what is public.
+pub fn without_lines(mut facts: Vec<Fact>) -> Vec<Fact> {
+    for fact in facts.iter_mut().filter(|fact| fact.key == "rust.items") {
+        let Value::Array(items) = &mut fact.value else {
+            continue;
+        };
+        for item in items.iter_mut() {
+            if let Value::Object(item) = item {
+                item.remove("line");
+            }
+        }
+        items.sort_by_cached_key(|item| {
+            let path = item.get("path").and_then(Value::as_str).unwrap_or("");
+            (path.to_owned(), agora_json::to_canonical(item))
+        });
+    }
+    facts
+}
+
 /// Scans were made by the caller; this compares them with the log, appends and prints.
 pub fn diff(
     path: &Path,

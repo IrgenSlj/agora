@@ -103,8 +103,7 @@
         {
           "kind": "fn",
           "name": "hello",
-          "path": "src/lib.rs",
-          "line": 4
+          "path": "src/lib.rs"
         }
       ],
       "source": "rust",

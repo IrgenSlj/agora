@@ -482,3 +482,41 @@ fn practice_answers_enter_the_log_and_the_brief_names_a_rule_that_moved() {
     let out = text(&brief.stdout);
     assert!(out.contains("Here  practice dev-debug fix→ok\n"), "{out}");
 }
+
+/// The contract of E41: the log keeps what is public and where, never at which line. Code that
+/// only moves inside its file is no change, while `find` still gives the line.
+#[test]
+fn code_that_only_moves_adds_nothing_to_the_log() {
+    let dir = scratch("moved");
+    let repo = workspace(&dir, "one", "app", "first");
+    let config = config_of(&dir, &[("one", &repo, false)]);
+    let state = dir.join("state");
+    let source = repo.join("src/lib.rs");
+    let go = |args: &[&str]| {
+        let out = run(&config, Some(&state), args);
+        assert!(out.status.success(), "{args:?} {out:?}");
+        text(&out.stdout)
+    };
+    let entries = || {
+        let log = std::fs::read_to_string(state.join("log.jsonl")).expect("a log");
+        (log.lines().count(), log)
+    };
+    std::fs::write(&source, "pub fn first() {}\npub struct Second;\n").expect("source");
+    go(&["diff"]);
+    let (count, log) = entries();
+    assert!(log.contains(r#""name":"Second""#), "{log}");
+    assert!(!log.contains(r#""line":"#), "{log}");
+
+    std::fs::write(&source, "pub struct Second;\npub fn first() {}\n").expect("source");
+    go(&["diff"]);
+    assert_eq!(entries().0, count, "the same items in another order");
+    assert!(go(&["find", "first"]).contains("src/lib.rs:2"));
+
+    std::fs::write(&source, "\n\npub struct Second;\npub fn first() {}\n").expect("source");
+    go(&["diff"]);
+    let last = entries().1;
+    let last = last.lines().last().expect("an entry");
+    assert!(last.contains("rust.lines"), "two lines more: {last}");
+    assert!(!last.contains("rust.items"), "{last}");
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}

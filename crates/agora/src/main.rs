@@ -786,7 +786,7 @@ fn diff(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
             let answers = practice::answers(&scan);
             (answers, health.join().expect("the rules do not panic"))
         });
-        let mut facts = scan.facts;
+        let mut facts = log_cmd::without_lines(scan.facts);
         for (repo, findings) in &answers {
             facts.extend(agora_work::practice::facts(repo, findings, &at));
         }
