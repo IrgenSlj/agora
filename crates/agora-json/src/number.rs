@@ -13,16 +13,6 @@ impl Number {
         n.is_finite().then_some(Number(n))
     }
 
-    /// `None` beyond 2^53, where integers stop being exact.
-    pub fn from_u64(n: u64) -> Option<Number> {
-        (n <= 1 << 53).then_some(Number(n as f64))
-    }
-
-    /// `None` beyond plus or minus 2^53, where integers stop being exact.
-    pub fn from_i64(n: i64) -> Option<Number> {
-        (n.unsigned_abs() <= 1 << 53).then_some(Number(n as f64))
-    }
-
     /// The double.
     pub fn as_f64(&self) -> f64 {
         self.0
@@ -67,10 +57,6 @@ mod tests {
         assert!(Number::from_f64(f64::NAN).is_none());
         assert!(Number::from_f64(f64::INFINITY).is_none());
         assert!(Number::from_f64(1.5).is_some());
-        assert!(Number::from_u64(1 << 53).is_some());
-        assert!(Number::from_u64((1 << 53) + 1).is_none());
-        assert!(Number::from_i64(-(1 << 53)).is_some());
-        assert!(Number::from_i64(-(1 << 53) - 1).is_none());
     }
 
     #[test]
