@@ -100,6 +100,17 @@ pub struct Shape<'a> {
     pub debug_only: Vec<u32>,
 }
 
+/// The names a token of an attribute holds: a derive reads paths out of strings too.
+fn named<'a>(t: &Token<'a>) -> Vec<&'a str> {
+    match t.kind {
+        Kind::Ident => vec![bare(t.text)],
+        Kind::Literal => (t.text.split(|c: char| !c.is_alphanumeric() && c != '_'))
+            .filter(|word| !word.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// Reads the shape of a file; `whole` says that all of it is test code.
 pub fn shape(text: &str, whole: bool) -> Shape<'_> {
     let toks = tokens(text);
@@ -128,8 +139,11 @@ pub fn shape(text: &str, whole: bool) -> Shape<'_> {
                     };
                     test_until = test_until.max(end);
                 }
-                if i >= test_until && names_debug(body) {
-                    out.debug_only.push(t.line);
+                if i >= test_until {
+                    if names_debug(body) {
+                        out.debug_only.push(t.line);
+                    }
+                    out.names.extend(body.iter().flat_map(named));
                 }
                 i = close + 1;
                 continue;
@@ -240,6 +254,17 @@ mod tests {
                     look();\n    debug_assert!(true);\n    if cfg!(unix) {}\n}\n#[cfg(test)]\nfn t() { \
                     cfg!(debug_assertions); }\n";
         assert_eq!(shape(text, false).debug_only, [2, 3]);
+    }
+
+    #[test]
+    fn a_name_that_only_an_attribute_uses_is_used() {
+        let text = "#[serde(with = \"hex::short\", default = \"first\")]\n#[own::check]\nstruct A;\n\
+                    #[cfg(test)]\n#[only::here]\nfn t() {}\n";
+        let got = shape(text, false).names;
+        for name in ["hex", "short", "first", "check", "A"] {
+            assert!(got.contains(&name), "{name}");
+        }
+        assert!(!got.contains(&"here"), "a test's own attribute");
     }
 
     #[test]
