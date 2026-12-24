@@ -1,7 +1,7 @@
 //! The diff, log and check screens, drawn from plain data.
 
 use super::{Style, Tone, cut_left, cut_right, footer, heading, len, pad, plural, wrap_words};
-use agora_model::agora_json::{self, Value};
+use agora_model::agora_json::{self, Object, ToJson, Value};
 use agora_model::{Fact, Finding, Level};
 
 /// One entry of the log, as the log screen lists it.
@@ -249,6 +249,19 @@ pub fn render_log(rows: &[LogRow], style: &Style) -> String {
         ],
     ));
     out
+}
+
+/// The findings as JSON with a final newline; `levels` counts those that fail and those that warn.
+pub fn render_check_json(found: &[&Finding], policy: &str, levels: [usize; 2]) -> String {
+    let findings: Vec<Value> = found.iter().map(|f| f.to_json()).collect();
+    let [fail, warn] = levels;
+    let v = Object::new()
+        .with("v", 1u8)
+        .with("findings", findings)
+        .with("policy", policy)
+        .with("fail", fail)
+        .with("warn", warn);
+    agora_json::to_string_pretty(&Value::Object(v)) + "\n"
 }
 
 /// The check screen: findings by repository, then crate, then level, check and

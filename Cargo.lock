@@ -108,6 +108,7 @@ dependencies = [
  "agora-graph",
  "agora-layout",
  "agora-model",
+ "agora-source",
  "agora-work",
 ]
 

@@ -21,15 +21,15 @@ mod privacy;
 mod scan;
 mod sessions_cmd;
 mod speed_cmd;
-mod spend;
 mod stale;
 mod sweep_cmd;
 mod touched_cmd;
 
 use agora_graph::Graph;
 use agora_layout::StackLayout;
-use agora_model::{Fact, NodeId, Vocab, json, now_rfc3339};
+use agora_model::{Fact, NodeId, Value, Vocab, json, now_rfc3339};
 use agora_term::{ScanSummary, Style};
+use agora_work::spend::{self, Folder};
 use cli::{Args, Command, Conflict, Flag, Words};
 use graph_json::{map_json, pretty, status_json};
 use scan::{Problem, Scan, require_complete};
@@ -546,7 +546,20 @@ fn scan_for(args: &Args, s: &Setup, words: Words, complete: Complete) -> Result<
     let mut graph = Graph::from_facts(&facts, &roots);
     if args.spend {
         let touches = sessions_cmd::granted_touches(&config.sessions, &repos)?;
-        facts.extend(spend::facts(&graph, &touches, &now_rfc3339()));
+        let folders: Vec<Folder> = graph
+            .nodes()
+            .iter()
+            .filter(|n| n.id.is_crate())
+            .filter_map(|n| {
+                let dir = n.attrs.get("cargo.manifest_dir").and_then(Value::as_str);
+                Some(Folder {
+                    repo: n.id.repository()?,
+                    id: &n.id.0,
+                    dir: dir.unwrap_or("."),
+                })
+            })
+            .collect();
+        facts.extend(spend::facts(&folders, &touches, &now_rfc3339()));
         graph = Graph::from_facts(&facts, &roots);
     }
     Ok(Scanned {

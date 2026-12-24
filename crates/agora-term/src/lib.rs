@@ -9,6 +9,7 @@ mod brief;
 mod find;
 mod format;
 mod health;
+mod health_json;
 mod home;
 mod impact;
 mod matrix;
@@ -16,23 +17,31 @@ mod neon;
 mod part;
 mod practice;
 mod screens;
+mod sessions;
 mod speed;
 mod stack;
 mod status;
+mod sweep;
+mod touched;
 pub use brief::{Brief, BriefHead};
 pub use find::render_find;
 pub use health::{Ci, HealthPage, red_run, render_health};
+pub use health_json::render_health_json;
 pub use home::render_home;
 pub use impact::{render_impact, render_impact_json};
 pub use matrix::render_matrix;
 pub use part::{find_parts, near_names, render_parts, render_parts_json};
 pub use practice::render_practice;
 pub use screens::{
-    LogRow, finding_repo, render_change, render_check, render_dupes, render_first_entry, render_log,
+    LogRow, finding_repo, render_change, render_check, render_check_json, render_dupes,
+    render_first_entry, render_log,
 };
+pub use sessions::{render_sessions, render_sessions_json, sessions_notice};
 pub use speed::{SPEED_LEGEND, one_line, render_speed, render_speed_head};
 pub use stack::render_map;
 pub use status::render_status;
+pub use sweep::render_sweep;
+pub use touched::render_touched;
 
 /// How to draw: colour on or off, ASCII only, and the line width.
 #[derive(Clone, Copy, Debug)]

@@ -62,10 +62,9 @@ brief, so better words there come before new commands for agents.
 
 1. **E38. Commands only read and print** (gear 2; the owner, 2026-12-22, for the session side).
    Sums go to a crate on layer 3, text to `agora-term`, and session readings never enter a log;
-   the contract is [the session side](docs/architecture.md#the-session-side). `speed` and
-   `practice` have moved; `brief` (878 to 190 lines in the command) and `impact` (781 to 67) too, and
-   `main.rs` lost the JSON of `status` and `map` (974 to 810). Open: `sessions`, `spend`, `sweep`,
-   `touched`. *Done when* no command file holds a sum or a layout.
+   the contract is [the session side](docs/architecture.md#the-session-side). All the session side
+   has moved, `brief` and `impact` too. Open: `draft_view` (565 lines), which moves when its
+   draft is adopted. *Done when* no command file holds a sum or a layout.
 
 ### Screen lane
 

@@ -1,7 +1,7 @@
 //! `agora draft`: the hidden drafts, each a command still earning its place (gear 2).
 
 use crate::cli::Args;
-use crate::{Failure, Outcome, Scanned, Setup, draft_view, print, sweep_cmd};
+use crate::{Failure, Outcome, Scanned, Setup, draft_view, print};
 
 /// Route validated legacy spellings through the same command table and scan policy.
 /// Keep the original command name for prompts used by existing scripts.
@@ -38,7 +38,7 @@ pub(crate) fn draft_check(args: &Args) -> Result<(), Failure> {
                 "draft sweep takes one rule, then repository names, and no flags".into(),
             ))
         }
-        Some("sweep") => sweep_cmd::keeps(&args.names[1])
+        Some("sweep") => agora_work::sweep::rule(&args.names[1])
             .map(drop)
             .map_err(Failure::Usage),
         Some("view") if args.json => Err(Failure::Usage("draft view has no JSON shape".into())),

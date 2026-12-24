@@ -8,4 +8,7 @@ pub mod health;
 pub mod measured;
 pub mod practice;
 pub mod runs;
+pub mod sessions;
 pub mod speed;
+pub mod spend;
+pub mod sweep;

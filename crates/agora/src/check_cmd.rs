@@ -2,8 +2,7 @@
 
 use agora_check::{Floor, Policy, Report};
 use agora_graph::Graph;
-use agora_model::agora_json::{self, Object, ToJson};
-use agora_model::{Finding, Value};
+use agora_model::Finding;
 use agora_term::Style;
 
 /// The names that are not known repositories, as one message that lists the known ones.
@@ -35,7 +34,7 @@ pub fn check(
     let report = Report::evaluate(graph, &Floor::builtin(), names, extra, policy);
     let found: Vec<_> = report.findings.iter().collect();
     let out = if json {
-        render_json(&report)
+        agora_term::render_check_json(&found, report.policy.name(), [report.fail, report.warn])
     } else {
         format!(
             "POLICY {}\n{}",
@@ -46,25 +45,10 @@ pub fn check(
     (out, report.fail > 0)
 }
 
-fn render_json(report: &Report<'_>) -> String {
-    let findings: Vec<Value> = report.findings.iter().map(ToJson::to_json).collect();
-    let v = Value::Object(
-        Object::new()
-            .with("v", 1u8)
-            .with("findings", findings)
-            .with("policy", report.policy.name())
-            .with("fail", report.fail)
-            .with("warn", report.warn),
-    );
-    let mut s = agora_json::to_string_pretty(&v);
-    s.push('\n');
-    s
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use agora_model::{Fact, json};
+    use agora_model::{Fact, Value, json};
     use std::path::PathBuf;
 
     fn style() -> Style {

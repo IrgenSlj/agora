@@ -72,8 +72,8 @@ Only practice files reach the log: they are small and hold no private text, so a
 | Command | `agora` | Reads, sums and prints; nothing else. |
 
 `agora-work` depends on `agora-model` and `agora-source`, which no layer-3 crate does, so it
-is its own crate. `speed`, `practice` and `health` are there. `sessions`, `spend`, `sweep` and `touched`
-move when next changed. New session-side features start there.
+is its own crate. New session-side features start there. `spend` works out facts too, but only for
+the graph a private view draws in that run: they never enter a log.
 
 ## Computed and kept
 
