@@ -5,8 +5,11 @@
 //! which repository to use. Neither may decide what a scan runs or reads.
 
 use crate::SourceError;
+use std::io::Read;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
 
 /// What a Git hook sets to point Git at its own repository (`git rev-parse --local-env-vars`,
 /// without the settings a person gave on the command line).
@@ -78,6 +81,63 @@ fn finish(name: &'static str, command: &mut Command) -> Result<Ran, SourceError>
 /// Runs a program other than Git in a directory.
 pub(crate) fn run(name: &'static str, args: &[&str], dir: &Path) -> Result<Ran, SourceError> {
     finish(name, program(name, dir).args(args))
+}
+
+/// Runs a program that asks over the network, and stops it when `limit` passes without an end:
+/// a session that is starting must not wait on a slow line.
+pub(crate) fn run_within(
+    name: &'static str,
+    args: &[&str],
+    dir: &Path,
+    limit: Duration,
+) -> Result<Ran, SourceError> {
+    let fault = |message: String| SourceError::Spawn {
+        program: name,
+        message,
+    };
+    let mut command = program(name, dir);
+    command.args(args).stdin(Stdio::null());
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|e| fault(e.to_string()))?;
+    // Read while it runs, or a long answer would fill the pipe and stop it.
+    let (out, err) = (
+        reader(child.stdout.take().expect("piped")),
+        reader(child.stderr.take().expect("piped")),
+    );
+    let end = Instant::now() + limit;
+    let late = || fault(format!("no answer in {} s", limit.as_secs_f32()));
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
+            ended => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(ended.map_or_else(|e| fault(e.to_string()), |_| late()));
+            }
+        }
+    };
+    // A program it started may outlive it and hold the pipe open, so this wait has the same end.
+    let text = |from: Receiver<String>| {
+        let left = end.saturating_duration_since(Instant::now());
+        from.recv_timeout(left).map_err(|_| late())
+    };
+    Ok(Ran {
+        ok: status.success(),
+        stdout: text(out)?,
+        stderr: text(err)?,
+    })
+}
+
+/// Reads a pipe to its end on a thread of its own and hands over the text.
+fn reader(mut pipe: impl Read + Send + 'static) -> Receiver<String> {
+    let (send, receive) = channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = pipe.read_to_end(&mut bytes);
+        let _ = send.send(String::from_utf8_lossy(&bytes).into_owned());
+    });
+    receive
 }
 
 /// Runs Git for an answer that needs no look at the files' contents.
@@ -161,5 +221,23 @@ mod tests {
         assert_eq!(filters(listed).unwrap(), ["a b.c", "w"]);
         assert!(filters("").unwrap().is_empty());
         assert!(filters("local\0filter.a=b.clean\0").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_gives_no_answer_is_stopped_and_a_long_answer_comes_whole() {
+        let run = |line: &str, millis| {
+            let limit = Duration::from_millis(millis);
+            run_within("sh", &["-c", line], Path::new("/"), limit)
+        };
+        let began = Instant::now();
+        // The second one ends at once and leaves a program behind that holds the pipe.
+        for line in ["exec sleep 20", "sleep 20 & echo done"] {
+            let stopped = run(line, 200).err().expect("stopped").to_string();
+            assert!(stopped.contains("sh: no answer in 0.2 s"), "{stopped}");
+        }
+        assert!(began.elapsed() < Duration::from_secs(10));
+        let long = run("head -c 300000 /dev/zero; exit 3", 20_000).expect("runs");
+        assert_eq!((long.ok, long.stdout.len()), (false, 300_000));
     }
 }

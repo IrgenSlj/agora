@@ -3,10 +3,11 @@
 
 use crate::SourceError;
 use crate::remote::address;
-use crate::start::{ask, failed, run};
+use crate::start::{Ran, ask, failed, run, run_within};
 use agora_model::agora_json::{self, Value};
 use agora_model::seconds;
 use std::path::Path;
+use std::time::Duration;
 
 /// One CI run, its times in seconds since 1970.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,12 +37,16 @@ const MOST: &str = "1000";
 /// The runs created on `since_day` (`YYYY-MM-DD`, UTC) or later, newest first.
 pub fn runs(dir: &Path, since_day: &str) -> Result<Vec<CiRun>, SourceError> {
     let created = format!(">={since_day}");
-    list(dir, &["--limit", MOST, "--created", &created], FIELDS)
+    let which = ["--limit", MOST, "--created", &created];
+    answer(&run("gh", &args(&which, FIELDS), dir)?)
 }
 
 /// What starts a run on the main branch, each asked for on its own: a busy day of pushes would
 /// push the nightly runs off one shared list, and one long list takes many seconds.
 const STARTS: [&str; 4] = ["push", "schedule", "workflow_dispatch", "workflow_run"];
+
+/// How long the newest runs may take; they come in about two seconds.
+const LIMIT: Duration = Duration::from_secs(8);
 
 /// The newest runs on the main branch, up to a hundred for each thing that starts one. `None`
 /// when the repository has no address on GitHub, and nothing is asked then.
@@ -58,11 +63,8 @@ pub fn latest(dir: &Path) -> Result<Option<Vec<CiRun>>, SourceError> {
     let branch = branch.unwrap_or("main");
     let fields = format!("{FIELDS},databaseId");
     let read = |start| {
-        list(
-            dir,
-            &["--limit", "100", "--branch", branch, "--event", start],
-            &fields,
-        )
+        let which = ["--limit", "100", "--branch", branch, "--event", start];
+        answer(&run_within("gh", &args(&which, &fields), dir, LIMIT)?)
     };
     let lists: Vec<_> = std::thread::scope(|scope| {
         let asked = STARTS.map(|start| scope.spawn(move || read(start)));
@@ -74,11 +76,13 @@ pub fn latest(dir: &Path) -> Result<Option<Vec<CiRun>>, SourceError> {
     Ok(Some(lists.concat()))
 }
 
-fn list(dir: &Path, which: &[&str], fields: &str) -> Result<Vec<CiRun>, SourceError> {
-    let args = [&["run", "list"], which, &["--json", fields]].concat();
-    let ran = run("gh", &args, dir)?;
+fn args<'a>(which: &[&'a str], fields: &'a str) -> Vec<&'a str> {
+    [&["run", "list"], which, &["--json", fields]].concat()
+}
+
+fn answer(ran: &Ran) -> Result<Vec<CiRun>, SourceError> {
     if !ran.ok {
-        return Err(failed("gh", &ran));
+        return Err(failed("gh", ran));
     }
     parse(&ran.stdout).map_err(SourceError::Parse)
 }

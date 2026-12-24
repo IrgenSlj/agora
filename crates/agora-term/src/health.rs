@@ -66,16 +66,6 @@ fn render_ci(ci: &Ci, full: bool, now: u64) -> String {
         Ok(Some(last)) if last.is_empty() => return "       CI: no run in two weeks\n".into(),
         Ok(Some(last)) => last,
     };
-    let name = |run: &Last| {
-        let start = match &*run.event {
-            "push" => "on a push",
-            "schedule" => "on a timer",
-            "workflow_dispatch" => "by hand",
-            "workflow_run" => "after another",
-            other => other,
-        };
-        one_line(&format!("{} {start}", run.workflow))
-    };
     let mut out = String::new();
     let mut green = Vec::new();
     for run in last {
@@ -84,19 +74,7 @@ fn render_ci(ci: &Ci, full: bool, now: u64) -> String {
             green.push(format!("{} {when}", name(run)));
             continue;
         }
-        let row = match run.red {
-            1 => String::new(),
-            n => format!(", {n} in a row"),
-        };
-        let before = match run.green {
-            Some(at) => format!("last green {} ago", age(at, now)),
-            None => "no green one read".into(),
-        };
-        let name = name(run);
-        out.push_str(&format!(
-            "  red  {name}: {when} ago{row}, {before}; gh run view {}\n",
-            run.id
-        ));
+        out.push_str(&format!("  red  {}\n", red_run(run, now)));
     }
     let ages = last.iter().filter(|run| run.red == 0).map(|run| run.at);
     if full && !green.is_empty() {
@@ -109,6 +87,32 @@ fn render_ci(ci: &Ci, full: bool, now: u64) -> String {
         out.push_str(&format!("green  {runs} {} ago\n", age(oldest, now)));
     }
     out
+}
+
+/// A workflow and what starts it, in plain words.
+fn name(run: &Last) -> String {
+    let start = match &*run.event {
+        "push" => "on a push",
+        "schedule" => "on a timer",
+        "workflow_dispatch" => "by hand",
+        "workflow_run" => "after another",
+        other => other,
+    };
+    one_line(&format!("{} {start}", run.workflow))
+}
+
+/// A red run in one line: its age, how long it has been red and the command that opens it.
+fn red_run(run: &Last, now: u64) -> String {
+    let row = match run.red {
+        0 | 1 => String::new(),
+        n => format!(", {n} in a row"),
+    };
+    let before = match run.green {
+        Some(at) => format!("last green {} ago", age(at, now)),
+        None => "no green one read".into(),
+    };
+    let (name, when) = (name(run), age(run.at, now));
+    format!("{name}: {when} ago{row}, {before}; gh run view {}", run.id)
 }
 
 /// The time since `at` in its largest whole unit: `40m`, `11h`, `3d`.

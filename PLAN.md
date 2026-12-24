@@ -60,19 +60,20 @@ brief, so better words there come before new commands for agents.
 
 ### Engine lane, in order
 
-E41 and E42c come from the review of 2026-12-23.
+E41 and E42c come from the review of 2026-12-23; the order was judged again on 2026-12-24.
 
-1. **E42c. What the last measurements say, on the health page** (gear 2). The last CI runs stand
-   there (E42b). Next to them, with their age: the slowest tests, the rebuild time after one edit,
-   the last full run, the size of `target/` and of the lab. Agora runs nothing in the repository:
-   `scripts/measure.sh` saves them. *Done when* each number names the file it came from, and one
-   that is missing or older than two weeks says so.
-2. **E41. History without line numbers** (gear 3). Every edit moves the line of each public item
-   below it. Of the text the log stored for 181 changed item lists, 83% was line numbers (650 KB
-   against 110), and 42 of the lists had no other change. The log is 3.6 MB after 38 entries, and
-   each `brief` and `diff` opens it (0.18 s). *Done when* a commit that only moves code adds no
-   item change, old entries still verify, `find` keeps its lines (it reads the live scan), and the
-   commit gives the size per entry before and after.
+1. **E41. History without line numbers** (gear 3). Every edit moves the line of each public item
+   below it, so 86% of the last 20 entries (806 of 937 KB) is changed item lists; in the review's
+   count 83% of such text was line numbers, and 42 of 181 lists had no other change. The log is
+   3.6 MB after 46 entries, and each `brief` and `diff` opens it (0.24 s). *Done when* a commit that
+   only moves code adds no item change, old entries still verify, `find` keeps its lines (it reads
+   the live scan), and the commit gives the size per entry before and after.
+2. **E42c. What the last measurements say, on the health page** (gear 2). First the results need a
+   home: `scripts/measure.sh` saves to one git-ignored place per repository, with the slowest tests
+   and the rebuild after one edit beside today's numbers, and has run once in each. Then the page
+   shows them with their age; it runs nothing. Folder sizes stay out: reading one `target/` of 36 GB
+   takes 16 s, and the whole page takes 3. *Done when* each number names the file it came from, and
+   one that is missing or older than two weeks says so.
 3. **E38. Commands only read and print** (gear 2; the owner, 2026-12-22, for the session side).
    Sums go to a crate on layer 3, text to `agora-term`, and session readings never enter a log;
    the contract is [the session side](docs/architecture.md#the-session-side). `speed` and
@@ -99,6 +100,7 @@ Proposals, each one session at gear 1. The owner picks; nothing here is promised
 
 | Sketch | Question | Test | Drop when |
 |---|---|---|---|
+| `day` | Can one page let the owner judge a day of four sessions? Per repository: what landed in plain words, what is red, what is ready to try | The owner uses it for three days instead of asking for an update | They still ask, or it takes over five minutes to read |
 | `behind` (waits: no mapped repository depends on another yet) | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
 | `anatomy` (S23; locked until the owner's comments) | Can one drawing explain an agent program, its parts and one request passing through them? Three drafts of one plant: factory, tower, line | A person who has not seen the code can say what the agent was allowed to do, what it chose and what left the machine | The cube with one lit path, or a flat drawing, explains it as well |
 | `templates` (S25, after the comments on S23) | Can any agent make a drawing at our quality for its own project? A template holds the layout; the agent fills a small plan by a one-page guide; code checks the plan against the map | An agent that has not seen S23 draws three repositories; the owner would show two of them, after at most three rounds each | Each project needs new layout code |

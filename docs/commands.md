@@ -119,8 +119,8 @@ ignored without a reason, broken links between tracked pages, and plan steps wit
 when". It reads tracked files only and compares names, not types, so an "unused" item is a
 question, not a verdict. Above the rules stands the last finished CI run of each workflow on the main
 branch, by what started it, so a red run on every system shows while each push is green. A red one
-names the run to open. That part asks GitHub through `gh`; when it can't, the page says so and the
-command ends with 1. `--full` lists every place and every green run.
+names the run to open. That part asks GitHub through `gh`, for eight seconds at most; when no answer
+comes, the page says so and the command ends with 1. `--full` lists every place and every green run.
 
 `agora practice [REPO...]` checks [thirteen rules](practice.md#the-rules-practice-reads).
 Use `agora practice --json` for names, states and counts. Text reports can include filenames.

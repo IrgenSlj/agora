@@ -1,11 +1,11 @@
-//! CI runs and local checks: `speed` and the last runs on the `health` page, with a stand-in `gh`.
+//! CI runs and local checks: `speed` and the last runs on the `health` page, with a stand-in `gh`,
+//! which is a shell script: so not on Windows.
 
 use super::*;
 
 /// The contracts of E35 and E36. A stand-in `gh` serves one green push made today, and a
 /// granted session folder holds two checks: today's, and yesterday's, a day without CI. Each
 /// day shows its row; the days with neither show nothing.
-#[cfg(unix)]
 #[test]
 fn speed_shows_todays_checks_and_ci_and_no_row_for_a_day_with_neither() {
     use std::os::unix::fs::PermissionsExt;
@@ -123,13 +123,10 @@ fn speed_shows_todays_checks_and_ci_and_no_row_for_a_day_with_neither() {
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
 
-/// The contract of E42b: June's check on every system was red for eleven hours on 2026-12-23
-/// while each push was green. A stand-in `gh` answers for each thing that starts a run.
-#[cfg(unix)]
-#[test]
-fn health_shows_a_red_run_on_every_system_though_the_pushes_are_green() {
+/// A repository `rp` with an address on GitHub, and a stand-in `gh`: the
+/// newest push is green, the newest run by hand is red. Gives the configuration and a PATH.
+fn red_by_hand(dir: &Path) -> (PathBuf, String) {
     use std::os::unix::fs::PermissionsExt;
-    let dir = scratch("health-ci");
     let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).expect("repo folder");
     let git = |args: &[&str]| {
@@ -158,19 +155,28 @@ printf '[{"workflowName":"check","event":"%s","status":"completed","conclusion":
     let path = repo.to_string_lossy();
     let repos = format!(r#"{{"v":1,"repos":[{{"name":"rp","path":{path:?}}}]}}"#);
     std::fs::write(&config, repos).expect("config");
-    let health = |path: &str, args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_agora"))
-            .arg("health")
-            .args(args)
-            .env("AGORA_CONFIG", &config)
-            .env("AGORA_STATE", dir.join("state"))
-            .env("PATH", path)
-            .output()
-            .expect("agora runs")
-    };
+    let path = std::env::var("PATH").expect("PATH");
+    (config, format!("{}:{path}", bin.display()))
+}
 
-    let with_gh = format!("{}:{}", bin.display(), std::env::var("PATH").expect("PATH"));
-    let out = health(&with_gh, &[]);
+/// Runs a command on that repository with a PATH.
+fn with_path(dir: &Path, config: &Path, path: &str, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_agora"))
+        .args(args)
+        .env("AGORA_CONFIG", config)
+        .env("AGORA_STATE", dir.join("state"))
+        .env("PATH", path)
+        .output()
+        .expect("agora runs")
+}
+
+/// The contract of E42b: June's check on every system was red for eleven hours on 2026-12-23
+/// while each push was green.
+#[test]
+fn health_shows_a_red_run_on_every_system_though_the_pushes_are_green() {
+    let dir = scratch("health-ci");
+    let (config, path) = red_by_hand(&dir);
+    let out = with_path(&dir, &config, &path, &["health"]);
     assert!(out.status.success(), "{out:?}");
     let page = text(&out.stdout);
     let red = page.lines().find(|line| line.starts_with("  red  "));
@@ -181,7 +187,8 @@ printf '[{"workflowName":"check","event":"%s","status":"completed","conclusion":
         "{page}"
     );
     assert!(page.contains("\ngreen  1 last CI run, "), "{page}");
-    let json = text(&health(&with_gh, &["--json"]).stdout);
+    let json = with_path(&dir, &config, &path, &["health", "--json"]);
+    let json = text(&json.stdout);
     assert!(json.contains(r#""red_in_a_row": 1"#), "{json}");
 
     // The rest of the page stands when CI cannot be read, and the command says it failed.
@@ -192,7 +199,7 @@ printf '[{"workflowName":"check","event":"%s","status":"completed","conclusion":
         .output()
         .expect("which runs");
     std::os::unix::fs::symlink(text(&found.stdout).trim(), git_only.join("git")).expect("link");
-    let out = health(&git_only.to_string_lossy(), &[]);
+    let out = with_path(&dir, &config, &git_only.to_string_lossy(), &["health"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let page = text(&out.stdout);
     assert!(
