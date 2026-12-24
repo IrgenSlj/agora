@@ -3,7 +3,7 @@
 # REPO_DIR/lab/measure/LABEL.txt (LABEL is `last` when none is given), which Git must ignore.
 # `agora health` shows the newest. All work happens in a fresh copy of the last commit, so edits
 # in progress neither count nor lose their build. Run one at a time: see docs/practice.md.
-export LC_ALL=C
+export LC_NUMERIC=C  # a decimal point in every time below; the tests keep the person's own language
 zmodload zsh/datetime
 repo=${1:?repo folder}; label=${2:-last}
 repo=${repo:A}; report=$repo/lab/measure/$label.txt
