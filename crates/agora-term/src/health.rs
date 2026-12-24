@@ -102,7 +102,7 @@ fn name(run: &Last) -> String {
 }
 
 /// A red run in one line: its age, how long it has been red and the command that opens it.
-fn red_run(run: &Last, now: u64) -> String {
+pub fn red_run(run: &Last, now: u64) -> String {
     let row = match run.red {
         0 | 1 => String::new(),
         n => format!(", {n} in a row"),

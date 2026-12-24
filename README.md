@@ -54,7 +54,7 @@ agora practice   check build, test and session habits in selected repositories (
 agora sweep RULE print private instructions for repositories that need a fix
 agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)
 agora diff       scan, show what changed since the last scan, and log it; `--public` logs the catalogue
-agora brief REPO what changed here, upstream and elsewhere since the saved position
+agora brief REPO what changed here, upstream and elsewhere since the saved position, and what is red
 agora log        list the log of scans; `--verify` checks its hash chain; `--public` for the public log
 agora check      run the checks over the map; exit 1 when one fails; `agora check <repo>` for one
 agora catalogue  write the public crates as JSON (`-o FILE`); needs `"public": true` on a repository

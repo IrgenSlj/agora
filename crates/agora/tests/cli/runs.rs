@@ -123,7 +123,7 @@ fn speed_shows_todays_checks_and_ci_and_no_row_for_a_day_with_neither() {
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
 
-/// A repository `rp` with an address on GitHub, and a stand-in `gh`: the
+/// A repository `rp` with an address on GitHub, and a stand-in `gh` that notes each question: the
 /// newest push is green, the newest run by hand is red. Gives the configuration and a PATH.
 fn red_by_hand(dir: &Path) -> (PathBuf, String) {
     use std::os::unix::fs::PermissionsExt;
@@ -136,6 +136,7 @@ fn red_by_hand(dir: &Path) -> (PathBuf, String) {
     git(&["init", "-q", "-b", "main"]);
     git(&["remote", "add", "origin", "git@github.com:someone/rp.git"]);
     let script = r#"#!/bin/sh
+echo "$*" >> ASKED
 d=$(date -u +%Y-%m-%d)
 case "$*" in
   *"--branch main --event push "*) end=success id=2 ;;
@@ -148,7 +149,8 @@ printf '[{"workflowName":"check","event":"%s","status":"completed","conclusion":
 "#;
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).expect("bin folder");
-    std::fs::write(bin.join("gh"), script).expect("stand-in gh");
+    let asked = format!("{:?}", dir.join("asked.txt"));
+    std::fs::write(bin.join("gh"), script.replace("ASKED", &asked)).expect("stand-in gh");
     std::fs::set_permissions(bin.join("gh"), std::fs::Permissions::from_mode(0o755))
         .expect("executable");
     let config = dir.join("config.json");
@@ -207,5 +209,28 @@ fn health_shows_a_red_run_on_every_system_though_the_pushes_are_green() {
         "{page}"
     );
     assert!(page.contains("    0  debug-only"), "{page}");
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}
+
+/// The contract of E44: a session starts with `brief --advance`, and a red run stands at the top
+/// of it for as long as it is red. A brief read again asks nothing over the network.
+#[test]
+fn a_red_run_stands_in_the_brief_a_session_starts_with() {
+    let dir = scratch("brief-ci");
+    let (config, path) = red_by_hand(&dir);
+    let run = |args: &[&str]| {
+        let out = with_path(&dir, &config, &path, args);
+        assert!(out.status.success(), "{args:?} {out:?}");
+        text(&out.stdout)
+    };
+    run(&["diff"]);
+    run(&["brief", "rp"]);
+    assert!(!dir.join("asked.txt").exists(), "gh was asked");
+    for _ in 0..2 {
+        let brief = run(&["brief", "rp", "--advance"]);
+        let second = brief.lines().nth(1).expect("two lines");
+        assert!(second.starts_with("CI red  check by hand: "), "{brief}");
+        assert!(!brief.contains("on a push"), "{brief}");
+    }
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }

@@ -42,7 +42,8 @@ categories and counts. Public exports stop on any of them. See
 [Privacy](architecture.md#privacy).
 
 For a short handoff, run `agora diff > /dev/null && agora brief example --advance`: what
-changed since the last time, then the position moves on. `--since 7 --through 12` picks
+changed since the last time, then the position moves on. With `--advance` the brief also names each
+CI run of that repository that is red now, for as long as it is red. `--since 7 --through 12` picks
 entries 8 to 12. See [Private handoffs](architecture.md#private-handoffs).
 
 Configuration lives in `~/.config/agora/config.json` (or `$AGORA_CONFIG`):

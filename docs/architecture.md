@@ -58,8 +58,10 @@ Beside what the code is, Agora reads how the work goes: agent sessions, local ch
 and each repository's practice files. This side leaves the spine after the source stage: its
 readings never become facts and never enter either log. A scan takes 0.36 s, while reading
 every granted session record takes 5.4 s (2026-12-22), and those records hold private text. So
-only a command that asks reads them; a scan and the brief never do (the owner, 2026-12-22).
-Practice files are the one exception: they are small and hold no private text, so a private
+only a command that asks reads them; a scan and the brief never do (the owner, 2026-12-22). One
+exception: `brief --advance`, which starts a session, asks GitHub for the last CI runs of its own
+repository and names the red ones, within eight seconds (the owner, 2026-12-24). Nothing is kept.
+Only practice files reach the log: they are small and hold no private text, so a private
 `agora diff` logs each rule's answer as `practice.RULE` and `health.RULE` ([practice](practice.md)).
 
 | Part | Crate | Rule |

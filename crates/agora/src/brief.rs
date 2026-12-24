@@ -3,7 +3,7 @@
 //! It compares the facts at the start with the facts at the end, so a change that came and
 //! went inside the interval does not show. It never scans and never reads a lab file.
 
-use crate::Failure;
+use crate::{Failure, now};
 use agora_check::{Floor, Policy, Report};
 use agora_graph::Graph;
 use agora_graph::formats::declared;
@@ -11,6 +11,8 @@ use agora_log::Log;
 use agora_model::agora_json::{self, Value};
 use agora_model::{EdgeKind, Fact, NodeId};
 use agora_source::RepoConfig;
+use agora_term::{one_line, red_run};
+use agora_work::runs::last_runs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::ExitCode;
@@ -345,6 +347,8 @@ fn changes(old: &[Fact], new: &[Fact]) -> BTreeMap<String, Repo> {
 /// Everything a brief can say, before it is cut to size.
 struct Brief {
     header: String,
+    /// CI runs that are red now, whatever changed.
+    red: Vec<String>,
     here: Option<(String, Repo)>,
     uses: Vec<String>,
     formats: Vec<String>,
@@ -359,7 +363,8 @@ fn more(n: usize) -> String {
 
 impl Brief {
     fn is_empty(&self) -> bool {
-        self.here.is_none()
+        self.red.is_empty()
+            && self.here.is_none()
             && self.uses.is_empty()
             && self.formats.is_empty()
             && self.others.is_empty()
@@ -368,6 +373,7 @@ impl Brief {
     /// The text with at most `k` crates per repository, and how many it left out.
     fn render(&self, k: usize) -> (Vec<String>, usize) {
         let mut out = vec![self.header.clone()];
+        out.extend(self.red.iter().map(|line| format!("CI red  {line}")));
         let mut hidden = 0;
         if let Some((name, repo)) = &self.here {
             let short = |c: &str| c.strip_prefix(&format!("{name}/")).unwrap_or(c).to_owned();
@@ -617,12 +623,26 @@ pub(crate) fn run(
     if !paths.is_empty() {
         footer.push(format!("Local  {}", paths.join("  ")));
     }
+    // A session starts with `--advance`: only then is CI worth the wait of a second or two.
+    let mut red = Vec::new();
+    if opt.advance {
+        let now = now();
+        match agora_source::ci::latest(&repo.path) {
+            Ok(runs) => {
+                let last = last_runs(&runs.unwrap_or_default(), now);
+                let last = last.iter().filter(|run| run.red > 0);
+                red = last.map(|run| red_run(run, now)).collect();
+            }
+            Err(e) => footer.push(format!("CI  cannot be read: {}", one_line(&e.to_string()))),
+        }
+    }
     let at = &entries[end - 1].at;
     let brief = Brief {
         header: format!(
             "PRIVATE BRIEF {name} · entries {since}→{end} · {}",
             at.get(..16).unwrap_or(at).replace('T', " ")
         ),
+        red,
         uses: uses_lines(&all, &upstream),
         formats: format_lines(&before, &current, &all, name),
         here: all.remove_entry(name.as_str()),
@@ -836,6 +856,7 @@ mod tests {
             .collect();
         let brief = Brief {
             header: "PRIVATE BRIEF r".into(),
+            red: Vec::new(),
             here: Some((
                 "r".into(),
                 Repo {
