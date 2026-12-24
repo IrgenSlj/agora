@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod health;
+pub mod measured;
 pub mod practice;
 pub mod runs;
 pub mod speed;

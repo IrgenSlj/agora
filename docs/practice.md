@@ -135,9 +135,12 @@ A sweep brings one practice to every repository at once, when the owner asks for
 2. **General first.** Shared rules change in every `AGENTS.md` at once; then settings every
    repository takes the same way (build profile, CI); last, work particular to one repository
    (splitting files, folding tests).
-3. **Measure each change.** `scripts/measure.sh REPO LABEL` before and after: a clean build's time
-   and size, two warm test runs and the totals, which must stay equal. One measurement at a
-   time: a second build on the machine skews both. The numbers go in the commit.
+3. **Measure each change.** `scripts/measure.sh REPO LABEL` before and after, on a committed state: it
+   works in a fresh copy of the last commit and saves to the repository's `lab/measure/LABEL.txt`. A
+   clean build's time and size, the build after one edit, two warm test runs, the totals, which must
+   stay equal, and the slowest tests. One measurement at a time: a second build on the machine skews
+   both, so the load at the start is saved too. The numbers go in the commit; `agora health` shows
+   the newest.
 4. **One commit per repository and step**, pushed when its check is green; read CI once when
    the next step starts.
 5. **Big mechanical work goes to a helper** with a written spec: the files, the seams with their

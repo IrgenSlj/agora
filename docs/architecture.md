@@ -66,7 +66,7 @@ Only practice files reach the log: they are small and hold no private text, so a
 
 | Part | Crate | Rule |
 |---|---|---|
-| Readers | `agora-source`: `sessions`, `ci`, `touched`, `practice`, `health` | Read only when a command asks. Session folders only with a grant; CI only through `gh`. |
+| Readers | `agora-source`: `sessions`, `ci`, `touched`, `practice`, `health`, `measured` | Read only when a command asks. Session folders only with a grant; CI only through `gh`. |
 | Sums | `agora-work` (layer 3) | Pure functions from records to rows, such as check medians per day, and the practice and health rules. No I/O. |
 | Text | `agora-term` | Draws the rows. |
 | Command | `agora` | Reads, sums and prints; nothing else. |

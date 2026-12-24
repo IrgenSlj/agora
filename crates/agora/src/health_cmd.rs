@@ -5,8 +5,9 @@ use crate::{Failure, Outcome, Setup, check_cmd, cli::Args, now, write_out};
 use agora_model::agora_json::{self, Object};
 use agora_model::{Fact, Value, json};
 use agora_source::RepoConfig;
-use agora_term::{Ci, render_health};
+use agora_term::{Ci, HealthPage, render_health};
 use agora_work::health::{Health, Place, assess};
+use agora_work::measured::{self, Measured};
 use agora_work::runs::{Last, last_runs};
 use std::process::ExitCode;
 
@@ -26,10 +27,18 @@ pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
         let pages = answers(&repos);
         (pages, runs.join().expect("a read does not panic"))
     });
-    for ((repo, answer), ci) in pages.into_iter().zip(runs) {
-        failed |= ci.is_err();
+    for (((repo, answer), ci), place) in pages.into_iter().zip(runs).zip(&repos) {
+        let saved = agora_source::measured::read(&place.path);
+        let measured = saved.map(|files| measured::last(&files));
+        let measured = measured.map_err(|e| e.to_string());
+        failed |= ci.is_err() || measured.is_err();
         match answer {
-            Ok(health) => all.push((repo, health, ci)),
+            Ok(health) => all.push(HealthPage {
+                repo,
+                health,
+                ci,
+                measured,
+            }),
             Err(e) => {
                 eprintln!("agora: {repo}: {e}");
                 failed = true;
@@ -131,8 +140,36 @@ fn ci_json(ci: &Ci) -> Value {
     }
 }
 
-fn render_json(all: &[(String, Health, Ci)]) -> String {
-    let repo = |(name, health, ci): &(String, Health, Ci)| {
+/// The last measurement, null when there is none, or an object with the `error` that hid it.
+fn measured_json(last: &Result<Option<Measured>, String>) -> Value {
+    let last = match last {
+        Ok(None) => return Value::Null,
+        Err(e) => return Value::Object(Object::new().with("error", e)),
+        Ok(Some(last)) => last,
+    };
+    let slow = last.slowest.iter().map(|(ms, name)| {
+        let test = Object::new().with("ms", *ms).with("name", name);
+        Value::Object(test)
+    });
+    let rebuild = last.rebuild.as_ref();
+    let out = Object::new()
+        .with("path", &last.path)
+        .with("at", agora_model::rfc3339(last.at))
+        .with("commit", &last.commit)
+        .with("load_percent", last.load_percent)
+        .with("clean_build_ms", last.clean_build_ms)
+        .with("clean_target_mb", last.clean_target_mb)
+        .with("rebuild_ms", rebuild.map(|(ms, _)| *ms))
+        .with("edited", rebuild.map(|(_, file)| file.clone()))
+        .with("tests_ms", last.tests_ms)
+        .with("failed", last.failed)
+        .with("slowest", slow.collect::<Vec<_>>());
+    Value::Object(out)
+}
+
+fn render_json(all: &[HealthPage]) -> String {
+    let repo = |page: &HealthPage| {
+        let health = &page.health;
         let lines = health.lines.iter().map(|line| {
             let places: Vec<Value> = line.places.iter().map(place_json).collect();
             Value::Object(Object::new().with("rule", line.rule).with("places", places))
@@ -143,10 +180,11 @@ fn render_json(all: &[(String, Health, Ci)]) -> String {
             .with("folder", health.tests.folder);
         Value::Object(
             Object::new()
-                .with("name", name)
+                .with("name", &page.repo)
                 .with("tests", Value::Object(tests))
                 .with("rules", lines.collect::<Vec<_>>())
-                .with("ci", ci_json(ci)),
+                .with("ci", ci_json(&page.ci))
+                .with("measured", measured_json(&page.measured)),
         )
     };
     let repos: Vec<Value> = all.iter().map(repo).collect();

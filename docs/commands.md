@@ -117,11 +117,15 @@ Only enable this for workspaces whose full inventory may be shared.
 `agora health [REPO...]` says what a careful reviewer looks at first: checks that only debug
 builds make, functions over 100 lines, public items no shipped code names, tests over 80 lines or
 ignored without a reason, broken links between tracked pages, and plan steps without a "done
-when". It reads tracked files only and compares names, not types, so an "unused" item is a
+when". The rules read tracked files only and compare names, not types, so an "unused" item is a
 question, not a verdict. Above the rules stands the last finished CI run of each workflow on the main
 branch, by what started it, so a red run on every system shows while each push is green. A red one
 names the run to open. That part asks GitHub through `gh`, for eight seconds at most; when no answer
 comes, the page says so and the command ends with 1. `--full` lists every place and every green run.
+Below it stands what `scripts/measure.sh REPO` last saved in the repository's `lab/measure/`: the
+time of a clean build, of the build after one edit and of the tests, with its age, commit and file.
+For one repository, or with `--full`, the five slowest tests follow. The page never measures: it says
+when nothing was measured, when a result is over two weeks old and when the computer was busy.
 
 `agora practice [REPO...]` checks [thirteen rules](practice.md#the-rules-practice-reads).
 Use `agora practice --json` for names, states and counts. Text reports can include filenames.

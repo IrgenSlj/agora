@@ -87,7 +87,12 @@ repository and their messages give counts and remedies. They omit matching text 
 first: a repository-relative `path`, a `line` and `what` is there. `ci` is null with no address on
 GitHub, an object with an `error` when the runs can't be read, or a list, red ones first: the
 `workflow`, the `event` that started it, the number of the last finished `run`, when it ended (`at`),
-how many are `red_in_a_row` and the `last_green` time or null. Treat the report as private.
+how many are `red_in_a_row` and the `last_green` time or null. `measured` is null before a first
+measurement, an object with an `error` when it can't be read, or the newest one: its file (`path`),
+when (`at`) and at which `commit`, `load_percent` (work waiting at the start, 100 when every core
+had some), `clean_build_ms`, `clean_target_mb`, `rebuild_ms` after one edit in the file `edited`,
+`tests_ms`, how many `failed`, and the `slowest` tests as `ms` and `name`. A number that was not
+measured is null. Treat the report as private.
 
 ## `agora practice --json [REPO...]` (v 1)
 

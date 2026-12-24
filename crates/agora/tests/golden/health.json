@@ -44,7 +44,8 @@
           "places": []
         }
       ],
-      "ci": null
+      "ci": null,
+      "measured": null
     }
   ]
 }

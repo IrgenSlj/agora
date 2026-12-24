@@ -234,3 +234,35 @@ fn a_red_run_stands_in_the_brief_a_session_starts_with() {
     }
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
+
+/// The contract of E42c: the page reads what `scripts/measure.sh` saved, names the file, and
+/// runs nothing. A link in place of the folder is not followed.
+#[test]
+fn health_shows_the_last_saved_measurement_with_its_file() {
+    let dir = scratch("health-measured");
+    let (config, path) = red_by_hand(&dir);
+    let page = |args: &[&str]| text(&with_path(&dir, &config, &path, args).stdout);
+    assert!(page(&["health"]).contains("not measured"));
+    let saved = dir.join("repo/lab/measure");
+    std::fs::create_dir_all(&saved).expect("folder");
+    let result =
+        "at 2020-01-01T00:00:00Z\ncommit abc\nclean_build_ms 35210\ntests_ms 900\nfailed 0\n";
+    std::fs::write(saved.join("last.txt"), result).expect("result");
+    let got = page(&["health"]);
+    assert!(
+        got.contains("clean build 35.2 s, after one edit not measured, tests 0.9 s"),
+        "{got}"
+    );
+    assert!(
+        got.contains("over two weeks: measure again; commit abc, lab/measure/last.txt"),
+        "{got}"
+    );
+    let json = page(&["health", "--json"]);
+    assert!(json.contains("\"clean_build_ms\": 35210"), "{json}");
+    assert!(json.contains("\"rebuild_ms\": null"), "{json}");
+    let aside = dir.join("aside");
+    std::fs::rename(&saved, &aside).expect("moved");
+    std::os::unix::fs::symlink(&aside, &saved).expect("link");
+    assert!(page(&["health"]).contains("not measured:"));
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}

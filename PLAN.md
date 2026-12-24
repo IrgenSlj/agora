@@ -60,15 +60,7 @@ brief, so better words there come before new commands for agents.
 
 ### Engine lane, in order
 
-E42c comes from the review of 2026-12-23; the order was judged again on 2026-12-24.
-
-1. **E42c. What the last measurements say, on the health page** (gear 2). First the results need a
-   home: `scripts/measure.sh` saves to one git-ignored place per repository, with the slowest tests
-   and the rebuild after one edit beside today's numbers, and has run once in each. Then the page
-   shows them with their age; it runs nothing. Folder sizes stay out: reading one `target/` of 36 GB
-   takes 16 s, and the whole page takes 3. *Done when* each number names the file it came from, and
-   one that is missing or older than two weeks says so.
-2. **E38. Commands only read and print** (gear 2; the owner, 2026-12-22, for the session side).
+1. **E38. Commands only read and print** (gear 2; the owner, 2026-12-22, for the session side).
    Sums go to a crate on layer 3, text to `agora-term`, and session readings never enter a log;
    the contract is [the session side](docs/architecture.md#the-session-side). `speed` and
    `practice` have moved. Open, each when next changed: `sessions`, `spend`, `sweep`, `touched`,
@@ -199,5 +191,5 @@ Git holds each step's detail. Here only what a new step could trip over.
 - **The `stale` rule** named 8 of 65 crates, 5 of them rightly.
 - **Built, by id.** Map and screens: S1 to S10, S12, S16 to S19, S21. Log and history: E4, E9, E37, E41.
   Checks, privacy and identity: E5, E17 to E21, E23, E26. Catalogue, items and duplicates: E6 to
-  E8. JSON: E1, E2, E10. Sessions and practice: E11 to E13, E32 to E36. Brief: E22, E44. Health page: E42a, E42b. Impact: E27.
+  E8. JSON: E1, E2, E10. Sessions and practice: E11 to E13, E32 to E36. Brief: E22, E44. Health page: E42a to E42c. Impact: E27.
   Formats: E14. Command table: E31. Drawings: S15, S18.

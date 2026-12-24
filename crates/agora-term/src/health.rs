@@ -2,6 +2,7 @@
 
 use crate::one_line;
 use agora_work::health::{Health, RULES};
+use agora_work::measured::Measured;
 use agora_work::runs::Last;
 
 /// How many places of a rule the page of several repositories, or of one, names.
@@ -11,18 +12,31 @@ const MORE: usize = 3;
 /// What the last CI runs said: none for a repository with no address, or why they were not read.
 pub type Ci = Result<Option<Vec<Last>>, String>;
 
+/// What `agora health` shows of one repository.
+pub struct HealthPage {
+    /// The repository's name.
+    pub repo: String,
+    /// What the rules found.
+    pub health: Health,
+    /// The last CI runs.
+    pub ci: Ci,
+    /// The last saved measurement, if there is one, or why it was not read.
+    pub measured: Result<Option<Measured>, String>,
+}
+
 /// One block per repository; with `full`, every place. `now` is in seconds since 1970.
-pub fn render_health(all: &[(String, Health, Ci)], full: bool, now: u64) -> String {
+pub fn render_health(all: &[HealthPage], full: bool, now: u64) -> String {
     let most = match all.len() {
         _ if full => usize::MAX,
         1 => MORE,
         _ => FEW,
     };
     let mut out = String::new();
-    for (at, (repo, health, ci)) in all.iter().enumerate() {
+    for (at, page) in all.iter().enumerate() {
         if at > 0 {
             out.push('\n');
         }
+        let HealthPage { repo, health, .. } = page;
         let t = health.tests;
         out.push_str(&format!(
             "HEALTH  {}  {} tests: {} beside the code, {} in files of their own, {} in tests/\n",
@@ -32,7 +46,8 @@ pub fn render_health(all: &[(String, Health, Ci)], full: bool, now: u64) -> Stri
             t.own_file,
             t.folder
         ));
-        out.push_str(&render_ci(ci, full, now));
+        out.push_str(&render_ci(&page.ci, full, now));
+        out.push_str(&render_measured(&page.measured, most > FEW, now));
         let mut fine = Vec::new();
         for (rule, line) in RULES.iter().zip(&health.lines) {
             if line.places.is_empty() {
@@ -89,6 +104,55 @@ fn render_ci(ci: &Ci, full: bool, now: u64) -> String {
     out
 }
 
+/// The last measurement: its age, commit and file, then its numbers, then with `tests` the slowest
+/// tests. A number the file does not hold says so.
+fn render_measured(last: &Result<Option<Measured>, String>, tests: bool, now: u64) -> String {
+    let last = match last {
+        Ok(None) => {
+            return "       not measured: scripts/measure.sh in Agora's checkout does it\n".into();
+        }
+        Err(e) => return format!("       measurements: cannot be read: {}\n", one_line(e)),
+        Ok(Some(last)) => last,
+    };
+    let time = |ms: Option<u64>| ms.map_or("not measured".into(), seconds);
+    let old = match last.old(now) {
+        true => ", over two weeks: measure again",
+        false => "",
+    };
+    let busy = match last.load_percent {
+        Some(load) if last.busy() => format!(", on a busy computer (load {load}%): too long"),
+        _ => String::new(),
+    };
+    let edit = last.rebuild.as_ref().map(|(ms, _)| *ms);
+    let failed = match last.failed {
+        Some(0) => String::new(),
+        Some(n) => format!(" ({n} failed)"),
+        None => " (passed or failed: not known)".into(),
+    };
+    let mut out = format!(
+        " time  clean build {}, after one edit {}, tests {}{failed}\n       {} ago{old}{busy}; commit {}, {}\n",
+        time(last.clean_build_ms),
+        time(edit),
+        time(last.tests_ms),
+        age(last.at, now),
+        one_line(&last.commit),
+        one_line(&last.path),
+    );
+    if tests && !last.slowest.is_empty() {
+        out.push_str("       slowest tests:\n");
+        for (ms, name) in &last.slowest {
+            out.push_str(&format!("       {:>7}  {}\n", seconds(*ms), one_line(name)));
+        }
+    }
+    out
+}
+
+/// Milliseconds as seconds with one decimal: `35.2 s`.
+fn seconds(ms: u64) -> String {
+    let tenths = (ms + 50) / 100;
+    format!("{}.{} s", tenths / 10, tenths % 10)
+}
+
 /// A workflow and what starts it, in plain words.
 fn name(run: &Last) -> String {
     let start = match &*run.event {
@@ -129,8 +193,13 @@ mod tests {
     use super::*;
     use agora_work::health::{Line, Place, Tests};
 
-    fn page(name: &str, count: usize) -> (String, Health, Ci) {
-        (name.into(), health(count), Ok(None))
+    fn page(name: &str, count: usize) -> HealthPage {
+        HealthPage {
+            repo: name.into(),
+            health: health(count),
+            ci: Ok(None),
+            measured: Ok(None),
+        }
     }
 
     fn health(count: usize) -> Health {
@@ -171,6 +240,40 @@ mod tests {
         let two = render_health(&[page("r", 5), page("s", 1)], false, 0);
         assert_eq!(two.matches("src/a.rs:").count(), 2, "{two}");
         assert!(!two.contains("--full"));
+    }
+
+    #[test]
+    fn a_measurement_names_its_file_and_age_and_says_what_is_missing_or_old() {
+        let day = 86_400;
+        let mut last = Measured {
+            path: "lab/measure/last\x1b.txt".into(),
+            at: day,
+            commit: "abc".into(),
+            clean_build_ms: Some(35_249),
+            failed: Some(0),
+            tests_ms: Some(950),
+            slowest: vec![(1_250, "a b".into())],
+            ..Measured::default()
+        };
+        let show = |last: &Measured, now| render_measured(&Ok(Some(last.clone())), false, now);
+        assert_eq!(
+            show(&last, 4 * day),
+            " time  clean build 35.2 s, after one edit not measured, tests 1.0 s\n       \
+             3d ago; commit abc, lab/measure/last\\u{1b}.txt\n"
+        );
+        assert!(show(&last, 16 * day).contains("15d ago, over two weeks: measure again;"));
+        last.load_percent = Some(100);
+        assert!(!show(&last, day).contains("busy"));
+        last.load_percent = Some(250);
+        assert!(show(&last, day).contains("0m ago, on a busy computer (load 250%): too long;"));
+        last.failed = Some(2);
+        assert!(show(&last, day).contains("tests 1.0 s (2 failed)\n"));
+        let tests = render_measured(&Ok(Some(last)), true, day);
+        assert!(
+            tests.ends_with("       slowest tests:\n         1.3 s  a b\n"),
+            "{tests}"
+        );
+        assert!(render_measured(&Ok(None), true, day).starts_with("       not measured"));
     }
 
     #[test]
