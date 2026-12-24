@@ -6,4 +6,5 @@
 
 pub mod health;
 pub mod practice;
+pub mod runs;
 pub mod speed;

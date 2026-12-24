@@ -2,7 +2,8 @@
 //! and the log never read the network.
 
 use crate::SourceError;
-use crate::start::{failed, run};
+use crate::remote::address;
+use crate::start::{ask, failed, run};
 use agora_model::agora_json::{self, Value};
 use agora_model::seconds;
 use std::path::Path;
@@ -22,7 +23,12 @@ pub struct CiRun {
     pub started: u64,
     /// When it last changed: its end, once it has finished.
     pub updated: u64,
+    /// Its number on GitHub, for `gh run view`; 0 when a read did not ask for it.
+    pub id: u64,
 }
+
+/// What each run says of itself.
+const FIELDS: &str = "workflowName,event,status,conclusion,createdAt,startedAt,updatedAt";
 
 /// The most runs one read returns; more than a week of steady pushing.
 const MOST: &str = "1000";
@@ -30,17 +36,46 @@ const MOST: &str = "1000";
 /// The runs created on `since_day` (`YYYY-MM-DD`, UTC) or later, newest first.
 pub fn runs(dir: &Path, since_day: &str) -> Result<Vec<CiRun>, SourceError> {
     let created = format!(">={since_day}");
-    let fields = "workflowName,event,status,conclusion,createdAt,startedAt,updatedAt";
-    let args = [
-        "run",
-        "list",
-        "--limit",
-        MOST,
-        "--created",
-        &created,
-        "--json",
-        fields,
-    ];
+    list(dir, &["--limit", MOST, "--created", &created], FIELDS)
+}
+
+/// What starts a run on the main branch, each asked for on its own: a busy day of pushes would
+/// push the nightly runs off one shared list, and one long list takes many seconds.
+const STARTS: [&str; 4] = ["push", "schedule", "workflow_dispatch", "workflow_run"];
+
+/// The newest runs on the main branch, up to a hundred for each thing that starts one. `None`
+/// when the repository has no address on GitHub, and nothing is asked then.
+pub fn latest(dir: &Path) -> Result<Option<Vec<CiRun>>, SourceError> {
+    if !dir.join(".git").exists() {
+        return Ok(None);
+    }
+    let origin = ask(dir, &["config", "--get", "remote.origin.url"])?;
+    if !address(&origin.stdout).is_some_and(|a| a.starts_with("github.com/")) {
+        return Ok(None);
+    }
+    let head = ask(dir, &["symbolic-ref", "refs/remotes/origin/HEAD"])?;
+    let branch = head.stdout.trim().strip_prefix("refs/remotes/origin/");
+    let branch = branch.unwrap_or("main");
+    let fields = format!("{FIELDS},databaseId");
+    let read = |start| {
+        list(
+            dir,
+            &["--limit", "100", "--branch", branch, "--event", start],
+            &fields,
+        )
+    };
+    let lists: Vec<_> = std::thread::scope(|scope| {
+        let asked = STARTS.map(|start| scope.spawn(move || read(start)));
+        let done = asked.into_iter();
+        done.map(|thread| thread.join().expect("a read does not panic"))
+            .collect()
+    });
+    let lists: Vec<Vec<CiRun>> = lists.into_iter().collect::<Result<_, _>>()?;
+    Ok(Some(lists.concat()))
+}
+
+fn list(dir: &Path, which: &[&str], fields: &str) -> Result<Vec<CiRun>, SourceError> {
+    let args = [&["run", "list"], which, &["--json", fields]].concat();
     let ran = run("gh", &args, dir)?;
     if !ran.ok {
         return Err(failed("gh", &ran));
@@ -75,6 +110,7 @@ fn one(v: &Value) -> Result<CiRun, String> {
         // A run still queued may carry no start time yet.
         started: time("startedAt").or_else(|e| if completed { Err(e) } else { Ok(created) })?,
         updated: time("updatedAt")?,
+        id: v.get("databaseId").and_then(Value::as_u64).unwrap_or(0),
     })
 }
 
@@ -85,7 +121,7 @@ mod tests {
     #[test]
     fn a_run_list_reads_into_runs_and_a_running_one_has_no_conclusion() {
         let text = r#"[
-          {"workflowName":"check","event":"push","status":"completed","conclusion":"success",
+          {"workflowName":"check","event":"push","status":"completed","conclusion":"success","databaseId":7,
            "createdAt":"2026-12-21T22:28:09Z","startedAt":"2026-12-21T22:28:10Z",
            "updatedAt":"2026-12-21T22:29:49Z"},
           {"workflowName":"preview","event":"push","status":"in_progress","conclusion":"",
@@ -102,6 +138,7 @@ mod tests {
                 created: 1_797_892_089,
                 started: 1_797_892_090,
                 updated: 1_797_892_189,
+                id: 7,
             }
         );
         assert_eq!(runs[1].conclusion, "");

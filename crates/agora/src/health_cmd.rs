@@ -1,12 +1,13 @@
 //! `agora health [--json] [--full] [REPO...]`: what a careful reviewer looks at first.
 //! `agora-source` reads the tracked files, `agora-work` holds the rules, `agora-term` the text.
 
-use crate::{Failure, Outcome, Setup, check_cmd, cli::Args, write_out};
+use crate::{Failure, Outcome, Setup, check_cmd, cli::Args, now, write_out};
 use agora_model::agora_json::{self, Object};
 use agora_model::{Fact, Value, json};
 use agora_source::RepoConfig;
-use agora_term::render_health;
+use agora_term::{Ci, render_health};
 use agora_work::health::{Health, Place, assess};
+use agora_work::runs::{Last, last_runs};
 use std::process::ExitCode;
 
 pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
@@ -16,11 +17,19 @@ pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
     }
     let asked = |r: &&RepoConfig| args.names.is_empty() || args.names.contains(&r.name);
     let repos: Vec<&RepoConfig> = s.config.repos.iter().filter(asked).collect();
+    let now = now();
     let mut all = Vec::new();
     let mut failed = false;
-    for (repo, answer) in answers(&repos) {
+    // The pages are read here and CI over the network, for a second or two, so at once.
+    let (pages, runs) = std::thread::scope(|scope| {
+        let runs = scope.spawn(|| last_ci(&repos, now));
+        let pages = answers(&repos);
+        (pages, runs.join().expect("a read does not panic"))
+    });
+    for ((repo, answer), ci) in pages.into_iter().zip(runs) {
+        failed |= ci.is_err();
         match answer {
-            Ok(health) => all.push((repo, health)),
+            Ok(health) => all.push((repo, health, ci)),
             Err(e) => {
                 eprintln!("agora: {repo}: {e}");
                 failed = true;
@@ -30,7 +39,7 @@ pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
     write_out(&if args.json {
         render_json(&all)
     } else {
-        render_health(&all, args.brief.full)
+        render_health(&all, args.brief.full, now)
     })
     .map_err(Failure::Error)?;
     Ok(if failed {
@@ -53,6 +62,23 @@ fn answers(repos: &[&RepoConfig]) -> Vec<(String, Result<Health, String>)> {
             .collect();
         let done = running.into_iter();
         done.map(|(name, thread)| (name, thread.join().expect("the rules do not panic")))
+            .collect()
+    })
+}
+
+/// What each repository's last CI runs said, read side by side.
+fn last_ci(repos: &[&RepoConfig], now: u64) -> Vec<Ci> {
+    std::thread::scope(|scope| {
+        let read = |repo: &RepoConfig| {
+            let runs = agora_source::ci::latest(&repo.path).map_err(|e| e.to_string())?;
+            Ok(runs.map(|runs| last_runs(&runs, now)))
+        };
+        let asked: Vec<_> = repos
+            .iter()
+            .map(|repo| scope.spawn(move || read(repo)))
+            .collect();
+        let done = asked.into_iter();
+        done.map(|thread| thread.join().expect("a read does not panic"))
             .collect()
     })
 }
@@ -86,8 +112,27 @@ fn place_json(p: &Place) -> Value {
     )
 }
 
-fn render_json(all: &[(String, Health)]) -> String {
-    let repo = |(name, health): &(String, Health)| {
+/// The runs, null with no address on GitHub, or an object with the `error` that hid them.
+fn ci_json(ci: &Ci) -> Value {
+    let run = |last: &Last| {
+        let run = Object::new()
+            .with("workflow", &last.workflow)
+            .with("event", &last.event)
+            .with("run", last.id)
+            .with("at", agora_model::rfc3339(last.at))
+            .with("red_in_a_row", last.red)
+            .with("last_green", last.green.map(agora_model::rfc3339));
+        Value::Object(run)
+    };
+    match ci {
+        Ok(None) => Value::Null,
+        Ok(Some(last)) => last.iter().map(run).collect::<Vec<_>>().into(),
+        Err(e) => Value::Object(Object::new().with("error", e)),
+    }
+}
+
+fn render_json(all: &[(String, Health, Ci)]) -> String {
+    let repo = |(name, health, ci): &(String, Health, Ci)| {
         let lines = health.lines.iter().map(|line| {
             let places: Vec<Value> = line.places.iter().map(place_json).collect();
             Value::Object(Object::new().with("rule", line.rule).with("places", places))
@@ -100,7 +145,8 @@ fn render_json(all: &[(String, Health)]) -> String {
             Object::new()
                 .with("name", name)
                 .with("tests", Value::Object(tests))
-                .with("rules", lines.collect::<Vec<_>>()),
+                .with("rules", lines.collect::<Vec<_>>())
+                .with("ci", ci_json(ci)),
         )
     };
     let repos: Vec<Value> = all.iter().map(repo).collect();

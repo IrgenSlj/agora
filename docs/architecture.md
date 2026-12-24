@@ -45,7 +45,7 @@ sources → facts → log → graph → checks → views → commands
 | 3 | `agora-graph` | the graph and its queries; formats; the catalogue and the library of public items |
 | 3 | `agora-check` | the `Check` trait, the six graph checks, the privacy rules and the `stale` rule |
 | 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |
-| 3 | `agora-work` | sums over how the work goes: check and CI records into rows, the practice and the health rules; no I/O |
+| 3 | `agora-work` | sums over how the work goes: check and CI records into rows, the last run of each workflow, the practice and the health rules; no I/O |
 | 4 | `agora-log` | the hash-chained log of scans and saved brief positions |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |

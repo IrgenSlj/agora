@@ -60,14 +60,13 @@ brief, so better words there come before new commands for agents.
 
 ### Engine lane, in order
 
-E41 and E42b come from the review of 2026-12-23.
+E41 and E42c come from the review of 2026-12-23.
 
-1. **E42b. What the last runs say, on the health page** (gear 2). `agora health` reads the source
-   and the pages; a second part shows the last saved results with their age: the slowest tests,
-   the rebuild time after one edit, the last full run, the last CI run on all systems, the size
-   of `target/` and of the lab. Agora runs nothing in the repository: `scripts/measure.sh` saves
-   them. *Done when* a run on one system that failed while pushes were green stands on the page
-   (June, 2026-12-23: red for eleven hours), and each number names the file or run it came from.
+1. **E42c. What the last measurements say, on the health page** (gear 2). The last CI runs stand
+   there (E42b). Next to them, with their age: the slowest tests, the rebuild time after one edit,
+   the last full run, the size of `target/` and of the lab. Agora runs nothing in the repository:
+   `scripts/measure.sh` saves them. *Done when* each number names the file it came from, and one
+   that is missing or older than two weeks says so.
 2. **E41. History without line numbers** (gear 3). Every edit moves the line of each public item
    below it. Of the text the log stored for 181 changed item lists, 83% was line numbers (650 KB
    against 110), and 42 of the lists had no other change. The log is 3.6 MB after 38 entries, and

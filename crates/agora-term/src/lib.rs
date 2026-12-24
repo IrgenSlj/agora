@@ -18,7 +18,7 @@ mod speed;
 mod stack;
 mod status;
 pub use find::render_find;
-pub use health::render_health;
+pub use health::{Ci, render_health};
 pub use home::render_home;
 pub use matrix::render_matrix;
 pub use part::{find_parts, near_names, render_parts, render_parts_json};

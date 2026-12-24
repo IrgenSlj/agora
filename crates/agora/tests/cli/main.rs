@@ -8,6 +8,7 @@ mod commands;
 mod formats;
 mod git;
 mod history;
+mod runs;
 mod safety;
 mod sessions;
 mod stale;

@@ -84,7 +84,10 @@ repository and their messages give counts and remedies. They omit matching text 
 `repos` lists the selected repositories in configuration order. Each has its `name`, its
 `tests` counted by place (`beside` the code, in an `own_file` inside `src`, in a `tests`
 `folder`) and `rules` in the order of the page. A rule has every one of its `places`, worst
-first: a repository-relative `path`, a `line` and `what` is there. Treat the report as private.
+first: a repository-relative `path`, a `line` and `what` is there. `ci` is null with no address on
+GitHub, an object with an `error` when the runs can't be read, or a list, red ones first: the
+`workflow`, the `event` that started it, the number of the last finished `run`, when it ended (`at`),
+how many are `red_in_a_row` and the `last_green` time or null. Treat the report as private.
 
 ## `agora practice --json [REPO...]` (v 1)
 

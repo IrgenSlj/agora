@@ -114,6 +114,7 @@ mod tests {
             created,
             started: created + 5,
             updated: created + secs,
+            id: 0,
         }
     }
 

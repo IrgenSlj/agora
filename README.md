@@ -49,7 +49,7 @@ agora status     branch, changes and crates per repository
 agora map        the stack: every crate by layer and repository; `--matrix` for who uses whom
 agora show       one card per named crate; `--spend` adds what agents read and edited there
 agora impact     who depends on REPO/CRATE and which packages to test (`--json`)
-agora health     what to look at first in a repository, with file and line (`--json`)
+agora health     what to look at first in a repository, and its last CI runs (`--json`)
 agora practice   check build, test and session habits in selected repositories (`--json`)
 agora sweep RULE print private instructions for repositories that need a fix
 agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)

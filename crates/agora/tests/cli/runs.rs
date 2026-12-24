@@ -1,0 +1,204 @@
+//! CI runs and local checks: `speed` and the last runs on the `health` page, with a stand-in `gh`.
+
+use super::*;
+
+/// The contracts of E35 and E36. A stand-in `gh` serves one green push made today, and a
+/// granted session folder holds two checks: today's, and yesterday's, a day without CI. Each
+/// day shows its row; the days with neither show nothing.
+#[cfg(unix)]
+#[test]
+fn speed_shows_todays_checks_and_ci_and_no_row_for_a_day_with_neither() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("speed");
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(repo.join(".github/workflows")).expect("workflow folder");
+    let repo = repo.canonicalize().expect("repo");
+    std::fs::write(
+        repo.join(".github/workflows/ci.yml"),
+        "name: check\non:\n  push:\njobs:\n      - run: cargo test --locked\n",
+    )
+    .expect("workflow");
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).expect("bin folder");
+    let asked = dir.join("asked.txt");
+    let script = format!(
+        "#!/bin/sh\necho \"$@\" > {asked:?}\nd=$(date -u +%Y-%m-%d)\n\
+         printf '[{{\"workflowName\":\"check\",\"event\":\"push\",\"status\":\"completed\",\
+         \"conclusion\":\"success\",\"createdAt\":\"%sT00:00:00Z\",\
+         \"startedAt\":\"%sT00:00:05Z\",\"updatedAt\":\"%sT00:01:40Z\"}}]' \"$d\" \"$d\" \"$d\"\n"
+    );
+    std::fs::write(bin.join("gh"), script).expect("stand-in gh");
+    std::fs::set_permissions(bin.join("gh"), std::fs::Permissions::from_mode(0o755))
+        .expect("executable");
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    let day = |secs: u64| agora_model::rfc3339(secs)[..10].to_string();
+    let (today, yesterday) = (day(now), day(now - 86_400));
+    let record = |kind: &str, at: String, block: String| {
+        format!(
+            r#"{{"type":"{kind}","sessionId":"s","cwd":{:?},"timestamp":"{at}","message":{{"content":[{block}]}}}}"#,
+            repo.to_string_lossy()
+        )
+    };
+    let call = |id: &str, at: String| {
+        let block = format!(
+            r#"{{"type":"tool_use","id":"{id}","name":"Bash","input":{{"command":"cargo clippy && cargo test"}}}}"#
+        );
+        record("assistant", at, block)
+    };
+    let result = |id: &str, at: String| {
+        let block = format!(r#"{{"type":"tool_result","tool_use_id":"{id}","content":"ok"}}"#);
+        record("user", at, block)
+    };
+    let records = dir.join("records");
+    std::fs::create_dir_all(records.join("p")).expect("records folder");
+    let records = records.canonicalize().expect("records");
+    let lines = [
+        call("a", format!("{today}T00:00:10Z")),
+        result("a", format!("{today}T00:03:17Z")),
+        call("b", format!("{yesterday}T12:00:00Z")),
+        result("b", format!("{yesterday}T12:00:41Z")),
+    ];
+    std::fs::write(records.join("p/s.jsonl"), lines.join("\n")).expect("records");
+    let config = dir.join("config.json");
+    std::fs::write(
+        &config,
+        format!(
+            r#"{{"v":1,"repos":[{{"name":"rp","path":{:?}}}],"sessions":[{:?}]}}"#,
+            repo.to_string_lossy(),
+            records.to_string_lossy()
+        ),
+    )
+    .expect("config");
+    let (granted, empty) = (dir.join("granted"), dir.join("empty"));
+    grant(&granted, &records);
+    let speed = |path: &str, state: &Path, args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_agora"))
+            .arg("speed")
+            .args(args)
+            .env("AGORA_CONFIG", &config)
+            .env("AGORA_STATE", state)
+            .env("PATH", path)
+            .output()
+            .expect("agora runs")
+    };
+
+    let out = speed(&format!("{}:/bin:/usr/bin", bin.display()), &granted, &[]);
+    assert!(out.status.success(), "{out:?}");
+    let lines: Vec<String> = text(&out.stdout).lines().map(String::from).collect();
+    assert_eq!(
+        lines[..5],
+        [
+            "SPEED  1 repository, the last 7 days in UTC".to_string(),
+            "rp · test workflow check".into(),
+            "  DAY           CHECK  GREEN  RED  CI MIN  TO GREEN".into(),
+            format!("  {today}   3m 07s      1    0       2  1m 40s"),
+            format!("  {yesterday}   0m 41s      0    0       0  -"),
+        ]
+    );
+    assert_eq!(lines.len(), 7, "two days, then the legend: {lines:?}");
+    let asked = std::fs::read_to_string(&asked).expect("gh was asked");
+    assert!(
+        asked.starts_with("run list --limit 1000 --created >="),
+        "{asked}"
+    );
+
+    // An empty folder as PATH hides gh wherever the machine keeps it.
+    let nothing = dir.join("nothing");
+    std::fs::create_dir_all(&nothing).expect("empty folder");
+    let nothing = nothing.to_string_lossy().into_owned();
+    let none = speed(&nothing, &empty, &["rp"]);
+    assert_eq!(none.status.code(), Some(1), "{none:?}");
+    let none = text(&none.stdout);
+    assert!(none.contains("check: no granted session folder"), "{none}");
+    assert!(
+        none.contains("rp · cannot read CI: could not run gh"),
+        "{none}"
+    );
+    let unknown = speed(&nothing, &empty, &["absent"]);
+    assert_eq!(unknown.status.code(), Some(2), "{unknown:?}");
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}
+
+/// The contract of E42b: June's check on every system was red for eleven hours on 2026-12-23
+/// while each push was green. A stand-in `gh` answers for each thing that starts a run.
+#[cfg(unix)]
+#[test]
+fn health_shows_a_red_run_on_every_system_though_the_pushes_are_green() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("health-ci");
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(&repo).expect("repo folder");
+    let git = |args: &[&str]| {
+        let ran = Command::new("git").current_dir(&repo).args(args).output();
+        assert!(ran.expect("git runs").status.success(), "{args:?}");
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["remote", "add", "origin", "git@github.com:someone/rp.git"]);
+    let script = r#"#!/bin/sh
+d=$(date -u +%Y-%m-%d)
+case "$*" in
+  *"--branch main --event push "*) end=success id=2 ;;
+  *"--event workflow_dispatch "*) end=failure id=1 ;;
+  *) echo '[]'; exit ;;
+esac
+printf '[{"workflowName":"check","event":"%s","status":"completed","conclusion":"%s",
+"createdAt":"%sT00:00:00Z","startedAt":"%sT00:00:00Z","updatedAt":"%sT00:00:00Z",
+"databaseId":%s}]' "$8" $end $d $d $d $id
+"#;
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).expect("bin folder");
+    std::fs::write(bin.join("gh"), script).expect("stand-in gh");
+    std::fs::set_permissions(bin.join("gh"), std::fs::Permissions::from_mode(0o755))
+        .expect("executable");
+    let config = dir.join("config.json");
+    let path = repo.to_string_lossy();
+    let repos = format!(r#"{{"v":1,"repos":[{{"name":"rp","path":{path:?}}}]}}"#);
+    std::fs::write(&config, repos).expect("config");
+    let health = |path: &str, args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_agora"))
+            .arg("health")
+            .args(args)
+            .env("AGORA_CONFIG", &config)
+            .env("AGORA_STATE", dir.join("state"))
+            .env("PATH", path)
+            .output()
+            .expect("agora runs")
+    };
+
+    let with_gh = format!("{}:{}", bin.display(), std::env::var("PATH").expect("PATH"));
+    let out = health(&with_gh, &[]);
+    assert!(out.status.success(), "{out:?}");
+    let page = text(&out.stdout);
+    let red = page.lines().find(|line| line.starts_with("  red  "));
+    let red = red.expect("a red line");
+    assert!(red.starts_with("  red  check by hand: "), "{page}");
+    assert!(
+        red.ends_with(" ago, no green one read; gh run view 1"),
+        "{page}"
+    );
+    assert!(page.contains("\ngreen  1 last CI run, "), "{page}");
+    let json = text(&health(&with_gh, &["--json"]).stdout);
+    assert!(json.contains(r#""red_in_a_row": 1"#), "{json}");
+
+    // The rest of the page stands when CI cannot be read, and the command says it failed.
+    let git_only = dir.join("git-only");
+    std::fs::create_dir_all(&git_only).expect("folder");
+    let found = Command::new("which")
+        .arg("git")
+        .output()
+        .expect("which runs");
+    std::os::unix::fs::symlink(text(&found.stdout).trim(), git_only.join("git")).expect("link");
+    let out = health(&git_only.to_string_lossy(), &[]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let page = text(&out.stdout);
+    assert!(
+        page.contains("CI: cannot be read: could not run gh"),
+        "{page}"
+    );
+    assert!(page.contains("    0  debug-only"), "{page}");
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}
