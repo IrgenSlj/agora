@@ -42,7 +42,7 @@ sources → facts → log → graph → checks → views → commands
 | 0 | `agora-lex` | the Rust lexer: tokens with exact text and line, shared by sources and the duplicate finder |
 | 1 | `agora-model` | ids, nodes, edges, facts, findings, the vocabulary |
 | 2 | `agora-source` | the `Source` trait; `git`, `cargo`, `files`, `remote` and `rust` (files and public items) modules; `sessions`, the agent session reader, which also times local checks on request; `touched`, the tests and goldens a change edits; `opening`, how each crate's source opens now and opened before; `ci`, CI runs read through `gh` only when a command asks |
-| 3 | `agora-graph` | the graph and its queries; formats; the catalogue and the library of public items |
+| 3 | `agora-graph` | the graph and its queries; formats; the catalogue and the library of public items; what changed between two points of the log |
 | 3 | `agora-check` | the `Check` trait, the six graph checks, the privacy rules and the `stale` rule |
 | 3 | `agora-dupe` | code shared by crates: winnowing, matching; no I/O |
 | 3 | `agora-work` | sums over how the work goes: check and CI records into rows, the last run of each workflow, the practice and the health rules; no I/O |

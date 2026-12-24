@@ -5,6 +5,7 @@ use agora_graph::Graph;
 use agora_layout::{StackLayout, depth_name};
 use agora_model::{Node, NodeId, Vocab};
 
+mod brief;
 mod find;
 mod format;
 mod health;
@@ -17,6 +18,7 @@ mod screens;
 mod speed;
 mod stack;
 mod status;
+pub use brief::{Brief, BriefHead};
 pub use find::render_find;
 pub use health::{Ci, HealthPage, red_run, render_health};
 pub use home::render_home;

@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod catalogue;
+pub mod changes;
 pub mod formats;
 pub mod library;
 
