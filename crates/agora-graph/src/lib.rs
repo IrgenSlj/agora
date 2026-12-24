@@ -4,6 +4,7 @@
 pub mod catalogue;
 pub mod changes;
 pub mod formats;
+pub mod impact;
 pub mod library;
 
 pub use formats::FormatGap;

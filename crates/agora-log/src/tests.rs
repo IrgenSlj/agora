@@ -476,3 +476,21 @@ fn one_changed_byte_in_a_patch_fails_the_hash() {
         Err(LogError::BadHash { line: 2 })
     ));
 }
+
+#[test]
+fn the_newest_state_that_held_a_removed_subject_is_found() {
+    let t = Temp::new();
+    let mut log = Log::open(&t.log()).expect("log");
+    let gone = fact("crate:r/gone", "cargo.targets", json!(["lib"]), "t");
+    let stays = fact("crate:r/stays", "cargo.targets", json!(["lib"]), "t");
+    let lines = fact("crate:r/stays", "rust.lines", json!(3), "t");
+    for (added, removed) in [
+        (vec![gone.clone(), stays], vec![]),
+        (vec![lines], vec![]),
+        (vec![], vec![gone]),
+    ] {
+        log.append(Change { added, removed }, "t").expect("append");
+    }
+    let held = ["gone", "stays", "never"].map(|c| log.last_held(&format!("crate:r/{c}"), "cargo."));
+    assert_eq!(held, [Some(2), Some(3), None]);
+}

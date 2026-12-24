@@ -630,6 +630,21 @@ impl Log {
         sorted_by_identity(self.state.clone())
     }
 
+    /// The newest state, counted in entries, that held a fact of this subject under a key that
+    /// starts so.
+    pub fn last_held(&self, subject: &str, key: &str) -> Option<usize> {
+        let held = |f: &Fact| f.subject == subject && f.key.starts_with(key);
+        if self.facts().iter().any(held) {
+            return Some(self.entries.len());
+        }
+        let gone = self
+            .entries
+            .iter()
+            .rev()
+            .find(|e| e.removed.iter().any(held) && !e.added.iter().any(held))?;
+        usize::try_from(gone.seq).ok().map(|seq| seq - 1)
+    }
+
     /// Facts after a verified sequence, with zero denoting the initial empty state.
     /// Undo only the suffix, so a recent reader need not replay the whole history again.
     pub fn facts_at(&self, sequence: usize) -> Option<Vec<Fact>> {
