@@ -34,7 +34,7 @@ pub(super) fn ci_cancel(workflows: &[(String, String)]) -> Answer {
     }
 }
 
-/// Lint and supply-chain steps on a push run in `advice.yml` alone, with no
+/// Lint and supply-chain steps that a push runs stand in `advice.yml` alone, with no
 /// `continue-on-error`: a red shows there, and the run that must be green holds no lint.
 pub(super) fn ci_advice(workflows: &[(String, String)]) -> Answer {
     if workflows.is_empty() {
@@ -66,11 +66,14 @@ pub(super) fn ci_advice(workflows: &[(String, String)]) -> Answer {
                 continue;
             }
             seen.push(start);
+            if skips_a_push(&lines, start) {
+                continue;
+            }
             steps += 1;
             let at = format!("{name}:{}", start + 1);
             if !own {
                 outside.push(at);
-            } else if advises(&lines, start) {
+            } else if says(&lines, start, "continue-on-error:", |v| v != "false") {
                 hidden.push(at);
             }
         }
@@ -122,13 +125,19 @@ fn step_start(lines: &[&str], at: usize) -> Option<usize> {
     None
 }
 
-/// Whether the step opening at `start`, or the job above its `steps:`, sets
-/// `continue-on-error` to anything but false.
-fn advises(lines: &[&str], start: usize) -> bool {
+/// Whether a push leaves the step out, by an `if:` of its own or of its job.
+fn skips_a_push(lines: &[&str], start: usize) -> bool {
+    says(lines, start, "if:", |v| {
+        v.contains("github.event_name != 'push'") && !v.contains("||")
+    })
+}
+
+/// Whether the step opening at `start`, or the job above its `steps:`, has the
+/// key with a value that `is` so.
+fn says(lines: &[&str], start: usize, key: &str, is: fn(&str) -> bool) -> bool {
     let sets = |line: &str| {
         let line = line.trim_start().trim_start_matches("- ");
-        line.strip_prefix("continue-on-error:")
-            .is_some_and(|v| v.trim() != "false")
+        line.strip_prefix(key).is_some_and(|v| is(v.trim()))
     };
     let own = indent(lines[start]) + 2;
     let step = std::iter::once(lines[start]).chain(
@@ -143,11 +152,11 @@ fn advises(lines: &[&str], start: usize) -> bool {
     let Some(steps) = (0..start).rev().find(|&i| lines[i].trim() == "steps:") else {
         return false;
     };
-    let key = indent(lines[steps]);
+    let level = indent(lines[steps]);
     (0..steps)
         .rev()
-        .take_while(|&i| lines[i].trim().is_empty() || indent(lines[i]) >= key)
-        .any(|i| indent(lines[i]) == key && sets(lines[i]))
+        .take_while(|&i| lines[i].trim().is_empty() || indent(lines[i]) >= level)
+        .any(|i| indent(lines[i]) == level && sets(lines[i]))
 }
 
 pub(super) fn ci_pins(workflows: &[(String, String)]) -> Answer {
@@ -385,6 +394,13 @@ mod tests {
         let none = "on: [push]\njobs:\n  t:\n    steps:\n      - run: cargo test\n";
         assert_eq!(ci_advice(&wf(none)).0, State::Unknown);
         assert_eq!(ci_advice(&wf("on:\n  schedule:\n")).0, State::Ok);
+        // A step or a job that a push skips is the night's, wherever it stands.
+        let night = "on: [push, schedule]\njobs:\n  t:\n    steps:\n      - run: cargo test\n      - run: cargo clippy -- -D warnings\n        if: github.event_name != 'push' && !cancelled()\n";
+        assert_eq!(ci_advice(&wf(night)).0, State::Unknown);
+        let job = "on: [push, schedule]\njobs:\n  lint:\n    if: ${{ github.event_name != 'push' }}\n    steps:\n      - run: cargo deny check\n";
+        assert_eq!(ci_advice(&wf(job)).0, State::Unknown);
+        let pushed = night.replace("!= 'push' &&", "== 'push' ||");
+        assert_eq!(ci_advice(&wf(&pushed)).0, State::Fix);
         assert_eq!(ci_advice(&[]).0, State::Unknown);
     }
 
