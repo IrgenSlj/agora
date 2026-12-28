@@ -68,8 +68,9 @@ brief, so better words there come before new commands for agents.
 
 ### Screen lane
 
-**Paused** (the owner, 2026-12-23): the owner is adjusting the drawings, so no step here or in
-the sketches `anatomy`, `templates` and S22 starts before their word.
+The pause of 2026-12-23 ended on 2026-12-28 with the owner's comments: every drawing has one look
+([presentations](docs/presentations.md)), and `drawings/` holds June and an MCP server as moving
+drawings. The next step here waits for the owner's comments on those.
 
 The neon theme and both audiences carry through every new view. Project public data before
 computing geometry. See [the presentation trial](docs/presentations.md#acceptance-trial).
@@ -86,7 +87,7 @@ Proposals, each one session at gear 1. The owner picks; nothing here is promised
 |---|---|---|---|
 | `day` | Can one page let the owner judge a day of four sessions? Per repository: what landed in plain words, what is red, what is ready to try | The owner uses it for three days instead of asking for an update | They still ask, or it takes over five minutes to read |
 | `behind` (waits: no mapped repository depends on another yet) | Which Git dependencies between mapped repositories point at an old commit? | A fixture first, then the first shared crate | No crate is shared |
-| `anatomy` (S23; locked until the owner's comments) | Can one drawing explain an agent program, its parts and one request passing through them? Three drafts of one plant: factory, tower, line | A person who has not seen the code can say what the agent was allowed to do, what it chose and what left the machine | The cube with one lit path, or a flat drawing, explains it as well |
+| `anatomy` (S23; restyled in `drawings/june` on the owner's comments, 2026-12-28) | Can one drawing explain an agent program, its parts and one request passing through them? Three drafts of one plant: factory, tower, line | A person who has not seen the code can say what the agent was allowed to do, what it chose and what left the machine | The cube with one lit path, or a flat drawing, explains it as well |
 | `templates` (S25, after the comments on S23) | Can any agent make a drawing at our quality for its own project? A template holds the layout; the agent fills a small plan by a one-page guide; code checks the plan against the map | An agent that has not seen S23 draws three repositories; the owner would show two of them, after at most three rounds each | Each project needs new layout code |
 
 ## Later
@@ -144,7 +145,7 @@ Grouped by whom it serves. Each starts when a step needs it; the written contrac
 every Rust file again, so keep each file's items by size and change time; and one
 `git status --porcelain=v2 --branch` answers three of the seven git calls per repository.
 
-**Drawings** (paused with the screen lane)
+**Drawings**
 - **S22. One camera** (gear 1). The cube's four fixed views become one camera in `agora-layout`,
   with today's views as its presets. The same Rust draws stills and, compiled for the browser,
   lets a visitor orbit, pan and zoom. Blocks on a floor are drawn in an order found from their

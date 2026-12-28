@@ -764,6 +764,59 @@ fn public_slides_hold_catalogue_crates_only() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The public overview adds sizes, a commit and test counts to the names, and nothing of a
+/// repository that is not public: neither its name nor its part of a total.
+#[test]
+fn public_overview_holds_sizes_and_no_private_repository() {
+    let dir = scratch("public-overview");
+    let open = workspace(&dir, "open", "shown-crate", "visible");
+    let closed = workspace(&dir, "closed", "hidden-crate", "secret");
+    let config = config_of(&dir, &[("open", &open, true), ("closed", &closed, false)]);
+    let draw = |args: &[&str]| run(&config, None, args);
+    let local = draw(&["draw", "--overview"]);
+    let public = draw(&["draw", "--overview", "--public"]);
+    assert!(local.status.success() && public.status.success());
+    let (local, public) = (text(&local.stdout), text(&public.stdout));
+    assert!(local.contains("<b>2</b><span>repositories"), "{local}");
+    assert!(local.contains("LOCAL · PRIVATE") && local.contains("hidden-crate"));
+    assert!(public.contains("<b>1</b><span>repository"), "{public}");
+    assert!(public.contains("shown-crate: 2 lines"), "{public}");
+    let folder = dir.to_string_lossy().into_owned();
+    for private in ["hidden-crate", "closed", "A crate.", "waits", &folder] {
+        assert!(!public.contains(private), "the overview shows {private}");
+    }
+    assert_eq!(public.matches("<script").count(), 1);
+    let both = draw(&["draw", "--overview", "--cube"]);
+    assert_eq!(both.status.code(), Some(2));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn slides_end_with_the_stills_of_a_folder() {
+    let dir = scratch("stills");
+    let open = workspace(&dir, "open", "shown-crate", "visible");
+    let config = config_of(&dir, &[("open", &open, true)]);
+    let folder = dir.join("stills");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("style.css"), "path{fill:none}").unwrap();
+    let still = folder.join("1.svg");
+    let svg = "<svg class=\"still\"><title>A picture</title><desc>Its words</desc></svg>";
+    std::fs::write(&still, svg).unwrap();
+    let at = folder.to_str().unwrap();
+    let draw = |args: &[&str]| run(&config, None, args);
+    let deck = draw(&["draw", "--slides", "--public", "--stills", at]);
+    assert!(deck.status.success(), "{}", text(&deck.stderr));
+    let deck = text(&deck.stdout);
+    assert!(deck.contains("<h2>A picture</h2><p class=\"says\">Its words</p>"));
+    let alone = draw(&["draw", "--stills", at]);
+    assert!(text(&alone.stderr).contains("--stills needs --slides"));
+    std::fs::write(&still, svg.replace("</svg>", "<script>1</script></svg>")).unwrap();
+    let active = draw(&["draw", "--slides", "--stills", at]);
+    assert_eq!(active.status.code(), Some(1));
+    assert!(text(&active.stderr).contains("it holds <script"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn public_cube_holds_catalogue_crates_only() {
     let dir = scratch("public-cube");

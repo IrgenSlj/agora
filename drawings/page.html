@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>@TITLE@</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@THEME@
+#board,#steps,#wins,#over,.key{
+@HUES@
+}
+#plant,#ties,.key svg{
+@PENS@
+}
+@keyframes run{to{stroke-dashoffset:calc(var(--run)*-1)}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);overflow:hidden}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:22px;line-height:1.1;font-weight:600}
+nav{display:flex}button{border-radius:6px}nav button{border-radius:0}nav button:first-child{border-radius:6px 0 0 6px}nav button:last-child{border-radius:0 6px 6px 0}
+button{font:inherit;min-height:44px;padding:0 14px;color:var(--text);background:var(--raised);border:1px solid var(--line);cursor:pointer}
+nav button+button{margin-left:-1px}
+button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
+button:focus-visible,#plant:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#board{position:relative;overflow:hidden}
+#plant,#ties{position:absolute;inset:0;display:block;width:100%;height:100%}
+#plant{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}#plant:active{cursor:grabbing}#plant.over{cursor:pointer}
+#ties{pointer-events:none}#ties path{stroke:var(--text);stroke-width:var(--p25)}#ties circle{fill:var(--text)}
+footer{display:flex;align-items:center;gap:12px;padding:8px 16px;border-top:1px solid var(--line)}
+#steps{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px}
+#steps button{padding:0;font-size:14px;background:none;border:0;border-top:4px solid var(--line);border-radius:0;color:var(--dim);overflow:hidden;white-space:nowrap}
+#steps button.gone{border-top-color:var(--s)}
+#steps button[aria-current=step]{color:var(--text);background:var(--raised);font-weight:600}
+/* The windows: each stands where there is room, near what it tells about. */
+.win{position:absolute;left:0;top:0;width:max-content;max-width:300px;padding:10px 12px;background:var(--panel);border:1.2px solid var(--text);border-top:5px solid var(--s,var(--text));border-radius:3px;font-size:14px;line-height:1.45}
+.win.ready{transition:transform .35s ease,opacity .25s}.win[hidden]{display:none}
+.win h2{margin:0 0 4px;font-size:17px;line-height:1.2}.win p{margin:0}.win .who{font-size:12px;color:var(--dim);margin-bottom:2px}
+.win pre{margin:8px 0 0;padding-top:7px;border-top:1px solid var(--line);font:13px/1.5 inherit;font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere}.win pre:empty{display:none}
+#pack{width:236px}#over{max-width:250px;pointer-events:none;z-index:3;font-size:13px}#over .t{font-weight:600}
+@media(prefers-reduced-motion:reduce){.win.ready{transition:none}}
+.stack{display:flex;flex-direction:column;gap:2px}.stack div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:3px 8px;font-size:13px;background:color-mix(in srgb,var(--s) 22%,var(--panel));border:1.2px solid var(--s)}
+.stack div.new{border-width:2.4px}.stack s{text-decoration:none;display:block;height:4px;background:var(--s);grid-column:1/-1}
+.key{position:absolute;left:16px;bottom:12px;display:grid;grid-template-columns:44px auto;gap:1px 10px;font-size:12px;color:var(--dim);align-items:center;pointer-events:none}.key svg{width:44px;height:10px}.key path{stroke-width:2.4px}
+.key .from{grid-column:1/-1;max-width:330px;margin:4px 0 0}
+@media(max-width:860px){#board{display:grid;grid-template-rows:minmax(0,1fr) auto}#plant{position:relative}#wins{max-height:230px;overflow:auto;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px;padding:8px}.win{position:static;max-width:none;width:auto!important;transform:none!important}#ties,.key,#over,.layer{display:none}footer{padding:6px 10px}header{padding:8px 16px}h1{font-size:18px}nav button{padding:0 9px;font-size:14px}#play,#notes{padding:0 9px;font-size:14px}#steps button{font-size:0}#steps button::before{content:attr(data-step);font-size:14px}}
+</style>
+</head>
+<body>
+<header><h1>@TITLE@</h1><nav id="plans" aria-label="Program"></nav><nav id="tales" aria-label="Story"></nav><nav id="drafts" aria-label="Drawing"></nav></header>
+<main id="board"><svg id="plant" tabindex="0" role="img"></svg><svg id="ties" aria-hidden="true"></svg>
+<div class="key"><svg><path class="k read" d="M3 5H42"/></svg>looks something up<svg><path class="k write" d="M3 5H42"/></svg>writes or saves<svg><path class="k keep" d="M3 5H42"/></svg>keeps for later<p class="from" id="from"></p></div>
+<div id="wins"><section class="win" id="say" aria-live="polite"><p class="who" id="who"></p><h2 id="name"></h2><p id="what"></p><pre id="load"></pre></section>
+<section class="win" id="pack"><p class="who">The package now</p><div class="stack" id="stack"></div></section>
+<section class="win" id="left"><p class="who">So far</p><p id="song"></p></section></div>
+<section class="win" id="over" hidden></section></main>
+<footer><button id="play">Play</button><div id="steps"></div><button id="notes" aria-pressed="true">Windows</button></footer>
+<script>
+@SWITCH@</script>
+<script type="module">
+{
+const $ = id => document.getElementById(id), svg = $('plant');
+const HUES = { door: 2, reader: 8, tools: 9, gate: 10, hold: 1, gears: 4, gauge: 12, press: 11, stamp: 11, store: 5, far: 6, reply: 2, model: 3 };
+// The same plan file that the drawing reads gives the page its words.
+function parse(text) {
+  const p = { text, places: [], stories: [] }; let tale, step;
+  for (const line of text.split('\n')) {
+    const i = line.indexOf(' '), key = line.slice(0, i), rest = line.slice(i + 1);
+    if (['title', 'about', 'source', 'outside'].includes(key) && !tale) p[key] = rest;
+    else if (key === 'kept' && !tale) (p.kept ??= []).push(rest);
+    else if (key === 'tool' && !tale) { const [, n, ...t] = rest.split(' '); (p.tools ??= []).push({ n, name: t.join(' ') }); }
+    else if (key === 'part' && !tale) { const [n, hue, ...t] = rest.split(' '); (p.parts ??= {})[n] = { title: t.join(' '), hue: +hue, lines: [], step: -1 }; }
+    else if (key === 'pick') tale.pick = rest;
+    else if (key === 'wire') (p.wires ??= []).push(rest.split(' '));
+    else if (key === 'place') { const [kind, , ...n] = rest.split(' '); p.places.push({ kind, name: n.join(' ') }); }
+    else if (key === 'story') p.stories.push(tale = { name: rest, steps: [] });
+    else if (key === 'same') tale.steps = structuredClone(p.stories[0].steps.slice(0, +rest));
+    else if (key === 'swap') { const [a, b] = rest.split(' => '); tale.steps = JSON.parse(JSON.stringify(tale.steps).replaceAll(a, b)); }
+    else if (key === 'step') { const [n, ...w] = rest.split(' '); tale.steps.push(step = { at: +n, name: w.join(' '), title: '', say: '', show: [], pack: [], song: '' }); }
+    else if (key === 'show') step.show.push(rest);
+    else if (key === 'pack') step.pack = rest.split(' | ').map(l => { const [, h, w, , n] = l.match(/^(\d+) (.*?[^:])( (\d+))?$/); return { h, w, n: +n || 0 }; });
+    else if (step && key in step) step[key] = rest;
+  }
+  return p;
+}
+const PLANS = @PLANS@.map(parse), DRAFTS = @DRAFTS@;
+let which = 0, story = 0, STEPS = PLANS[0].stories[0].steps;
+const last = () => STEPS.length - 1, thinks = k => k > 0;
+const hue = k => STEPS[k].at ? HUES[PLANS[which].places[STEPS[k].at - 1].kind] : 3;
+const no = k => STEPS[k].pack.some(l => l.w.startsWith('refusal'));
+const VIEWS = @VIEWS@;
+if (DRAFTS.length > 1) $('drafts').innerHTML = DRAFTS.map((d, i) => `<button data-draft="${i}">${d}</button>`).join('');
+if (PLANS.every(p => !p.wires?.length)) document.querySelector('.key').replaceChildren($('from'));
+const list = () => { $('steps').innerHTML = STEPS.map((s, i) => `<button class="h${hue(i)}" data-step="${i}" title="${s.title}">${s.name}</button>`).join(''); };
+const x = (await WebAssembly.instantiate(Uint8Array.from(atob('@WASM@'), c => c.charCodeAt(0)), {})).instance.exports;
+const dec = new TextDecoder(), still = matchMedia('(prefers-reduced-motion: reduce)');
+const cam = { yaw: 45, pitch: 27, zoom: .5, x: 0, y: 0 };
+let draft = 0, step = 0, t = 1, beat = 1, w = 0, h = 0, touched = false, shapes = null, names, was = [], due = false, playing = false, run = 0;
+function draw() {
+  due = false;
+  const n = x.paint(cam.yaw, cam.pitch, cam.zoom, cam.x, cam.y, step, t, beat, shapes ? 0 : 1);
+  const s = dec.decode(new Uint8Array(x.memory.buffer, x.text(), n));
+  if (!shapes) { svg.innerHTML = s; shapes = [...svg.querySelectorAll('path')]; names = [...svg.querySelectorAll('text')]; was = []; return; }
+  const l = s.split('\n'), m = shapes.length;
+  for (let i = 0; i < m; i++) if (l[i] !== was[i]) { const k = l[i].indexOf('\t'); shapes[i].setAttribute('class', l[i].slice(0, k)); shapes[i].setAttribute('d', l[i].slice(k + 1)); }
+  for (let i = 0; i < names.length; i++) if (l[m + i] !== was[m + i]) { const [c, a, b] = l[m + i].split('\t'); names[i].setAttribute('class', c); names[i].setAttribute('x', a); names[i].setAttribute('y', b); }
+  was = l;
+}
+const ask = () => { if (!due) { due = true; requestAnimationFrame(draw); } };
+function fit() {
+  const [l, a, r, b] = [0, 1, 2, 3].map(k => x.side(cam.yaw, cam.pitch, k)), room = w > 860 ? Math.min(620, w * .42) : 30;
+  cam.zoom = Math.min((w - room) / (r - l), (h - 70) / (b - a));
+  cam.x = w / 2 - (l + r) / 2 * cam.zoom; cam.y = h / 2 - (a + b) / 2 * cam.zoom + 8;
+}
+// Each window looks for free ground: little over the machines, near what it tells about.
+let rects = [], shown = true;
+const WINS = ['say', 'pack', 'left'], spotAt = {};
+const cut = (p, q) => Math.max(0, Math.min(p[2], q[2]) - Math.max(p[0], q[0])) * Math.max(0, Math.min(p[3], q[3]) - Math.max(p[1], q[1]));
+function near(part) { const of = rects.filter(r => r[0] === part).map(r => r.slice(1)); return of.length ? [Math.min(...of.map(r => r[0])), Math.min(...of.map(r => r[1])), Math.max(...of.map(r => r[2])), Math.max(...of.map(r => r[3]))] : [w / 2, h / 2, w / 2, h / 2]; }
+function settle() {
+  const n = x.spots(cam.yaw, cam.pitch, cam.zoom, cam.x, cam.y, step);
+  rects = dec.decode(new Uint8Array(x.memory.buffer, x.text(), n)).trim().split('\n').map(l => l.split(' ').map(Number));
+  const wide = w > 860, ties = [], mine = [], at = STEPS[step].at || 9, p = PLANS[which], far = p.places.findIndex(q => q.kind === 'far') + 1;
+  const words = names.filter(t => !/off/.test(t.getAttribute('class'))).map(t => { const b = t.getBBox(); return [b.x, b.y, b.x + b.width, b.y + b.height]; });
+  const lit = new Set([at, 99]), blocks = rects.map(r => [r.slice(1), r[0] === 98 ? 90 : r[0] ? lit.has(r[0]) ? 24 : 12 : 2]).concat(words.map(b => [b, 18]));
+  if (wide && shown) { const k = document.querySelector('.key'); blocks.push([[k.offsetLeft, k.offsetTop, k.offsetLeft + k.offsetWidth, k.offsetTop + k.offsetHeight], 12]); }
+  for (const id of WINS) {
+    const el = $(id); el.hidden = !shown || (id === 'pack' && !STEPS[step].pack.length);
+    if (el.hidden || !wide) continue;
+    const to = near(id === 'say' ? at : id === 'pack' ? 99 : far || 11), c = [(to[0] + to[2]) / 2, (to[1] + to[3]) / 2], W = el.offsetWidth, H = el.offsetHeight, old = spotAt[id];
+    let best = null, low = Infinity;
+    for (let i = 10; i + W < w - 8; i += 22) for (let j = 10; j + H < h - 8; j += 22) {
+      const me = [i, j, i + W, j + H], dx = Math.max(i - to[2], to[0] - i - W, 0), dy = Math.max(j - to[3], to[1] - j - H, 0);
+      let cost = 70 * Math.hypot(dx, dy) + (old ? 6 * Math.hypot(i - old[0], j - old[1]) : 0);
+      for (const [b, k] of blocks) cost += k * cut(me, b);
+      for (const b of mine) cost += 40 * cut([me[0] - 12, me[1] - 12, me[2] + 12, me[3] + 12], b);
+      if (cost < low) { low = cost; best = me; }
+    }
+    if (!best) continue;
+    spotAt[id] = best; mine.push(best);
+    el.style.transform = `translate(${best[0]}px,${best[1]}px)`; if (!el.classList.contains('ready')) requestAnimationFrame(() => el.classList.add('ready'));
+    // The line leaves the window's nearest side and ends on the edge of what it tells about.
+    const from = [Math.min(Math.max(c[0], best[0]), best[2]), Math.min(Math.max(c[1], best[1]), best[3])];
+    const go = [from[0] - c[0], from[1] - c[1]], f = Math.min(1, .8 / (Math.hypot(go[0] / (to[2] - to[0]), go[1] / (to[3] - to[1])) * 2 || 1)), mid = [c[0] + go[0] * f, c[1] + go[1] * f];
+    if (Math.hypot(from[0] - mid[0], from[1] - mid[1]) > 14) ties.push(`<path d="M${from}L${mid}"/><circle cx="${mid[0]}" cy="${mid[1]}" r="3.5"/>`);
+  }
+  $('ties').innerHTML = ties.join('');
+}
+// What a machine is, from its step and its wires in the plan file.
+function about(part, r) {
+  const p = PLANS[which];
+  if (p.parts?.[part]) return p.parts[part];
+  if (part === 20) { const t = p.tools.filter(q => q.name !== p.stories[story].pick)[rects.filter(q => q[0] === 20).indexOf(r)]; return t && { title: t.name, hue: 9, lines: ['A tool. Its description: ' + t.n + ' bytes'], step: -1 }; }
+  const called = e => e === 'you' ? 'you' : e[0] === 'k' ? p.kept[e.slice(1) - 1] : p.places[e - 1]?.name;
+  const id = part === 10 ? 'you' : part > 10 && part < 20 ? 'k' + (part - 10) : '' + part, title = part === 9 ? 'The model' : called(id);
+  if (!title) return null;
+  const s = part < 9 && STEPS.find(q => q.at === part), lines = (p.wires || []).filter(v => v[0] === id || v[1] === id).map(([a, b, kind]) => a === id
+    ? { read: 'is read by ', write: 'writes ', keep: 'keeps something for ' }[kind] + called(b) : { read: a === 'you' ? 'asks ' : 'looks up ', write: 'is written by ', keep: 'gets something from ' }[kind] + called(a));
+  return { title, hue: part === 9 ? 3 : part === 10 ? 1 : part > 10 ? 5 : HUES[p.places[part - 1].kind], lines: [...s ? [s.title] : part < 9 ? ['Not used in this story'] : [], ...lines], step: part === 9 ? 1 : s ? STEPS.indexOf(s) : -1 };
+}
+function tell() {
+  const s = STEPS[step], p = PLANS[which], before = step ? STEPS[step - 1].pack : [], most = Math.max(1, ...STEPS.flatMap(q => q.pack.map(l => l.n)));
+  $('who').textContent = step ? s.at && !p.parts ? 'Station ' + s.at + ' of ' + p.places.length + ': ' + s.name : p.parts ? s.name : 'The model, outside' : p.about; $('name').textContent = s.title; $('what').textContent = s.say; $('load').textContent = s.show.join('\n'); $('song').textContent = s.song; $('from').textContent = p.source;
+  $('say').className = 'win ready h' + (no(step) ? 6 : hue(step)); $('left').className = 'win ready ' + (p.places.some(q => q.kind === 'far') ? 'h6' : 'h5');
+  $('stack').innerHTML = [...s.pack].reverse().map(l => `<div class="h${l.h}${step > 1 && !before.some(o => o.w === l.w && o.h === l.h) ? ' new' : ''}"><span>${l.w}</span><span>${l.n ? l.n + ' bytes' : ''}</span>${l.n ? `<s style="width:${100 * l.n / most}%"></s>` : ''}</div>`).join('');
+  svg.dataset.turns = STEPS.slice(0, step + 1).filter(q => q.at && p.places[q.at - 1].kind === 'gate').length;
+  svg.setAttribute('aria-label', p.title + ': ' + s.title); svg.style.setProperty('--go', no(step) ? '#f04d3f' : getComputedStyle($('steps').children[Math.max(0, step - 1)]).getPropertyValue('--s'));
+  for (const b of $('steps').children) { const i = +b.dataset.step; b.classList.toggle('gone', i <= step && i > 0); i === step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); }
+  for (const b of document.querySelectorAll('[data-draft]')) b.setAttribute('aria-pressed', +b.dataset.draft === draft);
+  for (const b of document.querySelectorAll('[data-plan]')) b.setAttribute('aria-pressed', +b.dataset.plan === which);
+  for (const b of document.querySelectorAll('[data-story]')) b.setAttribute('aria-pressed', +b.dataset.story === story);
+  $('play').textContent = playing ? 'Pause' : 'Play';
+}
+const enc = new TextEncoder();
+function open(k, tale = story, plan = which) {
+  if (tale !== story || plan !== which) { step = 0; story = tale; which = plan; }
+  draft = k; const p = PLANS[which]; STEPS = p.stories[story].steps; list();
+  if (PLANS.length > 1) $('plans').innerHTML = PLANS.map((q, i) => `<button data-plan="${i}">${q.title}</button>`).join(''); if (p.stories.length > 1) $('tales').innerHTML = p.stories.map((q, i) => `<button data-story="${i}">${q.name}</button>`).join('');
+  const bytes = enc.encode(p.text); // Ask for room first: it may move the memory.
+  const at = x.room(bytes.length); new Uint8Array(x.memory.buffer, at, bytes.length).set(bytes);
+  x.begin(k, story); [cam.yaw, cam.pitch] = VIEWS[k]; shapes = null; touched = false; fit(); tell(); draw(); settle();
+}
+function go(k) {
+  const mine = ++run; step = k; tell(); settle();
+  if (still.matches || k === 0) { t = 1; beat = 1; draw(); return after(mine); }
+  const at = performance.now(), long = no(k) && STEPS[k].at === PLANS[which].places.length ? 2200 : 1300;
+  const move = now => {
+    if (mine !== run) return;
+    const p = Math.max(0, Math.min(1, (now - at) / long)); t = p < 1 ? (1 - Math.cos(Math.PI * p)) / 2 * .998 : 1;
+    const glow = thinks(k);
+    beat = p < 1 ? 0 : Math.min(1, (now - at - long) / 1500);
+    draw();
+    if (p < 1 || (glow && beat < 1)) requestAnimationFrame(move); else after(mine);
+  };
+  requestAnimationFrame(move);
+}
+function after(mine) { if (playing) setTimeout(() => { if (mine === run && playing) step < last() ? go(step + 1) : (playing = false, tell()); }, 2600); }
+new ResizeObserver(() => { const r = svg.getBoundingClientRect(), dx = (r.width - w) / 2, dy = (r.height - h) / 2; w = r.width; h = r.height; if (!shapes) return open(draft); if (touched) { cam.x += dx; cam.y += dy; } else fit(); draw(); settle(); }).observe(svg);
+$('notes').addEventListener('click', () => { shown = !shown; $('notes').setAttribute('aria-pressed', shown); settle(); });
+const halt = () => { playing = false; tell(); };
+$('steps').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { halt(); go(+b.dataset.step); } });
+$('play').addEventListener('click', () => { playing = !playing; tell(); if (playing) go(step < last() ? step + 1 : 1); });
+document.querySelector('header').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { run++; t = 1; beat = 1; playing = false; b.dataset.plan ? open(draft, 0, +b.dataset.plan) : b.dataset.story ? open(draft, +b.dataset.story) : open(+b.dataset.draft); } });
+// The plant turns about its own middle, so a drag never loses it.
+const mid = () => { const [l, a, r, b] = [0, 1, 2, 3].map(k => x.side(cam.yaw, cam.pitch, k)); return [(l + r) / 2 * cam.zoom, (a + b) / 2 * cam.zoom]; };
+function turn(dy, dp) { const a = mid(); cam.yaw = (cam.yaw + dy + 360) % 360; cam.pitch = Math.min(85, Math.max(5, cam.pitch + dp)); const b = mid(); cam.x += a[0] - b[0]; cam.y += a[1] - b[1]; touched = true; }
+function zoom(k, px, py) { const z = Math.min(6, Math.max(.08, cam.zoom * k)); k = z / cam.zoom; cam.zoom = z; cam.x = px + (cam.x - px) * k; cam.y = py + (cam.y - py) * k; touched = true; }
+const held = new Map(), spot = e => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+let moved = 0, wait = 0;
+const later = () => { $('ties').innerHTML = ''; clearTimeout(wait); wait = setTimeout(settle, 160); };
+const under = ([a, b]) => rects.filter(r => r[0] && r[0] <= 20 && a > r[1] && a < r[3] && b > r[2] && b < r[4]).sort((p, q) => (p[3] - p[1]) * (p[4] - p[2]) - (q[3] - q[1]) * (q[4] - q[2]))[0];
+svg.addEventListener('pointermove', e => {
+  if (held.size || e.pointerType !== 'mouse') return;
+  const r = under(spot(e)), i = r && about(r[0], r), o = $('over'); svg.classList.toggle('over', !!i && i.step >= 0);
+  o.hidden = !i; if (!i) return;
+  o.className = 'win h' + i.hue; o.innerHTML = `<p class="t">${i.title}</p>` + i.lines.map(l => `<p>${l}</p>`).join('');
+  const [a, b] = spot(e); o.style.transform = `translate(${Math.min(a + 16, w - o.offsetWidth - 8)}px,${Math.min(b + 18, h - o.offsetHeight - 8)}px)`;
+});
+svg.addEventListener('pointerleave', () => { $('over').hidden = true; });
+svg.addEventListener('click', e => { if (moved > 5) return; const r = under(spot(e)), i = r && about(r[0]); if (i && i.step >= 0) { halt(); go(i.step); } });
+svg.addEventListener('pointerdown', e => { moved = 0; svg.setPointerCapture(e.pointerId); held.set(e.pointerId, spot(e)); });
+svg.addEventListener('pointermove', e => {
+  const p = held.get(e.pointerId); if (!p) return;
+  const q = spot(e), dx = q[0] - p[0], dy = q[1] - p[1];
+  if (held.size === 1) { if (e.shiftKey || e.buttons & 6) { cam.x += dx; cam.y += dy; touched = true; } else turn(-dx * .4, dy * .3); }
+  else { const o = [...held].find(([i]) => i !== e.pointerId)[1], far = Math.hypot(p[0] - o[0], p[1] - o[1]), now = Math.hypot(q[0] - o[0], q[1] - o[1]); cam.x += dx / 2; cam.y += dy / 2; zoom(far > 8 ? now / far : 1, (q[0] + o[0]) / 2, (q[1] + o[1]) / 2); }
+  held.set(e.pointerId, q); moved += Math.abs(dx) + Math.abs(dy); $('over').hidden = true; ask(); later();
+});
+for (const n of ['pointerup', 'pointercancel']) svg.addEventListener(n, e => held.delete(e.pointerId));
+svg.addEventListener('contextmenu', e => e.preventDefault());
+svg.addEventListener('dblclick', () => { [cam.yaw, cam.pitch] = VIEWS[draft]; touched = false; fit(); ask(); later(); });
+svg.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), ...spot(e)); ask(); later(); }, { passive: false });
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const v = { ArrowLeft: [5, 0], ArrowRight: [-5, 0], ArrowUp: [0, 4], ArrowDown: [0, -4] }[e.key];
+  if (v && document.activeElement === svg) { turn(...v); ask(); later(); }
+  else if (e.key === 'ArrowRight') { halt(); go(Math.min(last(), step + 1)); }
+  else if (e.key === 'ArrowLeft') { halt(); go(Math.max(0, step - 1)); }
+  else return;
+  e.preventDefault();
+});
+globalThis.plant = { go, open, cam, set(k, q) { run++; step = k; t = q; beat = 1; tell(); draw(); settle(); }, time(n) { const a = performance.now(); for (let i = 0; i < n; i++) { cam.yaw = i * 360 / n; draw(); } return (performance.now() - a) / n; }, get shapes() { return shapes.length; } };
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+/* The look of every moving drawing, and of its stills in the slides: colours, line weights, dashes.
+   It stands inside one element's rule (`#plant`, `.still`), so no name here reaches the page around it.
+   The page gives --bg --raised --faint --dim --text --accent, from crates/agora-model/theme.json. */
+/* A family of colour is one machine's: --s plain, --l light, --d deep. */
+--pen: var(--text); --det: #fff; --fade: 58%;
+.h0{--s:#c0bdb9;--l:#e4e2df;--d:#8c8985}
+.h1{--s:#ec4f7c;--l:#f3a3bf;--d:#b8405e}
+.h2{--s:#2e98d4;--l:#79c7ec;--d:#2f6db5}
+.h3{--s:#a28bd2;--l:#cbbbef;--d:#6a4fa3}
+.h4{--s:#3fae6a;--l:#b9d3b4;--d:#3f7a5c}
+.h5{--s:#deb260;--l:#f7e0b5;--d:#be9f4a}
+.h6{--s:#f04d3f;--l:#fe8f76;--d:#a3262c}
+.h7{--s:#ebe8e5;--l:#fff;--d:#a7a4a0}
+.h8{--s:#36c2b4;--l:#a8efd9;--d:#168073}
+.h9{--s:#ff7a3d;--l:#ffcd85;--d:#e2541a}
+.h10{--s:#ffd60a;--l:#fff3a8;--d:#d8a23e}
+.h11{--s:#6f95ff;--l:#c9d2e8;--d:#2d4a9a}
+.h12{--s:#1d8fae;--l:#a9c5d8;--d:#0e6f8a}
+.t0{--c:var(--s)}.t1{--c:var(--l)}.t2{--c:var(--d)}
+/* Pens: 13 18 25 35 50 70 100 140 hundredths of a millimetre, each about √2 of the last; dashes grow
+   with the pen. Dashed boxes the thickest, then ways and machines, then parts, then details. */
+--p13:.45px;--p18:.62px;--p25:.86px;--p35:1.2px;--p50:1.7px;--p70:2.4px;--p100:3.4px;--p140:4.8px;
+path {fill:none;stroke-linejoin:round;stroke-linecap:round}
+.hull,.ghost{stroke-width:var(--p100);stroke-dasharray:15 10;stroke-linecap:butt}
+.hull{stroke:var(--pen)}
+.ghost{stroke:var(--d)}
+.halo{stroke:color-mix(in srgb,var(--d),var(--pen) 62%);stroke-width:4.6px;stroke-linejoin:miter;stroke-miterlimit:2}
+.halo.on,.halo.go{stroke-width:7.2px;stroke:var(--pen)}
+.halo.dim{stroke:color-mix(in srgb,color-mix(in srgb,var(--d),var(--pen) 45%) 70%,var(--bg))}
+.f{stroke:none}
+.f,.edge{--k:var(--c)}
+.f.dim{--k:color-mix(in srgb,var(--c) var(--fade),var(--bg))}
+.lid{fill:color-mix(in srgb,var(--k),#fff 20%)}
+.sy{fill:var(--k)}
+.sx{fill:color-mix(in srgb,var(--k),#131314 17%)}
+.edge{stroke:color-mix(in srgb,var(--d),var(--pen) 40%);stroke-width:var(--p25);stroke-linejoin:miter;stroke-miterlimit:2}
+.edge.dim{stroke-opacity:.55}
+.edge.on,.edge.go{stroke-width:var(--p35)}
+.m{fill:none}
+.det,.dots{stroke:var(--det);stroke-width:var(--p18);stroke-opacity:.75}
+.t1.det,.t1.dots,.h7.det,.h0.det{stroke:#6d6a67;stroke-opacity:.6}
+.dots{stroke-width:var(--p100);stroke-opacity:.9}
+.m.dim{stroke-opacity:.5}
+.cog{fill:var(--l);stroke:var(--d);stroke-width:var(--p35)}
+.cog+.det{stroke:var(--d);stroke-opacity:1}
+.cog.dim{fill-opacity:.5}
+.pane{fill:#fff;fill-opacity:.4;stroke:#fff;stroke-width:var(--p25)}
+.sign{stroke:#1c1c1e;stroke-width:var(--p50)}
+.sign.dim{stroke-opacity:.45}
+.h1.sign{stroke:#fff}
+.ground{fill:var(--s);fill-opacity:.13;stroke:var(--s);stroke-width:var(--p25)}
+.ground.dim{fill-opacity:.07;stroke-opacity:.6}
+.ground.on{fill-opacity:.3;stroke-width:var(--p50)}
+.wash{fill:var(--pen);fill-opacity:.022}
+.rim{stroke:var(--pen);stroke-width:var(--p35)}
+.points{stroke:var(--faint);stroke-width:1.7px;stroke-opacity:.75}
+.points.on{stroke:var(--accent);stroke-width:var(--p140);stroke-opacity:1}
+.band{fill:var(--raised)}
+.rolls{stroke:var(--faint);stroke-width:var(--p35);stroke-linejoin:miter;stroke-linecap:butt}
+.rails{stroke:var(--pen);stroke-width:var(--p70)}
+.rails.side{stroke:#f04d3f;stroke-width:var(--p50);stroke-dasharray:7 5}
+.way{stroke:var(--go,var(--accent));stroke-width:var(--p140);stroke-linecap:butt}
+.wire{stroke-width:var(--p35);stroke-opacity:.65}
+.wire.read,.k.read{stroke:#2e98d4;stroke-dasharray:0 4}
+.wire.write,.k.write{stroke:#3fae6a}
+.wire.keep,.k.keep{stroke:#d8a23e;stroke-dasharray:9 4 0 4}
+.wire.on{stroke-width:var(--p100);stroke-opacity:1}
+.wire.read.on{stroke-dasharray:0 7}
+.wire.write.on{stroke-dasharray:14 6}
+.wire.keep.on{stroke-dasharray:14 7 0 7}
+@media(prefers-reduced-motion:no-preference){.wire.on{animation:run .7s linear infinite}}
+.wire.read{--run:7px}
+.wire.write{--run:20px}
+.wire.keep{--run:28px}
+.lead{stroke:var(--dim);stroke-width:var(--p18)}
+.none{display:none}
+text {fill:var(--text);font:12px ui-monospace,Menlo,Consolas,monospace;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-opacity:.9;stroke-width:4px;stroke-linejoin:round}
+text.on{font-weight:700}text.dim{fill:var(--dim)}
+.layer{text-anchor:start;fill:var(--dim)}.layer.left{text-anchor:end}
+.off{display:none}
+/* June's own marks. */
+.slot{fill:#131314;fill-opacity:.55}.ink{fill:#131314;fill-opacity:.6}.stripe{fill:#131314;fill-opacity:.7}
+.glass{fill:#131314;fill-opacity:.92}.blade{fill:#deb260}.iris{fill:#131314;stroke:#ffd60a;stroke-width:var(--p35)}
+.say{fill:#f3a3bf}.line{fill:#79c7ec}.lamp.go{fill:#3fae6a}.lamp.shut{fill:#f04d3f;fill-opacity:.7}
+.turn{fill:#131314;fill-opacity:.35}
+.yard{fill:var(--s);fill-opacity:.08}.band.side{fill-opacity:.4}
+.tag{font-weight:600}

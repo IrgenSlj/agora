@@ -2,7 +2,7 @@
 //! choices switches it, with no script. The wide picture and this list are never shown together.
 
 use crate::stack::{bands, box_label};
-use crate::text::esc;
+use crate::text::{esc, slot_in};
 use agora_graph::Graph;
 use agora_layout::StackLayout;
 use agora_model::{NodeId, Vocab};
@@ -63,7 +63,7 @@ pub(crate) fn html(
             out,
             "<input type=\"radio\" name=\"one\" id=\"one-{c}\"{checked}>\
 <label for=\"one-{c}\" style=\"--series:var(--repo{})\">{}<span>{}</span></label>",
-            c % 4,
+            slot_in(graph, name),
             esc(name),
             crates(c),
         );
@@ -74,7 +74,7 @@ pub(crate) fn html(
             out,
             "<ol aria-label=\"{}, top layer first\" style=\"--series:var(--repo{})\">",
             esc(name),
-            c % 4
+            slot_in(graph, name)
         );
         for band in bands.iter().filter(|b| !b.plate || !b.cells[c].is_empty()) {
             let tone = if band.plate { " class=\"amber\"" } else { "" };

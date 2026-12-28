@@ -180,8 +180,7 @@ pub(crate) fn css() -> String {
 #cube.live svg.cube .ln{{stroke-width:{halo}}}
 #cube.live svg.cube .layer{{font-size:{layer}}}
 #cube.live svg.cube .dist{{font-size:{dist};stroke-width:{distw}}}
-svg.cube .secl{{stroke:var(--accent);stroke-width:1.2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}}
-svg.cube .secl.hid{{stroke-opacity:.35}}
+svg.cube .secl{{stroke:var(--accent);stroke-width:2.4;stroke-dasharray:12 8;vector-effect:non-scaling-stroke}}
 svg.cube.hov :is(.u,.up){{stroke-opacity:.1}}
 svg.cube.hov :is(.u,.up).hi{{stroke-opacity:1;stroke-width:2}}
 svg.cube .hc .f{{stroke:var(--text);stroke-opacity:1;stroke-width:1.5}}

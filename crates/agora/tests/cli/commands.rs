@@ -244,13 +244,17 @@ fn draw_tabs_writes_the_bar_that_opens_the_pages_beside_it() {
     let out = agora(&["draw", "--tabs", "-o", file.to_str().expect("utf-8")]);
     assert_eq!(out.status.code(), Some(0));
     let err = String::from_utf8(out.stderr).expect("utf-8");
-    assert!(
-        err.contains("tabs for stack.html, cube.html and slides.html"),
-        "{err}"
-    );
+    assert!(err.contains("tabs for the pages beside it"), "{err}");
     let html = std::fs::read_to_string(&file).expect("file written");
     std::fs::remove_dir_all(&dir).expect("cleanup");
-    for file in ["stack.html", "cube.html", "slides.html"] {
+    for file in [
+        "overview.html",
+        "stack.html",
+        "cube.html",
+        "june.html",
+        "mcp.html",
+        "slides.html",
+    ] {
         assert!(html.contains(&format!("data-file=\"{file}\"")), "{file}");
     }
     // The bar holds nothing from the scan: it only opens the pages drawn beside it.

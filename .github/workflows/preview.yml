@@ -1,6 +1,7 @@
 name: preview
 
-# Publish the structural view after checks pass. PREVIEW_REPOS lists other public
+# Publish the public site after checks pass: the overview, the structure, the moving
+# drawings and the slides, all by scripts/site.sh. PREVIEW_REPOS lists other public
 # repositories by name. Detailed catalogue and watch history require a separate
 # PREVIEW_INVENTORY=true opt-in. The record job alone can write the watch branch.
 
@@ -23,6 +24,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     env:
       REPOS: ${{ vars.PREVIEW_REPOS }}
       OWNER: ${{ github.repository_owner }}
@@ -33,7 +37,7 @@ jobs:
         with:
           path: agora
           persist-credentials: false
-      - run: rustup toolchain install
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
         working-directory: agora
       - run: cargo build --release --locked
         working-directory: agora
@@ -59,7 +63,10 @@ jobs:
             2) echo "no watch branch yet: the log starts here" ;;
             *) echo "cannot reach $url"; exit 1 ;;
           esac
-      - name: Check every repository before drawing
+      - name: Check every repository, then draw the site
+        env:
+          # Reads what the last checks of each public repository said; it can write nothing.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -f
           cfg='{"v":1,"repos":[{"name":"agora","path":"agora","public":true}'
@@ -69,18 +76,7 @@ jobs:
           printf '%s]}\n' "$cfg" > agora.json
           export AGORA_CONFIG="$PWD/agora.json"
           "$AGORA" check --plain
-          mkdir -p _site
-          # Three views and the bar that opens them; the pages link only inside themselves.
-          "$AGORA" draw --public -o stack.html
-          "$AGORA" draw --public --cube -o cube.html
-          "$AGORA" draw --public --slides -o slides.html
-          "$AGORA" draw --tabs -o index.html
-          note='<p class="note">WORK IN PROGRESS · architecture preview</p>'
-          for f in index stack cube slides; do
-            body='<body>'; if [ "$f" = stack ]; then body="<body>$note"; fi
-            sed -e 's|<head>|<head><meta name="robots" content="noindex">|' \
-                -e "s|<body>|$body|" "$f.html" > "_site/$f.html"
-          done
+          AGORA="$PWD/$AGORA" agora/scripts/site.sh _site
           if [ "$INVENTORY" = true ]; then
             "$AGORA" catalogue -o _site/catalogue.json
             AGORA_STATE="$PWD/watch" "$AGORA" diff --public

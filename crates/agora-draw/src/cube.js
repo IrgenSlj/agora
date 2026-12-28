@@ -150,13 +150,14 @@
       fit();
       return;
     }
-    // The section box: twelve edges between the corners Rust projected (wall, floor line, side).
+    // The section box, its outline alone: the edges that meet neither the far corner (0) nor the
+    // near one (7), between the corners Rust projected (wall, floor line, side).
     const g = sv.dataset.grid.split(' ').map((p) => p.split(',').map(Number));
     const at = (i) => { const k = i & 1 ? d + 1 : c, l = i & 4 ? z + 1 : a; return g[(k * (TOP + 2) + l) * 2 + ((i >> 1) & 1)]; };
-    for (let i = 0; i < 8; i++) for (const bit of [1, 2, 4]) if (!(i & bit)) {
+    for (let i = 0; i < 8; i++) for (const bit of [1, 2, 4]) if (!(i & bit) && i && (i | bit) < 7) {
       const [p, q] = [at(i), at(i | bit)], line = document.createElementNS(sv.namespaceURI, 'line');
       for (const [k, v] of [['x1', p[0]], ['y1', p[1]], ['x2', q[0]], ['y2', q[1]]]) line.setAttribute(k, v);
-      line.setAttribute('class', i === 0 ? 'secl hid' : 'secl');
+      line.setAttribute('class', 'secl');
       box.append(line);
     }
     // Refit to what the cut keeps.

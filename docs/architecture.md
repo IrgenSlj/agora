@@ -49,7 +49,7 @@ sources → facts → log → graph → checks → views → commands
 | 4 | `agora-log` | the hash-chained log of scans and saved brief positions |
 | 5 | `agora-layout` | the stack layout as cells, no output |
 | 5 | `agora-term` | the terminal renderer |
-| 5 | `agora-draw` | the page renderer: the stack and part cards, or the slide deck, as one HTML file |
+| 5 | `agora-draw` | the page renderer: the overview, the stack and part cards, the cube or the slide deck, as one HTML file |
 | 6 | `agora` | the binary: commands, arguments, configuration; `draft` commands at gear 2 |
 
 ## The session side
@@ -123,7 +123,10 @@ that takes the mode from the bar (`draw --tabs`) or from `?theme=`. `draw --slid
 (every repository by layer), a 16:9 sheet per repository (crowded bands split into numbered
 continuations), then the longest chain of uses as one journey. Hover a box to light its lines;
 scroll snaps slide to slide; print gives one page per slide. `--public --slides` draws catalogue
-crates only. See [the audience and interaction contract](presentations.md) for diagrams and slides.
+crates only. After the sheets come the cube and the stills of a folder (`--stills`).
+`draw --overview` gives each repository's size and state. The moving drawings are a workspace of
+their own, `drawings/`: Rust gives the paths of each frame, compiled for the browser into one page
+(`drawings/build.py`), and the same Rust writes the stills. See [the audience and interaction contract](presentations.md) for diagrams and slides.
 
 On a screen narrower than 760 pixels the stack shows one repository at a time: a choice per
 repository, then its layers as a list, each crate a link to its card. It opens on

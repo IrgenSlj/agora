@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agora</title>
 <style>
-:root{--head:ui-monospace, monospace}
-:root{color-scheme:dark;--bg:#0d0b08;--panel:#16130f;--raised:#201c18;--line:#39342f;--faint:#76706a;--dim:#aaa39b;--text:#f2eee6;--accent:#6bd7ff;--ok:#afec32;--warn:#ffc336;--fail:#ff6648;--agent:#c685ff;--person:#ff81b6;--repo0:#a16ecf;--repo1:#dc593f;--repo2:#1aa1c9;--repo3:#7fa834;}
+:root{--head:ui-monospace, monospace;--repo4:var(--faint)}
+:root{color-scheme:dark;--bg:#131314;--panel:#1c1c1e;--raised:#28282b;--line:#38383c;--faint:#8c8985;--dim:#bab8b5;--text:#f6f4f1;--accent:#ff7a3d;--ok:#3fae6a;--warn:#ffd60a;--fail:#f04d3f;--agent:#cbbbef;--person:#f3a3bf;--repo0:#ff7a3d;--repo1:#a28bd2;--repo2:#2e98d4;--repo3:#3fae6a;}
 @media (prefers-color-scheme:light),print{
-:root:not([data-theme=dark]){color-scheme:light;--bg:#f4f1ea;--panel:#fffdf6;--raised:#ece7dc;--line:#d8d1c2;--faint:#6e6862;--dim:#5e5a52;--text:#1f1d1a;--accent:#036e8b;--ok:#4f7002;--warn:#7e5d02;--fail:#b42401;--agent:#852ac2;--person:#b20369;--repo0:#8a5fb0;--repo1:#c8553d;--repo2:#067d9f;--repo3:#698f21;}
+:root:not([data-theme=dark]){color-scheme:light;--bg:#f6f4f1;--panel:#fcfbf9;--raised:#ebe8e5;--line:#d4d1ce;--faint:#6d6a67;--dim:#5e5e63;--text:#131314;--accent:#b8400f;--ok:#2f6b4c;--warn:#7d5a08;--fail:#a3262c;--agent:#6a4fa3;--person:#b8405e;--repo0:#e2541a;--repo1:#8468bd;--repo2:#2a86c0;--repo3:#35955b;}
 }
-:root[data-theme=bright]{color-scheme:light;--bg:#f4f1ea;--panel:#fffdf6;--raised:#ece7dc;--line:#d8d1c2;--faint:#6e6862;--dim:#5e5a52;--text:#1f1d1a;--accent:#036e8b;--ok:#4f7002;--warn:#7e5d02;--fail:#b42401;--agent:#852ac2;--person:#b20369;--repo0:#8a5fb0;--repo1:#c8553d;--repo2:#067d9f;--repo3:#698f21;}
+:root[data-theme=bright]{color-scheme:light;--bg:#f6f4f1;--panel:#fcfbf9;--raised:#ebe8e5;--line:#d4d1ce;--faint:#6d6a67;--dim:#5e5e63;--text:#131314;--accent:#b8400f;--ok:#2f6b4c;--warn:#7d5a08;--fail:#a3262c;--agent:#6a4fa3;--person:#b8405e;--repo0:#e2541a;--repo1:#8468bd;--repo2:#2a86c0;--repo3:#35955b;}
 *{box-sizing:border-box}
 body{margin:0;padding:24px;background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace, monospace}
 a{color:var(--accent)}
@@ -36,6 +36,7 @@ h3{font-size:18px}
 .alert{color:var(--fail)}
 .small{font-size:10px}
 .note{color:var(--warn);margin:8px 0 0}
+body>.note{max-width:1280px;margin:0 auto 10px}
 .legend{color:var(--dim);margin:8px 0 0}
 .scroll{overflow-x:auto;border:1px solid var(--line);padding:8px}
 svg#stack{display:block;margin:auto}
@@ -150,7 +151,7 @@ svg .riser:hover .writes,svg .riser:hover text{fill:var(--accent)}
 <text x="158" y="18" class="repo" style="--series:var(--repo0)"><title>alpha</title>alpha</text>
 <text x="298" y="18" class="repo" style="--series:var(--repo1)"><title>beta</title>beta</text>
 <text x="298" y="34" class="muted small">beta-</text>
-<text x="537" y="18" class="repo" style="--series:var(--repo2)"><title>gone</title>gone</text>
+<text x="537" y="18" class="repo" style="--series:var(--repo4)"><title>gone</title>gone</text>
 <text x="537" y="34" class="muted small">git only</text>
 <line x1="0" y1="91" x2="649" y2="91" class="rule"/>
 <text x="4" y="107" class="bright">L7</text>
@@ -196,7 +197,7 @@ svg .riser:hover .writes,svg .riser:hover text{fill:var(--accent)}
 <div class="one" role="group" aria-label="Repository">
 <input type="radio" name="one" id="one-0" checked><label for="one-0" style="--series:var(--repo0)">alpha<span>3</span></label>
 <input type="radio" name="one" id="one-1"><label for="one-1" style="--series:var(--repo1)">beta<span>3</span></label>
-<input type="radio" name="one" id="one-2"><label for="one-2" style="--series:var(--repo2)">gone<span>0</span></label>
+<input type="radio" name="one" id="one-2"><label for="one-2" style="--series:var(--repo4)">gone<span>0</span></label>
 <ol aria-label="alpha, top layer first" style="--series:var(--repo0)">
 <li><b title="Interface">L7</b><div>none</div></li>
 <li><b title="Hosts">L6</b><div><a href="#card-alpha-app">▸ app</a></div></li>
@@ -218,7 +219,7 @@ svg .riser:hover .writes,svg .riser:hover text{fill:var(--accent)}
 <li><b title="Primitives">L0</b><div><a href="#card-beta-a-really-quite-long-crate-name-that-must-be-shortened">■ a-really-quite-long-crate…</a></div></li>
 <li><b class="amber" title="needs a plate">?</b><div><a href="#card-beta-beta-one">■ one</a><a href="#card-beta-beta-two">■ two</a></div></li>
 </ol>
-<ol aria-label="gone, top layer first" style="--series:var(--repo2)">
+<ol aria-label="gone, top layer first" style="--series:var(--repo4)">
 <li><b title="Interface">L7</b><div>none</div></li>
 <li><b title="Hosts">L6</b><div>none</div></li>
 <li><b title="Control, surface, render">L5</b><div>none</div></li>

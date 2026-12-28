@@ -1,0 +1,183 @@
+title Confustudio
+about The song program’s own server. One call changes the volume of one track.
+source confu-control and confu-cli at d317269a; sizes and answers from a real run on a copy of a song.
+outside Your AI app
+strip change the song
+strip only read
+strip sound
+tool 0 1568 hits
+tool 0 1197 sound
+tool 0 738 arrange
+tool 0 408 undo
+tool 0 792 apply
+tool 0 827 preset
+tool 0 1128 load
+tool 1 733 look
+tool 1 747 outline
+tool 1 492 inspect
+tool 1 599 find
+tool 1 806 controls
+tool 1 621 moves
+tool 1 1674 propose
+tool 2 1326 analyze
+tool 2 1012 render
+tool 2 1118 export
+tool 2 791 import
+place door 2 Door
+place reader 2 Reader
+place tools 3 Tools
+place gate 2 Gate
+place gears 1 Translator
+place press 1 Press
+place store 1 Save
+place reply 2 Reply
+kept song file
+kept undo
+kept log
+wire you 4 read
+wire k1 5 read
+wire 6 k2 write
+wire 6 k3 write
+wire 7 k1 write
+wire 2 8 keep
+
+story It works
+pins +read +edit -render -write-files -import-audio
+pick sound
+step 0 Start
+who The server’s own code
+title An MCP server, cut open
+say Your AI model stands outside and never touches the song. It sends one line of text in and gets one back. Gears turn, posts let through, crates hold.
+song Nothing has moved yet.
+step 0 Model
+who The model, in your AI app
+title It fills in a form
+say You said: “Turn the bass down a little.” The model picks a tool from the list it was shown and fills in its form.
+pack 1 words 62 | 9 tool: sound 5 | 7 envelope 193
+show Bass, Volume, -3 dB
+song Unchanged.
+step 1 Door
+title One line at a time
+say The wheel turns by one tooth and lets one line in. Nothing here uses a network.
+pack 1 words 62 | 9 tool: sound 5 | 7 envelope 193
+show in  260 bytes
+song Unchanged.
+step 2 Reader
+title The envelope comes off
+say Three frames, three questions: is it small enough, is it well formed, does it have a number? The number is kept for the reply.
+pack 1 words 62 | 9 tool: sound 5
+show at most 1 MB    yes
+show well formed     yes
+show numbered        yes
+song Unchanged.
+step 3 Tools
+title One card is drawn
+say Each card is a tool. A taller card has a longer description, and the model must read them all. So five are shown at first, not eighteen.
+pack 1 words 62 | 9 tool: sound 5
+show 5 tools   4.8 kB
+show 18 tools  16.8 kB
+song Unchanged.
+step 4 Gate
+title Is that allowed?
+say A post for each permission. You raised two when you started the server. The model cannot raise one.
+pack 1 words 62 | 9 tool: sound 5
+fire 1
+show read          yes
+show edit          yes
+show render        no
+show write files   no
+show import audio  no
+song Unchanged.
+step 5 Translator
+title Words become a command
+say The big gear turns with the model’s words, the small one gives an exact command. It reads the song to find the real track and control.
+pack 4 one command
+fire 2
+show “Bass”    one track of this song
+show “Volume”  one control
+show “-3 dB”   a number in its range
+song Unchanged.
+step 6 Press
+title All or nothing
+say Everything in the call is pressed into the song in one stroke, or none of it. That makes one undo step and one line in the log.
+pack 4 one command | 11 what changed 67
+fire 3 4
+show undo  + 1 step
+show log   + 1 line
+song Changed, not saved yet.
+step 7 Save
+title Saved before it speaks
+say The last crate comes down: the song file is written first. Only then may the answer leave, so “done” means saved.
+pack 11 what changed 67
+fire 5
+show 186,190 → 186,191 bytes
+song Bass at -3 dB, saved.
+step 8 Reply
+title A sentence in a new envelope
+say The answer says what was there and what is there now. The number kept by the reader goes back on it.
+pack 11 what changed 67 | 7 envelope 99
+fire 6
+show “Done, as one undo step. Bass Volume: was 0 dB, now -3 dB (quieter).”
+song Bass at -3 dB, saved.
+step 0 Model
+who The model, in your AI app
+title It can tell you now
+say Or ask for the next thing. Each new request makes the whole round again.
+pack 11 what changed 67 | 7 envelope 99
+show 260 bytes in, 166 out
+song Bass at -3 dB, saved.
+
+story No permission
+pins +read -edit -render -write-files -import-audio
+pick sound
+same 5
+step 4 Gate
+title The edit post is down
+say This time you started the server with “read” only. The call goes no further.
+pack 6 refusal 35
+fire 1
+show read          yes
+show edit          NO
+song Unchanged.
+step 8 Reply
+title A refusal with its reason
+say It takes the dashed track and never comes near the song.
+pack 6 refusal 35 | 7 envelope 113
+fire 6
+show “doc.sound needs the edit scope.”
+song Unchanged.
+step 0 Model
+who The model, in your AI app
+title Only you can give it
+say The model can tell you what is missing. It cannot raise the post itself.
+pack 6 refusal 35 | 7 envelope 113
+show 260 bytes in, 148 out
+song Unchanged.
+
+story Wrong name
+pins +read +edit -render -write-files -import-audio
+pick sound
+same 6
+swap Bass, Volume => Bas, Volume
+swap in  260 => in  259
+step 5 Translator
+title No track by that name
+say The model wrote “Bas”. The translator reads the song, finds no such track and does not guess.
+pack 6 refusal 237
+fire 2
+show “Bas”  no such track
+song Unchanged.
+step 8 Reply
+title A refusal that helps
+say It lists the names that do exist, so the model can put it right by itself.
+pack 6 refusal 237 | 7 envelope 113
+fire 6
+show “There is no track called Bas. There are: Kick, Snare, Clap … Bass, Lead … Nothing was changed.”
+song Unchanged.
+step 0 Model
+who The model, in your AI app
+title It asks again
+say It sees “Bass” in the list and sends a new line.
+pack 6 refusal 237 | 7 envelope 113
+show 259 bytes in, 350 out
+song Unchanged.

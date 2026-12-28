@@ -1,5 +1,6 @@
 //! Small text helpers: escaping, slugs, wrapping and counts.
 
+use agora_graph::Graph;
 use agora_model::{Node, NodeId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -88,6 +89,19 @@ pub fn wrap(s: &str, max: usize) -> Vec<String> {
     lines
 }
 
+/// The colour slot of a repository among those that hold crates, by name: the same one on every
+/// page, whatever order a page or a configuration puts them in. Without crates it is slot 4, grey.
+pub(crate) fn slot<'a>(repo: &str, with_crates: impl Iterator<Item = &'a str>) -> usize {
+    let names: BTreeSet<&str> = with_crates.collect();
+    names.iter().position(|n| *n == repo).map_or(4, |k| k % 4)
+}
+
+/// [`slot`] for a repository of the graph.
+pub(crate) fn slot_in(graph: &Graph, repo: &str) -> usize {
+    let crates = graph.nodes().iter().filter(|n| n.id.is_crate());
+    slot(repo, crates.map(|n| n.repo.as_str()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,6 +116,17 @@ mod tests {
             description: None,
             attrs: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn a_repository_keeps_its_colour_in_any_order() {
+        let one = ["b", "a", "c", "b"];
+        let two = ["c", "a", "b"];
+        for name in ["a", "b", "c"] {
+            assert_eq!(slot(name, one.into_iter()), slot(name, two.into_iter()));
+        }
+        assert_eq!(slot("a", one.into_iter()), 0);
+        assert_eq!(slot("empty", one.into_iter()), 4);
     }
 
     #[test]

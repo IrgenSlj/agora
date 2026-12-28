@@ -1,7 +1,7 @@
 //! The stack as one inline SVG: layers down, one column per repository.
 
 use crate::risers::{self, LANE};
-use crate::text::{esc, shorten, wrap};
+use crate::text::{esc, shorten, slot_in, wrap};
 use agora_graph::Graph;
 use agora_layout::StackLayout;
 use agora_model::{NodeId, Vocab};
@@ -181,7 +181,7 @@ markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/>
     for (c, name) in layout.columns.iter().enumerate() {
         out.push_str(&format!(
             "<text x=\"{}\" y=\"18\" class=\"repo\" style=\"--series:var(--repo{})\"><title>{}</title>{}</text>\n",
-            col_x[c] + PAD, c % 4,
+            col_x[c] + PAD, slot_in(graph, name),
             esc(name),
             esc(&shorten(name, MAX_CHARS))
         ));
@@ -242,7 +242,7 @@ markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/>
     // The boxes, in band order.
     for band in &bands {
         for (c, cell) in band.cells.iter().enumerate() {
-            let series = c % 4;
+            let series = slot_in(graph, &layout.columns[c]);
             let prefix = layout.prefixes.get(c).and_then(Option::as_ref);
             for id in cell {
                 let (Some(n), Some(spot), Some(slug)) =

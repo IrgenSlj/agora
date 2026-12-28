@@ -2,10 +2,11 @@
 //!
 //! A title, the shape of every repository by layer, one sheet per repository (crates in layer
 //! bands, a line from each crate to each one it uses directly), then the longest chain of uses
-//! as a journey. Layout is done here; the page has no script but the theme's. Hovering a box lights its lines
+//! as a journey, then pictures: the cube and the stills the caller brings. Layout is done here; the page has no script but the theme's. Hovering a box lights its lines
 //! with CSS, scrolling snaps from slide to slide, and printing gives one slide per page.
 
-use crate::text::{esc, plural, shorten, wrap};
+use crate::text::{esc, plural, shorten, slot, slot_in, wrap};
+use crate::{Stills, cube};
 use agora_graph::Graph;
 use agora_model::{Node, NodeId, Vocab};
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,6 +37,13 @@ background:var(--panel);border:1px solid var(--line);border-radius:10px}
 .legend{display:flex;gap:2cqw;margin-top:2cqw!important}
 .legend span::before{content:'';display:inline-block;width:1cqw;height:1cqw;border-radius:2px;\
 background:var(--series);margin-right:.6cqw}
+.shot{container-type:inline-size;position:relative;overflow:hidden}
+.shot h2{margin:0;padding:2.4cqw 5cqw 0;font-size:2.5cqw;font-weight:normal;line-height:1.3;color:var(--accent)}
+.shot .says{margin:0;padding:0 5cqw;font-size:1.2cqw;color:var(--dim)}
+.shot .pic{position:absolute;inset:8.6cqw 5cqw 4cqw}
+.shot .pic svg{display:block;width:100%;height:100%}
+.shot .by{position:absolute;left:5cqw;right:5cqw;bottom:1cqw;margin:0;padding-top:.5cqw;border-top:1px solid var(--line);font-size:.875cqw;color:var(--faint)}
+.shot .by span{float:right}
 .nav{font-size:13px;color:var(--faint);margin-top:8px}
 .nav a{margin:0 8px}
 .sheet .h{font-family:var(--head);font-size:40px;fill:var(--accent)}
@@ -82,6 +90,7 @@ pub(crate) fn deck(
     vocab: &Vocab,
     (notice, wordmark): (&str, &str),
     public: bool,
+    stills: Option<&Stills>,
 ) -> (String, String) {
     let repos: Vec<String> = graph.repos().iter().map(|r| r.name.clone()).collect();
     let crates: Vec<&Node> = graph.nodes().iter().filter(|n| n.id.is_crate()).collect();
@@ -93,7 +102,7 @@ pub(crate) fn deck(
             let kind = vocab.kind(&n.kind);
             Part {
                 node: n,
-                series: repos.iter().position(|r| *r == n.repo).unwrap_or(0) % 4,
+                series: slot_in(graph, &n.repo),
                 glyph: kind.map_or(String::new(), |k| k.glyph.clone()),
                 says: n
                     .description
@@ -114,13 +123,31 @@ pub(crate) fn deck(
 
     let mut sheets: Vec<String> = Vec::new();
     sheets.push(shape(&parts, &repos, vocab));
-    for (r, repo) in repos.iter().enumerate() {
-        sheets.extend(sheets_for(&parts, &uses, repo, r % 4, vocab));
+    for repo in &repos {
+        sheets.extend(sheets_for(&parts, &uses, repo, slot_in(graph, repo), vocab));
     }
     if let Some(chain) = journey(&uses, parts.len()) {
         sheets.push(journey_sheet(&parts, &chain, &repos, vocab));
     }
-    let total = sheets.len() + 1;
+    // The drawings after the sheets: the cube, then the stills given.
+    let mut css = String::new();
+    let mut shots = Vec::new();
+    if let Some((style, svg)) = cube::still(graph, vocab, public) {
+        css.push_str(&style);
+        css.push_str(".shot svg.cube{display:block;max-height:none}\n");
+        let says = "Every crate as a block on its layer's floor, one strip per repository. A lower floor never uses a higher one.";
+        shots.push(shot("The cube", says, &svg));
+    }
+    if let Some(given) = stills {
+        let _ = writeln!(css, ".still{{\n{}\n}}", given.style);
+        shots.extend(
+            given
+                .pictures
+                .iter()
+                .map(|p| shot(&p.title, &p.says, &p.svg)),
+        );
+    }
+    let total = sheets.len() + shots.len() + 1;
 
     let mut out = String::new();
     out.push_str(
@@ -143,7 +170,25 @@ orient=\"auto-start-reverse\"><path d=\"M0 1L10 5L0 9z\" class=\"ahu\"/></marker
             nav(n, total)
         );
     }
-    (hover_rules(&uses, parts.len()), out)
+    for (k, body) in shots.iter().enumerate() {
+        let n = k + sheets.len() + 2;
+        let _ = write!(
+            out,
+            "<section class=\"slide\" id=\"s{n}\">\n<div class=\"sheet shot\">{body}<p class=\"by\">Drawn by Agora from the code · {audience}<span>{n} / {total}</span></p></div>\n{}",
+            nav(n, total)
+        );
+    }
+    css.push_str(&hover_rules(&uses, parts.len()));
+    (css, out)
+}
+
+/// A slide that is one picture under its title.
+fn shot(title: &str, says: &str, svg: &str) -> String {
+    format!(
+        "<h2>{}</h2><p class=\"says\">{}</p><div class=\"pic\">{svg}</div>",
+        esc(title),
+        esc(says)
+    )
 }
 
 /// One rule per crate: hovering its box lights its own lines and the boxes at their far ends.
@@ -203,11 +248,11 @@ fn title(
 ) -> String {
     let layers: BTreeSet<u8> = parts.iter().filter_map(|p| p.node.layer).collect();
     let mut legend = String::new();
-    for (r, name) in repos.iter().enumerate() {
+    for name in repos {
         let _ = write!(
             legend,
             "<span style=\"--series:var(--repo{})\">{}</span>",
-            r % 4,
+            slot(name, parts.iter().map(|p| p.node.repo.as_str())),
             esc(name)
         );
     }
@@ -310,7 +355,7 @@ fn shape(parts: &[Part], repos: &[String], vocab: &Vocab) -> String {
             o,
             "<g style=\"--series:var(--repo{})\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"5\" rx=\"2\" class=\"mark\"/>\
 <text x=\"{}\" y=\"{}\" class=\"col\">{}</text>",
-            r % 4,
+            slot(name, parts.iter().map(|p| p.node.repo.as_str())),
             x + 6.0,
             TOP + 4.0,
             w - 12.0,

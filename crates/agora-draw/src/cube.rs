@@ -3,7 +3,7 @@
 //! places and projects everything (`agora-layout`); this module only writes the SVG and the text.
 //! Each crate carries its colour in every colour mode; the section's class picks the mode.
 
-use crate::text::{esc, plural};
+use crate::text::{esc, plural, slot};
 use crate::{CubeView, cube_viewer};
 use agora_graph::Graph;
 use agora_layout::{
@@ -83,7 +83,7 @@ fn paint(cube: &Cube, public: bool) -> String {
         let _ = write!(
             out,
             ".i{i}{{--c-repo:var(--repo{});--c-role:var(--role-{});--c-reach:color-mix(in srgb,var(--reach-high) {reach:.0}%,var(--reach-low))",
-            p.repo % 4,
+            slot(&cube.repos[p.repo], cube.repos.iter().map(String::as_str)),
             p.role.id()
         );
         if !public {
@@ -110,10 +110,11 @@ fn css() -> String {
     format!(
         "\
 svg.cube{{display:none;width:100%;height:auto;max-height:88vh}}
-svg.cube .pl{{fill:var(--panel);fill-opacity:.55;stroke:var(--faint);stroke-width:.9;stroke-dasharray:7 5}}
-svg.cube .vp{{fill:var(--panel);fill-opacity:.2;stroke:var(--line);stroke-width:.7;stroke-dasharray:3 5}}
+svg.cube .pl{{fill:var(--panel);fill-opacity:.4;stroke:var(--faint);stroke-width:.6}}
+svg.cube .vp{{fill:var(--panel);fill-opacity:.14;stroke:none}}
 svg.cube .layer{{fill:var(--dim);font-size:{}}}
-svg.cube .f{{fill:var(--series);stroke:var(--bg);stroke-opacity:.5;stroke-width:.5}}
+svg.cube .f{{fill:var(--series);stroke:color-mix(in srgb,var(--series),var(--text) 45%);stroke-width:.5;stroke-linejoin:round}}
+svg.cube .halo{{fill:var(--series);stroke:color-mix(in srgb,var(--series),var(--text) 65%);stroke-width:2.6;stroke-linejoin:round}}
 svg.cube .lid{{filter:brightness(1.18)}}
 svg.cube .sx{{filter:brightness(.78)}}
 svg.cube .sy{{filter:brightness(.6)}}
@@ -135,9 +136,9 @@ svg.cube :is(.c,.u){{--series:var(--c-repo)}}
 svg.cube .u{{fill:none;stroke:var(--series);stroke-width:.9;stroke-opacity:.45}}
 svg.cube .up{{fill:none;stroke:var(--fail);stroke-width:2.6}}
 svg.cube .dist{{fill:var(--series);font-size:{};font-weight:bold;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}}
+svg.cube.v-iso .dist{{text-anchor:start}}
 svg.cube .dist:not(.named){{display:none}}
-svg.cube .edge{{stroke:var(--dim);stroke-width:1;stroke-dasharray:6 5}}
-svg.cube .edge.hid{{stroke-opacity:.35}}
+svg.cube .edge{{fill:none;stroke:var(--text);stroke-width:3.4px;stroke-dasharray:15 10;vector-effect:non-scaling-stroke}}
 svg.cube .ln{{display:none}}
 .lb-lid svg.cube .c.named .ln{{display:inline}}
 .lb-lid svg.cube .c.named .gl{{display:none}}
@@ -158,6 +159,46 @@ dl.roles{{margin:8px 0 0}}
         px(STRIP_PX),
         px(NAME_PX),
     )
+}
+
+/// The cube from its corner with every name beside it, for a page that has its own frame: the
+/// styles and the picture.
+pub(crate) fn still(graph: &Graph, vocab: &Vocab, public: bool) -> Option<(String, String)> {
+    let cube = Cube::build(graph);
+    if cube.parts.is_empty() {
+        return None;
+    }
+    let nodes: Vec<&Node> = cube
+        .parts
+        .iter()
+        .filter_map(|p| graph.node(&p.id))
+        .collect();
+    let labels: Vec<String> = nodes.iter().map(|n| label(vocab, n)).collect();
+    let layout = cube.layout(Size::Items, Group::Repo);
+    let picture = Picture {
+        graph,
+        vocab,
+        cube: &cube,
+        nodes: &nodes,
+        labels: &labels,
+        layout: &layout,
+        proj: Projection::new(View::Iso),
+        size: Size::Items,
+        group: Group::Repo,
+        public,
+        ghost: &vec![false; nodes.len()],
+    };
+    let mut svg = picture.svg();
+    // The box with the names beside the cube is the one to show.
+    let boxes = |key: &str| {
+        let from = svg.find(key)? + key.len();
+        Some(from..from + svg[from..].find('"')?)
+    };
+    if let (Some(plain), Some(wide)) = (boxes("viewBox=\""), boxes("data-vb=\"")) {
+        let wide = svg[wide].to_string();
+        svg.replace_range(plain, &wide);
+    }
+    Some((format!("{}{}{}", css(), theme(), paint(&cube, public)), svg))
 }
 
 /// The cube section and the text that stands for it: one still view, then what each crate is
@@ -468,25 +509,20 @@ impl Picture<'_> {
                     out,
                     "<text x=\"{tx:.1}\" y=\"{:.1}\" class=\"dist{named}\" data-z=\"{zoom:.2}\" style=\"--series:var(--repo{})\" data-d=\"{k}\">{}</text>",
                     ty - 8.0,
-                    k % 4,
+                    slot(name, cube.repos.iter().map(String::as_str)),
                     esc(name)
                 );
             }
         }
-        // The cube's twelve edges; the three that meet at the far corner are fainter.
+        // The cube's outline alone: the six edges that meet neither the far corner nor the near
+        // one, so no line of it crosses what stands inside.
         for (a, b) in [
-            ((0, 0, 0), (1, 0, 0)),
-            ((0, 0, 0), (0, 1, 0)),
-            ((0, 0, 0), (0, 0, 1)),
             ((1, 0, 0), (1, 1, 0)),
             ((0, 1, 0), (1, 1, 0)),
             ((1, 0, 0), (1, 0, 1)),
             ((0, 1, 0), (0, 1, 1)),
-            ((1, 1, 0), (1, 1, 1)),
             ((0, 0, 1), (1, 0, 1)),
             ((0, 0, 1), (0, 1, 1)),
-            ((1, 0, 1), (1, 1, 1)),
-            ((0, 1, 1), (1, 1, 1)),
         ] {
             let corner = |(x, y, z): (u8, u8, u8)| {
                 at(
@@ -496,10 +532,9 @@ impl Picture<'_> {
                 )
             };
             let ((x1, y1), (x2, y2)) = (corner(a), corner(b));
-            let hid = if a == (0, 0, 0) { " hid" } else { "" };
             let _ = write!(
                 out,
-                "<line x1=\"{x1:.1}\" y1=\"{y1:.1}\" x2=\"{x2:.1}\" y2=\"{y2:.1}\" class=\"edge{hid}\"/>"
+                "<line x1=\"{x1:.1}\" y1=\"{y1:.1}\" x2=\"{x2:.1}\" y2=\"{y2:.1}\" class=\"edge\"/>"
             );
         }
         out.push('\n');
@@ -607,6 +642,22 @@ impl Picture<'_> {
             cells.push((None, Rect { x, y, w: sd, d: sd }));
         }
         let view = proj.view;
+        // Its outline first: the block seen as one shape, drawn wide, so the outer half stays.
+        let (x1, y1, z1) = (x + sd, y + sd, z + h);
+        let outline = match view {
+            View::Iso => vec![
+                at(x, y, z1),
+                at(x1, y, z1),
+                at(x1, y, z),
+                at(x1, y1, z),
+                at(x, y1, z),
+                at(x, y1, z1),
+            ],
+            View::Top => vec![at(x, y, z1), at(x1, y, z1), at(x1, y1, z1), at(x, y1, z1)],
+            View::Front => vec![at(x, y1, z), at(x1, y1, z), at(x1, y1, z1), at(x, y1, z1)],
+            View::Side => vec![at(x1, y, z), at(x1, y1, z), at(x1, y1, z1), at(x1, y, z1)],
+        };
+        poly(out, &outline, "class=\"halo\"");
         for (file, r) in cells {
             let east = (r.x + r.w - (x + sd)).abs() < 1e-6;
             let south = (r.y + r.d - (y + sd)).abs() < 1e-6;
@@ -716,8 +767,12 @@ A name shows where it fits; hover or tap a block for its name.</p>\n"
     let repos: String = cube
         .repos
         .iter()
-        .enumerate()
-        .map(|(r, name)| sw(&format!("repo{}", r % 4), name))
+        .map(|name| {
+            sw(
+                &format!("repo{}", slot(name, cube.repos.iter().map(String::as_str))),
+                name,
+            )
+        })
         .collect();
     let roles: String = Role::ALL
         .iter()

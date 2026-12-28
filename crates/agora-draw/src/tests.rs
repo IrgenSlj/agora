@@ -417,7 +417,7 @@ fn the_neon_glows_in_both_modes_and_flickers_unless_motion_is_reduced() {
 }
 
 fn slides(graph: &Graph) -> String {
-    render_slides(graph, &Vocab::builtin(), None)
+    render_slides(graph, &Vocab::builtin(), None, None)
 }
 
 /// Eight layers in each of `repos` repositories; one layer of the first holds `crowd` crates.
@@ -491,7 +491,7 @@ fn slides_golden() {
 fn public_slides_golden() {
     golden(
         "slides_public.html",
-        &render_public_slides(&public_catalogue(), &Vocab::builtin()),
+        &render_public_slides(&public_catalogue(), &Vocab::builtin(), None),
     );
 }
 
@@ -501,8 +501,8 @@ fn the_slides_make_no_external_request() {
     let g = fixture("x");
     for html in [
         slides(&g),
-        render_slides(&g, &Vocab::builtin(), Some(&font)),
-        render_public_slides(&public_catalogue(), &Vocab::builtin()),
+        render_slides(&g, &Vocab::builtin(), Some(&font), None),
+        render_public_slides(&public_catalogue(), &Vocab::builtin(), None),
     ] {
         assert_self_contained(&html);
     }
@@ -558,7 +558,7 @@ fn the_stack_page_takes_the_sketch_look_and_the_other_pages_keep_theirs() {
     let graph = fixture("d");
     let vocab = Vocab::builtin();
     let others = [
-        render_slides(&graph, &vocab, None),
+        render_slides(&graph, &vocab, None, None),
         render_cube(&graph, &vocab, None, &CubeView::default()),
     ];
     for other in others {

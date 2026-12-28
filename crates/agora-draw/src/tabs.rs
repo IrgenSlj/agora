@@ -7,9 +7,12 @@ use crate::{head, wordmark};
 pub(crate) const SCRIPT: &str = include_str!("tabs.js");
 
 /// The views, each a file beside the tab page: its anchor, its name and its file.
-pub(crate) const VIEWS: [(&str, &str, &str); 3] = [
+pub(crate) const VIEWS: [(&str, &str, &str); 6] = [
+    ("overview", "Overview", "overview.html"),
     ("stack", "Stack", "stack.html"),
     ("cube", "Cube", "cube.html"),
+    ("june", "June", "june.html"),
+    ("mcp", "MCP", "mcp.html"),
     ("slides", "Slides", "slides.html"),
 ];
 

@@ -52,7 +52,8 @@ agora impact     who depends on REPO/CRATE and which packages to test (`--json`)
 agora health     what to look at first in a repository, and its last CI runs (`--json`)
 agora practice   check build, test and session habits in selected repositories (`--json`)
 agora sweep RULE print private instructions for repositories that need a fix
-agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`)
+agora draw       the stack and every card as one HTML page (`-o FILE`, `--public`); also `--overview`,
+                 `--cube` and `--slides`
 agora diff       scan, show what changed since the last scan, and log it; `--public` logs the catalogue
 agora brief REPO what changed here, upstream and elsewhere since the saved position, and what is red
 agora log        list the log of scans; `--verify` checks its hash chain; `--public` for the public log

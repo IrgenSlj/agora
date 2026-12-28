@@ -1,0 +1,32 @@
+# The moving drawings: their own workspace, built for the browser by build.py. Agora's crates do not
+# use them, and they use none of Agora's.
+[workspace]
+members = ["june", "mcp", "pen", "stills"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+pen = { path = "pen" }
+
+[workspace.lints.clippy]
+# Two solids are compared by their places in the same list, axis by axis: indices read better there.
+needless_range_loop = "allow"
+type_complexity = "allow"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.small]
+inherits = "release"
+opt-level = "z"
+
+[profile.test]
+opt-level = 1

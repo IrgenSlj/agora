@@ -23,6 +23,8 @@ pub(crate) enum Flag {
     Matrix,
     Slides,
     Cube,
+    Overview,
+    Stills,
     Tabs,
     View,
     Spend,
@@ -40,7 +42,7 @@ pub(crate) enum Flag {
 }
 
 impl Flag {
-    pub(crate) const ALL: [Flag; 27] = [
+    pub(crate) const ALL: [Flag; 29] = [
         Flag::Plain,
         Flag::Ascii,
         Flag::Width,
@@ -54,6 +56,8 @@ impl Flag {
         Flag::Matrix,
         Flag::Slides,
         Flag::Cube,
+        Flag::Overview,
+        Flag::Stills,
         Flag::Tabs,
         Flag::View,
         Flag::Spend,
@@ -86,6 +90,8 @@ impl Flag {
             Flag::Slides => "slides",
             Flag::Tabs => "tabs",
             Flag::Cube => "cube",
+            Flag::Overview => "overview",
+            Flag::Stills => "stills",
             Flag::View => "view",
             Flag::Spend => "spend",
             Flag::Output => "output",
@@ -202,6 +208,9 @@ pub(crate) struct Args {
     pub(crate) slides: bool,
     pub(crate) tabs: bool,
     pub(crate) cube: bool,
+    pub(crate) overview: bool,
+    /// `draw --slides --stills DIR`: the folder with the pictures for the end of the deck.
+    pub(crate) stills: Option<PathBuf>,
     /// `draw --cube --view SPEC`: the view's words, as given.
     pub(crate) view: Option<String>,
     pub(crate) tokens: Option<usize>,
@@ -284,6 +293,8 @@ fn set(a: &mut Args, flag: Flag, p: &mut lexopt::Parser) -> Result<(), Failure> 
         Flag::Slides => a.slides = true,
         Flag::Tabs => a.tabs = true,
         Flag::Cube => a.cube = true,
+        Flag::Overview => a.overview = true,
+        Flag::Stills => a.stills = Some(PathBuf::from(p.value().map_err(usage)?)),
         Flag::View => {
             a.view = Some(p.value().map_err(usage)?.string().map_err(usage)?);
         }

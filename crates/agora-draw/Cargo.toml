@@ -1,6 +1,6 @@
 [package]
 name = "agora-draw"
-description = "The page renderer: the stack and a card for every crate as one HTML file"
+description = "The page renderer: the overview, the stack and its cards, the cube and the slides, each as one HTML file"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

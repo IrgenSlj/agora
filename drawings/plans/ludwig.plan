@@ -1,0 +1,140 @@
+title Ludwig
+about The drawing program’s own server. One call draws one line, and proves its length.
+source ludwig at 3e411a64; sizes and answers from a real run on a scratch drawing.
+outside Your AI app
+strip change the drawing
+strip only read
+tool 0 8301 draw
+tool 1 699 rows
+tool 1 3186 inspect
+tool 1 1249 measure
+place door 2 Door
+place reader 2 Reader
+place tools 3 Tools
+place gears 1 Translator
+place gauge 2 Gauge
+place press 1 Press
+place store 1 Save
+place reply 2 Reply
+kept drawing
+kept revision
+wire k1 4 read
+wire you 6 read
+wire 6 k2 write
+wire 7 k1 write
+wire 2 8 keep
+
+story It works
+pins +
+pick draw
+step 0 Start
+title Four tools, one of them large
+say Ludwig shows only four tools, but “draw” carries a long description, because it can make everything. Its own trick is the gauge: the caller says what the result must measure.
+show tools        4
+show their list   13.5 kB
+song Nothing is drawn yet.
+step 0 Model
+title It draws, and says what to expect
+say The model asks for a line and adds a check: it must be 120 long.
+pack 1 words and check 112 | 9 tool: draw 4 | 7 envelope 193
+show line from 0,0 to 120,0
+show check: length 120
+song Unchanged.
+step 1 Door
+title One line at a time
+say The wheel turns by one tooth and lets one line in. No network.
+pack 1 words and check 112 | 9 tool: draw 4 | 7 envelope 193
+show in  309 bytes
+song Unchanged.
+step 2 Reader
+title The envelope comes off
+say Is it small enough, well formed and numbered? The number is kept for the reply.
+pack 1 words and check 112 | 9 tool: draw 4
+show at most 4 MB    yes
+show well formed     yes
+show numbered        yes
+song Unchanged.
+step 3 Tools
+title The large card is drawn
+say Four cards only. The tall one is “draw”.
+pack 1 words and check 112 | 9 tool: draw 4
+show draw      8.3 kB
+show inspect   3.2 kB
+show measure   1.2 kB
+show rows      0.7 kB
+song Unchanged.
+step 4 Translator
+title Words become geometry, on a trial
+say The gears turn the words into exact geometry on a trial copy. The call must name the revision it has seen, so it cannot draw over newer work.
+pack 4 trial line | 1 the check
+fire 1
+show revision 1   still the newest
+song Unchanged. The line is only on the trial.
+step 5 Gauge
+title Measured before it counts
+say The gauge measures the trial against the caller’s own check.
+pack 4 trial line | 12 measured: 120
+show asked     120
+show measured  120
+song Unchanged.
+step 6 Press
+title All or nothing
+say The trial becomes the drawing in one stroke. If you start Ludwig with “ask”, this stroke waits for your yes; that is the wire from you.
+pack 4 line | 11 revision 2
+fire 3
+show revision  1 → 2
+song Drawn, not saved yet.
+step 7 Save
+title Saved before it speaks
+say The drawing file is written first. Only then may the answer leave.
+pack 12 what is there now 130
+fire 4
+show 736 → 1,256 bytes
+song One line of 120, saved.
+step 8 Reply
+title Answered twice, in one envelope
+say The same answer goes back as text for the model and as data for programs.
+pack 2 as text 130 | 8 as data 130 | 7 envelope 159
+fire 5
+show drawn: true, length 120, revision 2
+song One line of 120, saved.
+step 0 Model
+title It knows the line is right
+say Not only “done”, but measured. It also has the new revision for its next call.
+pack 2 as text 130 | 8 as data 130 | 7 envelope 159
+show 309 bytes in, 419 out
+song One line of 120, saved.
+
+story Wrong size
+pins +
+pick draw
+same 5
+swap check: length 120 => check: length 100
+swap must be 120 long => must be 100 long
+step 4 Translator
+title Drawn on a trial
+say The line is 120 long, but the caller’s check says 100. The gears do not notice; the gauge will.
+pack 4 trial line | 1 the check
+fire 1
+show revision 1   still the newest
+song Unchanged. The line is only on the trial.
+step 5 Gauge
+title It does not measure up
+say The trial is thrown away. The press never moves.
+pack 6 refusal 147
+show asked     100
+show measured  120
+song Unchanged.
+step 8 Reply
+title A refusal with the numbers
+say It says what was made, what was asked and what differs.
+pack 6 refusal 147 | 7 envelope 121
+fire 5
+show “nothing is drawn … item 0 is 120 long, not 100.”
+song Unchanged.
+step 0 Model
+title It can correct itself
+say Either the line or the check was wrong. The model has both numbers.
+pack 6 refusal 147 | 7 envelope 121
+show 309 bytes in, 268 out
+song Unchanged.

@@ -59,7 +59,7 @@ pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
 }
 
 /// Each repository's page or why it has none, read side by side.
-fn answers(repos: &[&RepoConfig]) -> Vec<(String, Result<Health, String>)> {
+pub(crate) fn answers(repos: &[&RepoConfig]) -> Vec<(String, Result<Health, String>)> {
     std::thread::scope(|scope| {
         let read = |repo: &RepoConfig| {
             let tree = agora_source::health::read(&repo.path).map_err(|e| e.to_string())?;
@@ -88,7 +88,7 @@ pub(crate) fn ci_of(path: &Path, now: u64) -> Ci {
 }
 
 /// What each repository's last CI runs said, read side by side.
-fn last_ci(repos: &[&RepoConfig], now: u64) -> Vec<Ci> {
+pub(crate) fn last_ci(repos: &[&RepoConfig], now: u64) -> Vec<Ci> {
     std::thread::scope(|scope| {
         let asked: Vec<_> = repos
             .iter()

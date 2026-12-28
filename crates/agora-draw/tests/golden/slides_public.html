@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agora</title>
 <style>
-:root{--head:ui-monospace, monospace}
-:root{color-scheme:dark;--bg:#0d0b08;--panel:#16130f;--raised:#201c18;--line:#39342f;--faint:#76706a;--dim:#aaa39b;--text:#f2eee6;--accent:#6bd7ff;--ok:#afec32;--warn:#ffc336;--fail:#ff6648;--agent:#c685ff;--person:#ff81b6;--repo0:#a16ecf;--repo1:#dc593f;--repo2:#1aa1c9;--repo3:#7fa834;}
+:root{--head:ui-monospace, monospace;--repo4:var(--faint)}
+:root{color-scheme:dark;--bg:#131314;--panel:#1c1c1e;--raised:#28282b;--line:#38383c;--faint:#8c8985;--dim:#bab8b5;--text:#f6f4f1;--accent:#ff7a3d;--ok:#3fae6a;--warn:#ffd60a;--fail:#f04d3f;--agent:#cbbbef;--person:#f3a3bf;--repo0:#ff7a3d;--repo1:#a28bd2;--repo2:#2e98d4;--repo3:#3fae6a;}
 @media (prefers-color-scheme:light),print{
-:root:not([data-theme=dark]){color-scheme:light;--bg:#f4f1ea;--panel:#fffdf6;--raised:#ece7dc;--line:#d8d1c2;--faint:#6e6862;--dim:#5e5a52;--text:#1f1d1a;--accent:#036e8b;--ok:#4f7002;--warn:#7e5d02;--fail:#b42401;--agent:#852ac2;--person:#b20369;--repo0:#8a5fb0;--repo1:#c8553d;--repo2:#067d9f;--repo3:#698f21;}
+:root:not([data-theme=dark]){color-scheme:light;--bg:#f6f4f1;--panel:#fcfbf9;--raised:#ebe8e5;--line:#d4d1ce;--faint:#6d6a67;--dim:#5e5e63;--text:#131314;--accent:#b8400f;--ok:#2f6b4c;--warn:#7d5a08;--fail:#a3262c;--agent:#6a4fa3;--person:#b8405e;--repo0:#e2541a;--repo1:#8468bd;--repo2:#2a86c0;--repo3:#35955b;}
 }
-:root[data-theme=bright]{color-scheme:light;--bg:#f4f1ea;--panel:#fffdf6;--raised:#ece7dc;--line:#d8d1c2;--faint:#6e6862;--dim:#5e5a52;--text:#1f1d1a;--accent:#036e8b;--ok:#4f7002;--warn:#7e5d02;--fail:#b42401;--agent:#852ac2;--person:#b20369;--repo0:#8a5fb0;--repo1:#c8553d;--repo2:#067d9f;--repo3:#698f21;}
+:root[data-theme=bright]{color-scheme:light;--bg:#f6f4f1;--panel:#fcfbf9;--raised:#ebe8e5;--line:#d4d1ce;--faint:#6d6a67;--dim:#5e5e63;--text:#131314;--accent:#b8400f;--ok:#2f6b4c;--warn:#7d5a08;--fail:#a3262c;--agent:#6a4fa3;--person:#b8405e;--repo0:#e2541a;--repo1:#8468bd;--repo2:#2a86c0;--repo3:#35955b;}
 *{box-sizing:border-box}
 body{margin:0;padding:24px;background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace, monospace}
 a{color:var(--accent)}
@@ -36,6 +36,7 @@ h3{font-size:18px}
 .alert{color:var(--fail)}
 .small{font-size:10px}
 .note{color:var(--warn);margin:8px 0 0}
+body>.note{max-width:1280px;margin:0 auto 10px}
 .legend{color:var(--dim);margin:8px 0 0}
 .scroll{overflow-x:auto;border:1px solid var(--line);padding:8px}
 svg#stack{display:block;margin:auto}
@@ -94,6 +95,13 @@ body{padding:0}
 .title .big{font-family:var(--head);font-size:4cqw;color:var(--text);margin-bottom:1.2cqw}
 .legend{display:flex;gap:2cqw;margin-top:2cqw!important}
 .legend span::before{content:'';display:inline-block;width:1cqw;height:1cqw;border-radius:2px;background:var(--series);margin-right:.6cqw}
+.shot{container-type:inline-size;position:relative;overflow:hidden}
+.shot h2{margin:0;padding:2.4cqw 5cqw 0;font-size:2.5cqw;font-weight:normal;line-height:1.3;color:var(--accent)}
+.shot .says{margin:0;padding:0 5cqw;font-size:1.2cqw;color:var(--dim)}
+.shot .pic{position:absolute;inset:8.6cqw 5cqw 4cqw}
+.shot .pic svg{display:block;width:100%;height:100%}
+.shot .by{position:absolute;left:5cqw;right:5cqw;bottom:1cqw;margin:0;padding-top:.5cqw;border-top:1px solid var(--line);font-size:.875cqw;color:var(--faint)}
+.shot .by span{float:right}
 .nav{font-size:13px;color:var(--faint);margin-top:8px}
 .nav a{margin:0 8px}
 .sheet .h{font-family:var(--head);font-size:40px;fill:var(--accent)}
@@ -121,6 +129,57 @@ body{padding:0}
 .sheet:has(.box:hover) .box{opacity:.45}
 .sheet .box:hover{opacity:1}
 @media print{@page{size:1600px 900px;margin:0}html{scroll-snap-type:none}.slide{min-height:0;padding:0;break-after:page}.sheet{width:1600px;border:0;border-radius:0}.nav{display:none}}
+svg.cube{display:none;width:100%;height:auto;max-height:88vh}
+svg.cube .pl{fill:var(--panel);fill-opacity:.4;stroke:var(--faint);stroke-width:.6}
+svg.cube .vp{fill:var(--panel);fill-opacity:.14;stroke:none}
+svg.cube .layer{fill:var(--dim);font-size:23.6px}
+svg.cube .f{fill:var(--series);stroke:color-mix(in srgb,var(--series),var(--text) 45%);stroke-width:.5;stroke-linejoin:round}
+svg.cube .halo{fill:var(--series);stroke:color-mix(in srgb,var(--series),var(--text) 65%);stroke-width:2.6;stroke-linejoin:round}
+svg.cube .lid{filter:brightness(1.18)}
+svg.cube .sx{filter:brightness(.78)}
+svg.cube .sy{filter:brightness(.6)}
+svg.cube.v-front .sy,svg.cube.v-side .sx{filter:brightness(1.05)}
+svg.cube .gl{fill:var(--bg);fill-opacity:.55;text-anchor:middle}
+svg.cube .ln{font-size:19.1px;text-anchor:middle;dominant-baseline:central;fill:var(--text);paint-order:stroke;stroke:var(--bg);stroke-opacity:.75;stroke-width:4.4px}
+svg.cube :is(.c,.u){--series:var(--c-repo)}
+.m-role svg.cube .c{--series:var(--c-role)}
+.m-reach svg.cube .c{--series:var(--c-reach)}
+.m-balance svg.cube .c{--series:var(--c-balance)}
+#cube:not(.m-repo) svg.cube .u{--series:var(--dim)}
+.m-mix svg.cube .c .k0{--series:var(--mix-types)}
+.m-mix svg.cube .c .k1{--series:var(--mix-functions)}
+.m-mix svg.cube .c .k2{--series:var(--mix-constants)}
+.m-mix svg.cube .c .k3{--series:var(--mix-traits)}
+#cube .lg{display:none}
+#cube.m-repo .lg-repo,#cube.m-role .lg-role,#cube.m-reach .lg-reach,#cube.m-balance .lg-balance,#cube.m-mix .lg-mix{display:block}
+.sw{display:inline-block;width:.9em;height:.9em;margin:0 4px 0 12px;vertical-align:-.1em;border-radius:2px;background:var(--series)}
+svg.cube .u{fill:none;stroke:var(--series);stroke-width:.9;stroke-opacity:.45}
+svg.cube .up{fill:none;stroke:var(--fail);stroke-width:2.6}
+svg.cube .dist{fill:var(--series);font-size:27.3px;font-weight:bold;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg.cube.v-iso .dist{text-anchor:start}
+svg.cube .dist:not(.named){display:none}
+svg.cube .edge{fill:none;stroke:var(--text);stroke-width:3.4px;stroke-dasharray:15 10;vector-effect:non-scaling-stroke}
+svg.cube .ln{display:none}
+.lb-lid svg.cube .c.named .ln{display:inline}
+.lb-lid svg.cube .c.named .gl{display:none}
+#cube:not(.lb-callouts) svg.cube .calls{display:none}
+svg.cube .lead{fill:none;stroke:var(--dim);stroke-width:.6}
+svg.cube .dot{fill:var(--dim)}
+svg.cube .calls text{fill:var(--text);font-size:19.1px}
+svg.cube .calls .n{fill:var(--dim)}
+table.parts{border-collapse:collapse;margin:4px 0 0}
+table.parts td{padding:1px 12px 1px 0;vertical-align:top}
+table.parts td.r{text-align:right;color:var(--dim)}
+@media screen and (max-width:760px){table.parts :is(tbody,tr){display:block}table.parts tr{padding:4px 0}table.parts td{display:inline-block;padding:0 8px 0 0}table.parts td.r+td{display:block}}
+dl.roles{margin:8px 0 0}
+:root{--role-entry:#ff7a3d;--role-worker:#deb260;--role-foundation:#2e98d4;--role-contract:#a28bd2;--role-alone:#8c8985;--reach-low:#2d4a9a;--reach-high:#c9d2e8;--balance-on:#3fae6a;--balance-off:#f04d3f;--balance-none:#504e4c;--mix-types:#2e98d4;--mix-functions:#ff7a3d;--mix-constants:#ffd60a;--mix-traits:#ebe8e5;}
+@media (prefers-color-scheme:light),print{
+:root:not([data-theme=dark]){--role-entry:#e2541a;--role-worker:#d8a23e;--role-foundation:#2a86c0;--role-contract:#8468bd;--role-alone:#a7a4a0;--reach-low:#6f9fc0;--reach-high:#2d4a9a;--balance-on:#35955b;--balance-off:#a3262c;--balance-none:#c0bdb9;--mix-types:#2a86c0;--mix-functions:#ff7a3d;--mix-constants:#ffd60a;--mix-traits:#131314;}
+}
+:root[data-theme=bright]{--role-entry:#e2541a;--role-worker:#d8a23e;--role-foundation:#2a86c0;--role-contract:#8468bd;--role-alone:#a7a4a0;--reach-low:#6f9fc0;--reach-high:#2d4a9a;--balance-on:#35955b;--balance-off:#a3262c;--balance-none:#c0bdb9;--mix-types:#2a86c0;--mix-functions:#ff7a3d;--mix-constants:#ffd60a;--mix-traits:#131314;}
+.i0{--c-repo:var(--repo0);--c-role:var(--role-entry);--c-reach:color-mix(in srgb,var(--reach-high) 0%,var(--reach-low))}
+.i1{--c-repo:var(--repo0);--c-role:var(--role-foundation);--c-reach:color-mix(in srgb,var(--reach-high) 100%,var(--reach-low))}
+.shot svg.cube{display:block;max-height:none}
 .sheet:has(.k0:hover) :is(.e0,.m0){opacity:1;stroke-width:2.2}
 .sheet:has(.k1:hover) :is(.e1,.m1){opacity:1;stroke-width:2.2}
 .sheet:has(.k2:hover) :is(.e2,.m2){opacity:1;stroke-width:2.2}
@@ -151,23 +210,48 @@ body{padding:0}
 <p class="legend"><span style="--series:var(--repo0)">alpha</span><span style="--series:var(--repo1)">beta</span></p>
 <p>Drawn by Agora from the code · public</p>
 </div>
-<p class="nav">1 / 5<a href="#s2">next &rarr;</a></p>
+<p class="nav">1 / 6<a href="#s2">next &rarr;</a></p>
 </section>
 <section class="slide" id="s2">
-<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">The shape</text><text x="80" y="118" class="sub">Every crate by repository and layer: lower layers are used by higher ones</text><g style="--series:var(--repo0)"><rect x="216" y="154" width="643" height="5" rx="2" class="mark"/><text x="218" y="180" class="col">alpha</text></g><g style="--series:var(--repo1)"><rect x="871" y="154" width="643" height="5" rx="2" class="mark"/><text x="873" y="180" class="col">beta</text></g><line x1="80" x2="1520" y1="194.0" y2="194.0" class="band"/><text x="80" y="216.0" class="lay">L6</text><text x="80" y="234.0" class="layn"><tspan x="80" dy="0">Hosts</tspan></text><g class="chip" style="--series:var(--repo0)"><title>component</title><rect x="218.0" y="204.0" width="40.8" height="20.0" rx="10.0"/><text x="227.0" y="218.0">app</text></g><line x1="80" x2="1520" y1="408.7" y2="408.7" class="band"/><text x="80" y="430.7" class="lay">L1</text><text x="80" y="448.7" class="layn"><tspan x="80" dy="0">Contracts</tspan></text><g class="chip" style="--series:var(--repo0)"><title>component</title><rect x="218.0" y="418.7" width="48.4" height="20.0" rx="10.0"/><text x="227.0" y="432.7">core</text></g><line x1="80" x2="1520" y1="623.3" y2="623.3" class="band"/><text x="80" y="645.3" class="lay">—</text><text x="80" y="663.3" class="layn"><tspan x="80" dy="0">no layer yet</tspan></text><g class="chip" style="--series:var(--repo1)"><title>component</title><rect x="873.0" y="633.3" width="78.8" height="20.0" rx="10.0"/><text x="882.0" y="647.3">beta-one</text></g><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">2 / 5</text></svg>
-<p class="nav"><a href="#s1">&larr; back</a>2 / 5<a href="#s3">next &rarr;</a></p>
+<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">The shape</text><text x="80" y="118" class="sub">Every crate by repository and layer: lower layers are used by higher ones</text><g style="--series:var(--repo0)"><rect x="216" y="154" width="643" height="5" rx="2" class="mark"/><text x="218" y="180" class="col">alpha</text></g><g style="--series:var(--repo1)"><rect x="871" y="154" width="643" height="5" rx="2" class="mark"/><text x="873" y="180" class="col">beta</text></g><line x1="80" x2="1520" y1="194.0" y2="194.0" class="band"/><text x="80" y="216.0" class="lay">L6</text><text x="80" y="234.0" class="layn"><tspan x="80" dy="0">Hosts</tspan></text><g class="chip" style="--series:var(--repo0)"><title>component</title><rect x="218.0" y="204.0" width="40.8" height="20.0" rx="10.0"/><text x="227.0" y="218.0">app</text></g><line x1="80" x2="1520" y1="408.7" y2="408.7" class="band"/><text x="80" y="430.7" class="lay">L1</text><text x="80" y="448.7" class="layn"><tspan x="80" dy="0">Contracts</tspan></text><g class="chip" style="--series:var(--repo0)"><title>component</title><rect x="218.0" y="418.7" width="48.4" height="20.0" rx="10.0"/><text x="227.0" y="432.7">core</text></g><line x1="80" x2="1520" y1="623.3" y2="623.3" class="band"/><text x="80" y="645.3" class="lay">—</text><text x="80" y="663.3" class="layn"><tspan x="80" dy="0">no layer yet</tspan></text><g class="chip" style="--series:var(--repo1)"><title>component</title><rect x="873.0" y="633.3" width="78.8" height="20.0" rx="10.0"/><text x="882.0" y="647.3">beta-one</text></g><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">2 / 6</text></svg>
+<p class="nav"><a href="#s1">&larr; back</a>2 / 6<a href="#s3">next &rarr;</a></p>
 </section>
 <section class="slide" id="s3">
-<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">alpha</text><text x="80" y="118" class="sub">2 crates in 2 layers · each line points from a crate to one it uses</text><rect x="56" y="54" width="8" height="40" rx="3" class="mark" style="--series:var(--repo0)"/><rect x="80" y="163" width="1440" height="124" rx="8" class="lane0"/><text x="96" y="223" class="lay">L6</text><text x="96" y="240" class="layn"><tspan x="96" dy="0">Hosts</tspan></text><rect x="80" y="293" width="1440" height="124" rx="8" class="lane1"/><text x="96" y="353" class="lay">L1</text><text x="96" y="370" class="layn"><tspan x="96" dy="0">Contracts</tspan></text><g><path d="M865.0 256.0C865.0 290.0 865.0 290.0 865.0 324.0" class="ln e0 e1" marker-end="url(#ah)"/></g><g class="box k0 m1" style="--series:var(--repo0)"><title>app: component</title><rect x="747.0" y="194.0" width="236.0" height="62" rx="8" class="bx"/><rect x="747.0" y="194.0" width="5" height="62" rx="2" class="tab"/><text x="763.0" y="216.0" class="nm">■ app</text><text x="763.0" y="234.0" class="ds">component</text></g><g class="box k1 m0" style="--series:var(--repo0)"><title>core: component</title><rect x="747.0" y="324.0" width="236.0" height="62" rx="8" class="bx"/><rect x="747.0" y="324.0" width="5" height="62" rx="2" class="tab"/><text x="763.0" y="346.0" class="nm">■ core</text><text x="763.0" y="364.0" class="ds">component</text></g><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">3 / 5</text></svg>
-<p class="nav"><a href="#s2">&larr; back</a>3 / 5<a href="#s4">next &rarr;</a></p>
+<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">alpha</text><text x="80" y="118" class="sub">2 crates in 2 layers · each line points from a crate to one it uses</text><rect x="56" y="54" width="8" height="40" rx="3" class="mark" style="--series:var(--repo0)"/><rect x="80" y="163" width="1440" height="124" rx="8" class="lane0"/><text x="96" y="223" class="lay">L6</text><text x="96" y="240" class="layn"><tspan x="96" dy="0">Hosts</tspan></text><rect x="80" y="293" width="1440" height="124" rx="8" class="lane1"/><text x="96" y="353" class="lay">L1</text><text x="96" y="370" class="layn"><tspan x="96" dy="0">Contracts</tspan></text><g><path d="M865.0 256.0C865.0 290.0 865.0 290.0 865.0 324.0" class="ln e0 e1" marker-end="url(#ah)"/></g><g class="box k0 m1" style="--series:var(--repo0)"><title>app: component</title><rect x="747.0" y="194.0" width="236.0" height="62" rx="8" class="bx"/><rect x="747.0" y="194.0" width="5" height="62" rx="2" class="tab"/><text x="763.0" y="216.0" class="nm">■ app</text><text x="763.0" y="234.0" class="ds">component</text></g><g class="box k1 m0" style="--series:var(--repo0)"><title>core: component</title><rect x="747.0" y="324.0" width="236.0" height="62" rx="8" class="bx"/><rect x="747.0" y="324.0" width="5" height="62" rx="2" class="tab"/><text x="763.0" y="346.0" class="nm">■ core</text><text x="763.0" y="364.0" class="ds">component</text></g><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">3 / 6</text></svg>
+<p class="nav"><a href="#s2">&larr; back</a>3 / 6<a href="#s4">next &rarr;</a></p>
 </section>
 <section class="slide" id="s4">
-<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">beta</text><text x="80" y="118" class="sub">1 crate in 1 layer · each line points from a crate to one it uses</text><rect x="56" y="54" width="8" height="40" rx="3" class="mark" style="--series:var(--repo1)"/><rect x="80" y="163" width="1440" height="124" rx="8" class="lane0"/><text x="96" y="223" class="lay">—</text><text x="96" y="240" class="layn"><tspan x="96" dy="0">no layer yet</tspan></text><g></g><g class="box k2" style="--series:var(--repo1)"><title>beta-one: component</title><rect x="747.0" y="194.0" width="236.0" height="62" rx="8" class="bx"/><rect x="747.0" y="194.0" width="5" height="62" rx="2" class="tab"/><text x="763.0" y="216.0" class="nm">■ beta-one</text><text x="763.0" y="234.0" class="ds">component</text></g><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">4 / 5</text></svg>
-<p class="nav"><a href="#s3">&larr; back</a>4 / 5<a href="#s5">next &rarr;</a></p>
+<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">beta</text><text x="80" y="118" class="sub">1 crate in 1 layer · each line points from a crate to one it uses</text><rect x="56" y="54" width="8" height="40" rx="3" class="mark" style="--series:var(--repo1)"/><rect x="80" y="163" width="1440" height="124" rx="8" class="lane0"/><text x="96" y="223" class="lay">—</text><text x="96" y="240" class="layn"><tspan x="96" dy="0">no layer yet</tspan></text><g></g><g class="box k2" style="--series:var(--repo1)"><title>beta-one: component</title><rect x="747.0" y="194.0" width="236.0" height="62" rx="8" class="bx"/><rect x="747.0" y="194.0" width="5" height="62" rx="2" class="tab"/><text x="763.0" y="216.0" class="nm">■ beta-one</text><text x="763.0" y="234.0" class="ds">component</text></g><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">4 / 6</text></svg>
+<p class="nav"><a href="#s3">&larr; back</a>4 / 6<a href="#s5">next &rarr;</a></p>
 </section>
 <section class="slide" id="s5">
-<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">A journey</text><text x="80" y="118" class="sub">The longest chain of uses: app down to core, 2 crates in 1 of 2 repositories</text><path d="M316.0 201.0C462.0 201.0 462.0 240.5 462.0 280.0" class="ln e0 e1" marker-end="url(#ah)"/><g class="box k0 m1" style="--series:var(--repo0)"><title>app: component</title><rect x="80.0" y="170.0" width="236.0" height="62" rx="8" class="bx"/><rect x="80.0" y="170.0" width="5" height="62" rx="2" class="tab"/><text x="96.0" y="192.0" class="nm">■ app</text><text x="96.0" y="210.0" class="ds">component</text></g><text x="80.0" y="250.0" class="layn">L6 · alpha</text><g class="box k1 m0" style="--series:var(--repo0)"><title>core: component</title><rect x="344.0" y="280.0" width="236.0" height="62" rx="8" class="bx"/><rect x="344.0" y="280.0" width="5" height="62" rx="2" class="tab"/><text x="360.0" y="302.0" class="nm">■ core</text><text x="360.0" y="320.0" class="ds">component</text></g><text x="344.0" y="360.0" class="layn">L1 · alpha</text><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">5 / 5</text></svg>
-<p class="nav"><a href="#s4">&larr; back</a>5 / 5<a href="#s1">to the start</a></p>
+<svg class="sheet" viewBox="0 0 1600 900" role="img"><text x="80" y="86" class="h">A journey</text><text x="80" y="118" class="sub">The longest chain of uses: app down to core, 2 crates in 1 of 2 repositories</text><path d="M316.0 201.0C462.0 201.0 462.0 240.5 462.0 280.0" class="ln e0 e1" marker-end="url(#ah)"/><g class="box k0 m1" style="--series:var(--repo0)"><title>app: component</title><rect x="80.0" y="170.0" width="236.0" height="62" rx="8" class="bx"/><rect x="80.0" y="170.0" width="5" height="62" rx="2" class="tab"/><text x="96.0" y="192.0" class="nm">■ app</text><text x="96.0" y="210.0" class="ds">component</text></g><text x="80.0" y="250.0" class="layn">L6 · alpha</text><g class="box k1 m0" style="--series:var(--repo0)"><title>core: component</title><rect x="344.0" y="280.0" width="236.0" height="62" rx="8" class="bx"/><rect x="344.0" y="280.0" width="5" height="62" rx="2" class="tab"/><text x="360.0" y="302.0" class="nm">■ core</text><text x="360.0" y="320.0" class="ds">component</text></g><text x="344.0" y="360.0" class="layn">L1 · alpha</text><line x1="80" x2="1520" y1="852" y2="852" class="rule"/><text x="80" y="878" class="foot">Drawn by Agora from the code · public</text><text x="1520" y="878" class="foot" text-anchor="end">5 / 6</text></svg>
+<p class="nav"><a href="#s4">&larr; back</a>5 / 6<a href="#s6">next &rarr;</a></p>
+</section>
+<section class="slide" id="s6">
+<div class="sheet shot"><h2>The cube</h2><p class="says">Every crate as a block on its layer&#39;s floor, one strip per repository. A lower floor never uses a higher one.</p><div class="pic"><svg id="s-items-repo-iso" class="cube v-iso" viewBox="0 0 2066 1496" data-vb="0 0 2066 1496" data-n="1" data-names="alpha" data-grid="1032.8,860.0 340.0,1148.0 1032.8,760.0 340.0,1048.0 1032.8,660.0 340.0,948.0 1032.8,560.0 340.0,848.0 1032.8,460.0 340.0,748.0 1032.8,360.0 340.0,648.0 1032.8,260.0 340.0,548.0 1032.8,160.0 340.0,448.0 1032.8,60.0 340.0,348.0 1725.6,1148.0 1032.8,1436.0 1725.6,1048.0 1032.8,1336.0 1725.6,948.0 1032.8,1236.0 1725.6,848.0 1032.8,1136.0 1725.6,748.0 1032.8,1036.0 1725.6,648.0 1032.8,936.0 1725.6,548.0 1032.8,836.0 1725.6,448.0 1032.8,736.0 1725.6,348.0 1032.8,636.0" role="img" aria-labelledby="s-items-repo-iso-title">
+<title id="s-items-repo-iso-title">Every crate on a layer as a block on its floor, one strip per repository; the iso view</title>
+<defs><marker id="s-items-repo-iso-up" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head"/></marker></defs>
+<polygon points="1032.8,860.0 1725.6,1148.0 1032.8,1436.0 340.0,1148.0" class="pl" data-l="0" data-d="0"/><polygon points="1032.8,760.0 1725.6,1048.0 1032.8,1336.0 340.0,1048.0" class="pl" data-l="1" data-d="0"/><polygon points="1032.8,660.0 1725.6,948.0 1032.8,1236.0 340.0,948.0" class="pl" data-l="2" data-d="0"/><polygon points="1032.8,560.0 1725.6,848.0 1032.8,1136.0 340.0,848.0" class="pl" data-l="3" data-d="0"/><polygon points="1032.8,460.0 1725.6,748.0 1032.8,1036.0 340.0,748.0" class="pl" data-l="4" data-d="0"/><polygon points="1032.8,360.0 1725.6,648.0 1032.8,936.0 340.0,648.0" class="pl" data-l="5" data-d="0"/><polygon points="1032.8,260.0 1725.6,548.0 1032.8,836.0 340.0,548.0" class="pl" data-l="6" data-d="0"/><polygon points="1032.8,160.0 1725.6,448.0 1032.8,736.0 340.0,448.0" class="pl" data-l="7" data-d="0"/>
+<text x="332.0" y="1152.0" class="layer" text-anchor="end" data-l="0">L0<title>L0 Primitives</title></text>
+<text x="332.0" y="1052.0" class="layer" text-anchor="end" data-l="1">L1<title>L1 Contracts</title></text>
+<path d="M1032.8,548.0 Q1008.8,773.0 1032.8,998.0" class="u i0" data-a="0" data-b="1" data-l="6" data-d="0" data-l2="1" data-d2="0"><title>app uses core</title></path>
+<g class="c i1 named" data-i="1" data-z="0.05" data-l="1" data-d="0"><title>■ core
+L1 Contracts · alpha · foundation</title><polygon points="1032.8,718.6 1704.8,998.0 1704.8,1048.0 1032.8,1327.4 360.8,1048.0 360.8,998.0" class="halo"/><polygon points="1704.8,1048.0 1032.8,1327.4 1032.8,1277.4 1704.8,998.0" class="f sx"/><polygon points="360.8,1048.0 1032.8,1327.4 1032.8,1277.4 360.8,998.0" class="f sy"/><polygon points="1032.8,718.6 1704.8,998.0 1032.8,1277.4 360.8,998.0" class="f lid"/><text x="1032.8" y="1002.0" class="gl" font-size="22">■</text><text x="1032.8" y="998.0" class="ln">■ core</text></g>
+<text x="332.0" y="952.0" class="layer" text-anchor="end" data-l="2">L2<title>L2 Modules and adapters</title></text>
+<text x="332.0" y="852.0" class="layer" text-anchor="end" data-l="3">L3<title>L3 Engines</title></text>
+<text x="332.0" y="752.0" class="layer" text-anchor="end" data-l="4">L4<title>L4 Session</title></text>
+<text x="332.0" y="652.0" class="layer" text-anchor="end" data-l="5">L5<title>L5 Control, surface, render</title></text>
+<text x="332.0" y="552.0" class="layer" text-anchor="end" data-l="6">L6<title>L6 Hosts</title></text>
+<g class="c i0 named" data-i="0" data-z="0.05" data-l="6" data-d="0"><title>■ app
+L6 Hosts · alpha · entry</title><polygon points="1032.8,218.6 1704.8,498.0 1704.8,548.0 1032.8,827.4 360.8,548.0 360.8,498.0" class="halo"/><polygon points="1704.8,548.0 1032.8,827.4 1032.8,777.4 1704.8,498.0" class="f sx"/><polygon points="360.8,548.0 1032.8,827.4 1032.8,777.4 360.8,498.0" class="f sy"/><polygon points="1032.8,218.6 1704.8,498.0 1032.8,777.4 360.8,498.0" class="f lid"/><text x="1032.8" y="502.0" class="gl" font-size="22">■</text><text x="1032.8" y="498.0" class="ln">■ app</text></g>
+<text x="332.0" y="452.0" class="layer" text-anchor="end" data-l="7">L7<title>L7 Interface</title></text>
+<text x="1379.2" y="196.0" class="dist named" data-z="0.00" style="--series:var(--repo0)" data-d="0">alpha</text>
+<line x1="1725.6" y1="1148.0" x2="1032.8" y2="1436.0" class="edge"/><line x1="340.0" y1="1148.0" x2="1032.8" y2="1436.0" class="edge"/><line x1="1725.6" y1="1148.0" x2="1725.6" y2="348.0" class="edge"/><line x1="340.0" y1="1148.0" x2="340.0" y2="348.0" class="edge"/><line x1="1032.8" y1="60.0" x2="1725.6" y2="348.0" class="edge"/><line x1="1032.8" y1="60.0" x2="340.0" y2="348.0" class="edge"/>
+<g class="calls"><g data-l="6" data-d="0"><path class="lead" d="M1032.8,498.0 L1747.6,495.0"/><circle cx="1032.8" cy="498.0" r="1.6" class="dot"/><text x="1751.6" y="498.0" text-anchor="start">app</text></g><g data-l="1" data-d="0"><path class="lead" d="M1032.8,998.0 L1747.6,995.0"/><circle cx="1032.8" cy="998.0" r="1.6" class="dot"/><text x="1751.6" y="998.0" text-anchor="start">core</text></g></g>
+</svg>
+</div><p class="by">Drawn by Agora from the code · public<span>6 / 6</span></p></div>
+<p class="nav"><a href="#s5">&larr; back</a>6 / 6<a href="#s1">to the start</a></p>
 </section>
 </main>
 </body>

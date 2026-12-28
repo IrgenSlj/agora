@@ -9,9 +9,11 @@ mod cards;
 mod cube;
 mod cube_viewer;
 mod one;
+mod overview;
 mod risers;
 mod slides;
 mod stack;
+mod stills;
 mod tabs;
 mod text;
 
@@ -25,6 +27,8 @@ use std::path::PathBuf;
 use text::{esc, plural};
 
 pub use base64::encode as base64_encode;
+pub use overview::{Checked, Mark, RepoState};
+pub use stills::{StillError, Stills};
 pub use text::slugs;
 
 /// Why a font could not be used.
@@ -140,6 +144,7 @@ h3{font-size:18px}
 .alert{color:var(--fail)}
 .small{font-size:10px}
 .note{color:var(--warn);margin:8px 0 0}
+body>.note{max-width:1280px;margin:0 auto 10px}
 .legend{color:var(--dim);margin:8px 0 0}
 .scroll{overflow-x:auto;border:1px solid var(--line);padding:8px}
 svg#stack{display:block;margin:auto}
@@ -331,7 +336,9 @@ fn head(font: Option<&FontFace>, extra: &str) -> String {
         }
         None => BODY_FONT.to_string(),
     };
-    css.push_str(&format!(":root{{--head:{head_stack}}}\n"));
+    css.push_str(&format!(
+        ":root{{--head:{head_stack};--repo4:var(--faint)}}\n"
+    ));
     colours(&mut css, "dark", ":root");
     css.push_str("@media (prefers-color-scheme:light),print{\n");
     colours(&mut css, "light", LIGHT_UNLESS_DARK);
@@ -353,18 +360,79 @@ fn head(font: Option<&FontFace>, extra: &str) -> String {
 }
 
 /// The architecture as slides: a title, the shape, a sheet per repository, then the longest
-/// chain of uses. The same input gives the same deck.
-pub fn render_slides(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>) -> String {
-    slides_page(graph, vocab, font, false)
+/// chain of uses, the cube and the stills. The same input gives the same deck.
+pub fn render_slides(
+    graph: &Graph,
+    vocab: &Vocab,
+    font: Option<&FontFace>,
+    stills: Option<&Stills>,
+) -> String {
+    slides_page(graph, vocab, font, false, stills)
 }
 
-/// The slides for the catalogue alone, from the catalogue's fields only.
-pub fn render_public_slides(cat: &Catalogue, vocab: &Vocab) -> String {
-    slides_page(&public_graph(cat), vocab, None, true)
+/// The slides for the catalogue alone, from the catalogue's fields and the stills only.
+pub fn render_public_slides(cat: &Catalogue, vocab: &Vocab, stills: Option<&Stills>) -> String {
+    slides_page(&public_graph(cat), vocab, None, true, stills)
 }
 
-fn slides_page(graph: &Graph, vocab: &Vocab, font: Option<&FontFace>, public: bool) -> String {
-    let (hover, deck) = slides::deck(graph, vocab, wordmark(), public);
+/// The overview: how big the repositories in `states` are and how they stand, read at `at`
+/// (seconds since 1970).
+pub fn render_overview(
+    graph: &Graph,
+    vocab: &Vocab,
+    font: Option<&FontFace>,
+    states: &[RepoState],
+    at: u64,
+) -> String {
+    overview_page(graph, vocab, font, states, at, false)
+}
+
+/// The overview of the public repositories: the graph comes from the catalogue alone, and what
+/// waits on this computer is left out whatever the caller brings.
+pub fn render_public_overview(
+    cat: &Catalogue,
+    vocab: &Vocab,
+    states: &[RepoState],
+    at: u64,
+) -> String {
+    let mut states = states.to_vec();
+    for s in &mut states {
+        s.waits = None;
+    }
+    overview_page(&public_graph(cat), vocab, None, &states, at, true)
+}
+
+fn overview_page(
+    graph: &Graph,
+    vocab: &Vocab,
+    font: Option<&FontFace>,
+    states: &[RepoState],
+    at: u64,
+    public: bool,
+) -> String {
+    let mut out = head(font, overview::CSS);
+    let (notice, svg) = wordmark();
+    let scope = if public {
+        "<p class=\"scope shared\">PUBLIC · OVERVIEW</p>"
+    } else {
+        "<p class=\"scope local\">LOCAL · PRIVATE PREVIEW</p>"
+    };
+    out.push_str(&format!(
+        "<header>\n{notice}\n<h1>{svg}</h1>\n{scope}\n</header>\n<main>\n"
+    ));
+    out.push_str(&overview::body(graph, vocab, states, at));
+    out.push_str("</main>\n</body>\n</html>\n");
+    out
+}
+
+fn slides_page(
+    graph: &Graph,
+    vocab: &Vocab,
+    font: Option<&FontFace>,
+    public: bool,
+    stills: Option<&Stills>,
+) -> String {
+    let (hover, deck) = slides::deck(graph, vocab, wordmark(), public, stills);
     let mut out = head(font, &format!("{}{hover}", slides::CSS));
     out.push_str("<main class=\"deck\">\n");
     out.push_str(&deck);
@@ -385,8 +453,8 @@ pub struct CubeView {
     pub words: String,
 }
 
-/// The tab page that opens each view drawn beside it, `stack.html`, `cube.html` and
-/// `slides.html`, in a frame under one bar: the wordmark, a tab per view and the colour mode.
+/// The tab page that opens each view drawn beside it, the pages `agora draw` writes and the
+/// moving drawings `june.html` and `mcp.html`, in a frame under one bar: the wordmark, a tab per view and the colour mode.
 pub fn render_tabs() -> String {
     tabs::page()
 }

@@ -86,8 +86,9 @@ when every crate it names is public.
 
 `agora draw -o stack.html` writes the stack and a card for every crate as one HTML page. Its
 only script sets the colour mode, and it makes no network request. `--cube` draws the cube
-([its viewer](cube.md)), `--slides` the deck, and `--tabs` a bar that opens the three
-pages from beside it. To set its headings in a font you own, add a `font`
+([its viewer](cube.md)), `--overview` the size and state of each repository, `--slides` the deck
+(`--stills DIR` adds a folder of pictures), and `--tabs` a bar that opens the pages beside it.
+`scripts/site.sh OUT` draws them all, with the moving drawings of `drawings/`. To set its headings in a font you own, add a `font`
 member with the path of a font file (`woff2`, `woff`, `ttf` or `otf`). Agora reads the file when
 it draws and embeds it in the page. It never stores it. Without it, or if the file cannot be
 read, headings use a monospace face.

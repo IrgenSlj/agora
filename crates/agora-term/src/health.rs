@@ -156,14 +156,18 @@ fn seconds(ms: u64) -> String {
 
 /// A workflow and what starts it, in plain words.
 fn name(run: &Last) -> String {
-    let start = match &*run.event {
+    one_line(&format!("{} {}", run.workflow, started_by(&run.event)))
+}
+
+/// What started a run, in plain words.
+pub fn started_by(event: &str) -> &str {
+    match event {
         "push" => "on a push",
         "schedule" => "on a timer",
         "workflow_dispatch" => "by hand",
         "workflow_run" => "after another",
         other => other,
-    };
-    one_line(&format!("{} {start}", run.workflow))
+    }
 }
 
 /// A run that is not green in one line, after `red` or `none`: its age, how long it has been so

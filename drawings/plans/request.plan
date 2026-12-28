@@ -1,0 +1,93 @@
+title June, one request
+about The dashed cube is your computer
+source From June’s docs/architecture.md: names and order are true to the code; the habits tool is an example.
+part 9 1 Waits for you
+part 10 3 Turns
+part 16 6 Cloud model: shut
+kept habits
+kept talks
+kept skills
+kept journal
+kept receipts
+place door 1 Window
+place reader 1 Intake
+place press 1 Rules
+place gears 1 Page
+place gate 1 Gate
+place model 1 Model
+place gauge 1 Check
+place tools 1 Tools
+story One request
+step 0 Start
+title June, taken apart
+say June’s code runs every machine in the cube. The model is only the violet tower: it reads a page and answers. Drag to turn, scroll to zoom.
+song Nothing has moved yet.
+step 1 Window
+title You write a sentence
+say Your words enter through June’s window.
+show “I walked 30 minutes today.”
+pack 1 your words
+song Left the computer: nothing.
+step 2 Intake
+title One thing at a time
+say The intake opens a task for this conversation and saves your words before anything else happens.
+show talks    + your message
+show journal  + task started
+pack 1 your words
+song Left the computer: nothing.
+step 3 Rules
+title What this task may do
+say The skill and your permissions are pressed into one short list. Every later step can only make it shorter.
+show may use  save a habit
+show may not  mail, web, files, the rest
+show limit    8 turns, 5 minutes
+pack 11 the rules | 1 your words
+song Left the computer: nothing.
+step 4 Page
+title All the model will see
+say June lays the page together, sheet on sheet. What is not on it, the model does not know.
+pack 2 who June is | 2 how to do this job | 9 the one tool it may ask for | 1 the date and your words
+song Left the computer: nothing.
+step 5 Gate
+title Receipt first, then send
+say The gate prints a receipt before the page goes on. No receipt, no sending. The barrier to the cloud is shut, because this model runs here.
+show receipts + page to the local model
+pack 2 who June is | 2 how to do this job | 9 the one tool it may ask for | 1 the date and your words
+song Left the computer: nothing.
+step 6 Model
+title It reads and asks
+say The model cannot save anything itself. It can only answer, or ask for a tool by name.
+show save_habit(walk, 30 minutes)
+pack 3 a request for one tool
+song Left the computer: nothing.
+step 7 Check
+title Is that allowed?
+say June compares the request with the rules and the tool’s form. A wrong one goes back with the reason.
+show on the list?     yes
+show form filled in?  yes
+pack 3 a request for one tool
+song Left the computer: nothing.
+step 8 Tools
+title One locker opens
+say June’s code does the work, not the model. Anything that would act outside waits in the round bay for your word.
+show habits  + walk, 30 min, today
+pack 9 what the tool did
+song Left the computer: nothing.
+step 4 Page
+title Round again
+say The result becomes a fifth sheet. This is the loop: page, gate, model, check, tool, until nothing is left to ask.
+pack 2 who June is | 2 how to do this job | 9 the one tool it may ask for | 1 the date and your words | 9 saved: the walk
+song Left the computer: nothing.
+step 6 Model
+title Nothing more to ask
+say A second receipt, a second turn of at most eight. This time the model answers in words.
+show “Saved: 30 minutes of walking today.”
+pack 3 the answer
+song Left the computer: nothing.
+step 1 Answer
+title Back to you
+say June checks the answer, saves it and shows it in the window.
+show talks    + June’s answer
+show journal  + task done
+pack 2 the answer
+song 2 turns, 2 receipts, 1 line saved, nothing left the computer.

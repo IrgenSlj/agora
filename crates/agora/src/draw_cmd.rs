@@ -2,10 +2,12 @@
 //! file, to a file or a pipe.
 
 use crate::draft_view::{self, Spec};
-use crate::{Failure, Outcome, Scanned, Setup, cli::Args, write_out};
+use crate::{Failure, Outcome, Scanned, Setup, cli::Args, health_cmd, write_out};
+use agora_draw::{Checked, Mark, RepoState};
 use agora_graph::Graph;
 use agora_layout::StackLayout;
 use agora_model::Vocab;
+use agora_work::runs::{Last, Said};
 use std::io::IsTerminal;
 use std::path::Path;
 use std::process::ExitCode;
@@ -15,6 +17,9 @@ pub(crate) fn run(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
     let font = s.config.font.as_deref();
     if args.tabs {
         return write_tabs(args.output.as_deref());
+    }
+    if args.overview {
+        return overview(args, s, &scan);
     }
     let page = if args.slides {
         Page::Slides
@@ -30,8 +35,156 @@ pub(crate) fn run(args: &Args, s: &Setup, scan: Scanned) -> Outcome {
         font,
         page,
         spec.as_ref(),
+        stills(args)?.as_ref(),
         args.output.as_deref(),
     )
+}
+
+/// The pictures `--stills` names: the folder's `.svg` files by name, with its `style.css`.
+fn stills(args: &Args) -> Result<Option<agora_draw::Stills>, Failure> {
+    let Some(dir) = &args.stills else {
+        return Ok(None);
+    };
+    if !args.slides {
+        return Err(Failure::Usage("--stills needs --slides".into()));
+    }
+    let fail = |path: &Path, why: &dyn std::fmt::Display| {
+        Failure::Error(format!("cannot use {}: {why}", path.display()))
+    };
+    let read = |path: &Path| std::fs::read_to_string(path).map_err(|e| fail(path, &e));
+    let style = dir.join("style.css");
+    let mut stills = agora_draw::Stills::new(read(&style)?).map_err(|e| fail(&style, &e))?;
+    let entries = std::fs::read_dir(dir).map_err(|e| fail(dir, &e))?;
+    let mut files: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    files.retain(|f| f.extension().is_some_and(|e| e == "svg"));
+    files.sort();
+    for file in files {
+        stills.add(read(&file)?).map_err(|e| fail(&file, &e))?;
+    }
+    if stills.is_empty() {
+        return Err(fail(dir, &"no .svg file in it"));
+    }
+    Ok(Some(stills))
+}
+
+/// What the public overview adds to the public scan. No path, branch or change count.
+const PUBLIC_NUMBERS: [&str; 3] = ["rust.lines", "git.head", "git.last_commit"];
+
+/// Writes the overview. The public one covers the public repositories and their catalogue's
+/// crates: sizes, the commit and what GitHub shows of the checks.
+fn overview(args: &Args, s: &Setup, scan: &Scanned) -> Outcome {
+    let now = crate::now();
+    let vocab = Vocab::builtin();
+    let shown = |r: &&agora_source::RepoConfig| !args.public || s.config.public.contains(&r.name);
+    let repos: Vec<_> = s.config.repos.iter().filter(shown).collect();
+    let cat = args
+        .public
+        .then(|| agora_graph::catalogue::catalogue(&scan.graph, &s.config.public));
+    let listed = |repo: &str, name: &str| {
+        cat.as_ref().is_none_or(|cat| {
+            let mut of = cat.repos.iter().filter(|r| r.name == repo);
+            of.any(|r| r.crates.iter().any(|c| c.name == name))
+        })
+    };
+    let (pages, runs) = std::thread::scope(|scope| {
+        let runs = scope.spawn(|| health_cmd::last_ci(&repos, now));
+        let pages = health_cmd::answers(&repos);
+        (pages, runs.join().expect("a read does not panic"))
+    });
+    // A public scan reads names, kinds, layers and uses alone. The overview adds three facts to
+    // that, each asked for by its key: a crate's lines, and a commit's id and its time.
+    let mut facts = Vec::new();
+    if args.public {
+        let mut sources = agora_source::builtin();
+        sources.retain(|s| ["cargo", "git"].contains(&s.name()));
+        let of: Vec<_> = repos.iter().map(|r| (*r).clone()).collect();
+        facts = crate::scan::scan(&of, &sources).facts;
+        facts.retain(|f| PUBLIC_NUMBERS.contains(&f.key.as_str()));
+    }
+    let number = |subject: &str, node: Option<&agora_model::Node>, key: &str| {
+        let read = facts.iter().find(|f| f.key == key && f.subject == subject);
+        read.map(|f| f.value.clone())
+            .or_else(|| node.and_then(|n| n.attrs.get(key)).cloned())
+    };
+    let nodes = scan.graph.repos();
+    let states: Vec<RepoState> = pages
+        .into_iter()
+        .zip(runs)
+        .map(|((name, health), ci)| {
+            let node = nodes.iter().find(|n| n.name == name);
+            let attr = |key: &str| number(&format!("repo:{name}"), node.copied(), key);
+            let count = |key: &str| attr(key).and_then(|v| v.as_u64()).unwrap_or(0);
+            let crates = scan.graph.crates_in(&name);
+            let crates = crates.iter().filter(|n| listed(&name, &n.name)).map(|n| {
+                let lines = number(&n.id.0, Some(n), "rust.lines");
+                (n.name.clone(), lines.and_then(|v| v.as_u64()).unwrap_or(0))
+            });
+            let waits: Vec<String> = [
+                (count("git.changes"), "file changed", "files changed"),
+                (
+                    count("git.unpushed"),
+                    "commit not pushed",
+                    "commits not pushed",
+                ),
+            ]
+            .into_iter()
+            .filter(|w| w.0 > 0)
+            .map(|(n, one, many)| format!("{n} {}", if n == 1 { one } else { many }))
+            .collect();
+            RepoState {
+                crates: crates.collect(),
+                tests: health
+                    .ok()
+                    .map(|h| h.tests.beside + h.tests.own_file + h.tests.folder),
+                commit: attr("git.head").map(|head| {
+                    let head = head.as_str().unwrap_or_default();
+                    let short = head.chars().take(8).collect();
+                    (short, count("git.last_commit"))
+                }),
+                waits: (!waits.is_empty()).then(|| waits.join(", ")),
+                checks: ci
+                    .ok()
+                    .map(|runs| runs.unwrap_or_default().iter().map(checked).collect()),
+                name,
+            }
+        })
+        .collect();
+    let html = match &cat {
+        Some(cat) => agora_draw::render_public_overview(cat, &vocab, &states, now),
+        None => {
+            let face = s.config.font.as_deref().and_then(heading_font);
+            agora_draw::render_overview(&scan.graph, &vocab, face.as_ref(), &states, now)
+        }
+    };
+    match args.output.as_deref() {
+        Some(file) => {
+            std::fs::write(file, html)
+                .map_err(|e| Failure::Error(format!("cannot write {}: {e}", file.display())))?;
+            eprintln!(
+                "wrote {}  the size and state of {} repositories",
+                file.display(),
+                states.len()
+            );
+        }
+        None => write_out(&html).map_err(Failure::Error)?,
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The last run of a check, in the overview's words.
+fn checked(run: &Last) -> Checked {
+    let (says, mark) = match run.said {
+        Said::Green => ("passed".to_string(), Mark::Good),
+        Said::Red(1) => ("failed".to_string(), Mark::Bad),
+        Said::Red(n) => (format!("failed, {n} in a row"), Mark::Bad),
+        Said::Cancelled => ("stopped before it ended".to_string(), Mark::Silent),
+        Said::NoMachine => ("no free computer to run on".to_string(), Mark::Silent),
+    };
+    Checked {
+        name: format!("{} {}", run.workflow, agora_term::started_by(&run.event)),
+        says,
+        mark,
+    }
 }
 
 /// Which page `agora draw` writes.
@@ -46,6 +199,7 @@ enum Page {
 /// to a terminal.
 pub(crate) fn check(args: &Args) -> Result<(), Failure> {
     view_spec(args)?;
+    stills(args)?;
     if args.output.is_none() && std::io::stdout().is_terminal() {
         return Err(Failure::Usage(
             "agora draw writes HTML: use -o FILE or redirect it".into(),
@@ -131,10 +285,7 @@ fn write_tabs(output: Option<&Path>) -> Result<ExitCode, Failure> {
         Some(file) => {
             std::fs::write(file, html)
                 .map_err(|e| Failure::Error(format!("cannot write {}: {e}", file.display())))?;
-            eprintln!(
-                "wrote {}  tabs for stack.html, cube.html and slides.html",
-                file.display()
-            );
+            eprintln!("wrote {}  tabs for the pages beside it", file.display());
         }
         None => write_out(&html).map_err(Failure::Error)?,
     }
@@ -148,6 +299,7 @@ fn write_page(
     font: Option<&Path>,
     page: Page,
     spec: Option<&Spec>,
+    stills: Option<&agora_draw::Stills>,
     output: Option<&Path>,
 ) -> Result<ExitCode, Failure> {
     let face = font.filter(|_| public.is_none()).and_then(heading_font);
@@ -158,7 +310,7 @@ fn write_page(
             let vocab = Vocab::builtin();
             let html = match page {
                 Page::Stack => agora_draw::render_public(&cat, &vocab),
-                Page::Slides => agora_draw::render_public_slides(&cat, &vocab),
+                Page::Slides => agora_draw::render_public_slides(&cat, &vocab, stills),
                 Page::Cube => {
                     let view = cube_view(&agora_draw::public_graph(&cat), spec)?;
                     agora_draw::render_public_cube(&cat, &vocab, &view)
@@ -173,7 +325,7 @@ fn write_page(
                     let layout = StackLayout::build(graph);
                     agora_draw::render_html(graph, &layout, &vocab, face.as_ref())
                 }
-                Page::Slides => agora_draw::render_slides(graph, &vocab, face.as_ref()),
+                Page::Slides => agora_draw::render_slides(graph, &vocab, face.as_ref(), stills),
                 Page::Cube => {
                     let view = cube_view(graph, spec)?;
                     agora_draw::render_cube(graph, &vocab, face.as_ref(), &view)

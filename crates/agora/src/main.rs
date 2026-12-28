@@ -59,14 +59,16 @@ commands:
                    functions, unused public items, broken links and more
   sweep RULE [REPO...]
                    print private instructions for repositories that need a fix
-  draw [--local | --public] [--spend] [--slides | --cube [--view SPEC] | --tabs] [-o FILE]
+  draw [--local | --public] [--spend] [--overview | --slides [--stills DIR] |
+        --cube [--view SPEC] | --tabs] [-o FILE]
                    the stack and a card for every crate, as one HTML page;
                    --local is the private default, --public shares structure only;
-                   --slides draws a 16:9 deck: the shape, a sheet per repository
-                   and the longest chain of uses; --cube draws each crate as a block
+                   --overview draws each repository's size and state;
+                   --slides draws a 16:9 deck: the shape, a sheet per repository,
+                   the longest chain of uses, the cube and the pictures in DIR; --cube draws each crate as a block
                    on its layer's floor, one strip per repository; --view opens it
                    on a view spec (agora draft view), the rest faint; --tabs draws
-                   the bar that opens stack.html, cube.html and slides.html
+                   the bar that opens the pages beside it
   --spend          with show or draw: the reads and edits agents made in
                    each crate, from granted session folders; never logged
   diff [--json] [--public]
@@ -205,6 +207,8 @@ const COMMANDS: [Command<Run>; 21] = [
             Flag::Spend,
             Flag::Slides,
             Flag::Cube,
+            Flag::Overview,
+            Flag::Stills,
             Flag::Tabs,
             Flag::View,
             Flag::Output,
@@ -275,7 +279,13 @@ const fn scan(run: fn(&Args, &Setup, Scanned) -> Outcome) -> Run {
 
 const ADOPT: &str = "log --adopt-legacy is a private copy operation with text output";
 
-const CONFLICTS: [Conflict; 10] = [
+const ONE_PAGE: &str = "--overview is a page of its own: draw the other on its own";
+
+const CONFLICTS: [Conflict; 14] = [
+    (Flag::Overview, Flag::Slides, ONE_PAGE),
+    (Flag::Overview, Flag::Cube, ONE_PAGE),
+    (Flag::Overview, Flag::Tabs, ONE_PAGE),
+    (Flag::Overview, Flag::Spend, ONE_PAGE),
     (Flag::Slides, Flag::Cube, "choose either --slides or --cube"),
     (
         Flag::Tabs,
