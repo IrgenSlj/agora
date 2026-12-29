@@ -294,7 +294,7 @@ function frame(now) {
   }
 }
 async function begin() {
-  const [code, text] = await Promise.all(["visit.wasm", "world.txt"].map(async f => { const r = await fetch(f + "?v=952a8d16a4"); if (!r.ok) throw Error(f + ": " + r.status); return r.arrayBuffer(); }));
+  const [code, text] = await Promise.all(["visit.wasm", "world.txt"].map(async f => { const r = await fetch(f + "?v=1c0ece0029"); if (!r.ok) throw Error(f + ": " + r.status); return r.arrayBuffer(); }));
   const ready = await WebAssembly.compile(code);
   [city, ...crew] = await Promise.all([start(ready, text), ...Array.from({ length: CREW }, () => hire(ready, text))]);
   font = new Uint8Array(city.memory.buffer, city.dots(), 128 * 7).slice();
