@@ -37,6 +37,7 @@
   #acts { right: calc(env(safe-area-inset-right) + 14px); bottom: calc(env(safe-area-inset-bottom) + 18px); align-items: flex-end; }
   #acts button { min-height: 60px; min-width: 68px; border-radius: 30px; }
   #hop { color: var(--amber); border-color: var(--amber); }
+  @media (max-width: 520px) { #acts { flex-wrap: wrap; justify-content: flex-end; width: 176px; } }
   #stick { position: fixed; width: 116px; height: 116px; margin: -58px; border-radius: 50%; border: 1px solid var(--dim); z-index: 1; pointer-events: none; opacity: .55; }
   #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(120, 230, 150, .5); }
   [hidden] { display: none !important; }
@@ -49,7 +50,7 @@
   <button id="legend">Legend</button><button id="colour">Colour</button><button id="mute">Sound</button><button id="full">Full</button><button id="more" aria-label="Menu">=</button>
 </div>
 <div id="acts" class="play" hidden>
-  <button id="hop" hidden>Steal</button><button id="fly">Fly</button>
+  <button id="hop" hidden>Steal</button><button id="slow">Slow</button><button id="arm">revert</button><button id="fly">Fly</button>
 </div>
 <div id="wait" role="status" aria-label="Loading the city"></div>
 <div id="door"><div>
@@ -64,8 +65,8 @@
 const $ = id => document.getElementById(id);
 const fine = matchMedia("(pointer: fine)").matches;
 $("how").textContent = fine
-  ? "W A S D to walk or drive, drag or arrow keys to look, click to fire, R to steal or get off, F to fly, Space to run."
-  : "Left thumb walks and drives, right thumb looks round, a tap fires. Turn the screen on its side for the wide view.";
+  ? "W A S D to walk or drive, drag or arrow keys to look, click to fire, 1 2 3 to change weapon, T to slow time, R to steal or get off, F to fly, Space to run."
+  : "Left thumb walks and drives, right thumb looks round, a tap fires. Slow slows time for everybody but you. Turn the screen on its side for the wide view.";
 
 // The picture: one small texture of characters and colours, one of glyphs, and the graphics card puts them together.
 const canvas = $("view");
@@ -144,7 +145,7 @@ canvas.addEventListener("webglcontextlost", e => e.preventDefault());
 canvas.addEventListener("webglcontextrestored", () => { setup(); fit(); });
 
 // Sound: two loops that fade into each other, and the engines, steps and shots that the city itself makes.
-let ear, calm, fight, room, ahead = 0, muted = false;
+let ear, calm, fight, room, tapes = [], ahead = 0, muted = false;
 async function listen() {
   ear = new AudioContext();
   ear.resume();
@@ -158,12 +159,14 @@ async function listen() {
     s.loopStart = .2; s.loopEnd = 60.2; s.connect(gain); return [s, gain];
   };
   const [a, b] = await Promise.all([loop("calm.m4a"), loop("fight.m4a")]);
-  a[0].start(0, .2); b[0].start(0, .2); [calm, fight] = [a[1].gain, b[1].gain];
+  a[0].start(0, .2); b[0].start(0, .2); [calm, fight] = [a[1].gain, b[1].gain]; tapes = [a[0], b[0]];
 }
-function hear(on) {
+function hear(on, slow) {
   if (!ear || ear.state !== "running") return;
   const now = ear.currentTime;
   if (calm) { calm.setTargetAtTime(on ? 0 : .8, now, .5); fight.setTargetAtTime(on ? .8 : 0, now, .5); }
+  // Slow time slows the music too.
+  for (const s of tapes) s.playbackRate.setTargetAtTime(slow ? .55 : 1, now, .18);
   if (ahead < now + .01) ahead = now + .05;
   while (ahead < now + .12) {
     const n = Math.round(ear.sampleRate * .04), b = ear.createBuffer(1, n, ear.sampleRate);
@@ -213,14 +216,14 @@ addEventListener("touchmove", e => { if ($("door").hidden) e.preventDefault(); }
 const tap = (id, f) => $(id).addEventListener("click", e => { f(); e.currentTarget.blur(); });
 const mute = () => { muted = !muted; if (room) room.gain.value = +!muted; say($("mute"), muted ? "Silent" : "Sound"); };
 const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
-tap("hop", () => tell.hop()); tap("fly", () => tell.land()); tap("more", () => { $("menu").classList.toggle("open"); for (const b of $("menu").children) if (b.offsetParent) say(b); }); tap("mute", mute); tap("full", full);
-tap("colour", () => green = !green); tap("legend", () => legend = !legend);
+tap("hop", () => tell.hop()); tap("fly", () => tell.land()); tap("slow", () => tell.slow()); tap("arm", () => tell.pick(0)); tap("more", () => { $("menu").classList.toggle("open"); for (const b of $("menu").children) if (b.offsetParent) say(b); }); tap("mute", mute); tap("full", full);
+tap("colour", () => green = !green); tap("legend", () => { legend = !legend; $("menu").classList.remove("open"); });
 if (!document.documentElement.requestFullscreen) $("full").hidden = true;
 addEventListener("keydown", e => {
   if (!$("door").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
   keys.add(e.code);
   if (e.repeat) return;
-  const f = { KeyR: () => tell.hop(), KeyF: () => tell.land(), KeyC: () => green = !green, KeyI: () => legend = !legend, KeyN: mute, KeyX: full,
+  const f = { KeyR: () => tell.hop(), KeyF: () => tell.land(), KeyT: () => tell.slow(), KeyG: () => tell.pick(0), Digit1: () => tell.pick(1), Digit2: () => tell.pick(2), Digit3: () => tell.pick(3), KeyC: () => green = !green, KeyI: () => legend = !legend, KeyN: mute, KeyX: full,
     KeyE: () => tell.fire(.5, .5, rows * 2 / cols), Enter: () => tell.fire(.5, .5, rows * 2 / cols) }[e.code];
   if (f) f(); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
 });
@@ -230,7 +233,7 @@ addEventListener("keyup", e => keys.delete(e.code)); addEventListener("blur", ()
 // the same city everywhere, so each worker is told what happened since its last picture, and they take turns.
 let city, last = 0, count = 0, newest = 0, shown = 0, load = 20, over = 0, under = 0, sent = 0, crew = [];
 const CREW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
-const NAMES = ["pass", "look", "fire", "hop", "land"];
+const NAMES = ["pass", "look", "fire", "hop", "land", "slow", "pick"], ARMS = ["revert", "branch", "stash"];
 const tell = Object.fromEntries(NAMES.map(n => [n, (...a) => { city[n](...a); for (const w of crew) w.log.push([n, ...a]); }]));
 const start = (code, text) => WebAssembly.instantiate(code, {}).then(({ exports: c }) => {
   const at = c.room(text.byteLength); new Uint8Array(c.memory.buffer, at, text.byteLength).set(new Uint8Array(text));
@@ -270,7 +273,7 @@ function frame(now) {
   const side = cap(two("KeyD", "KeyA") + soft(stick.side)), forth = cap(two("KeyW", "KeyS") + soft(stick.ahead));
   const run = keys.has("Space") || (!wheels && Math.hypot(stick.side, stick.ahead) > .96);
   tell.pass(dt, side, forth, two("ArrowRight", "ArrowLeft"), two("ArrowUp", "ArrowDown"), (run ? 1 : 0) | (keys.has("ShiftLeft") ? 2 : 0));
-  hear(state & 1);
+  hear(state & 1, state & 64);
   // Sixty pictures a second are enough; more only warm the phone.
   const w = now - sent > 13 && crew.find(w => !w.busy);
   if (w) {
@@ -286,7 +289,8 @@ function frame(now) {
   if (count % 4 === 0) {
     const hop = $("hop"); hop.hidden = !(state & 12);
     const now = (el, text) => { if (!el.hidden && el.dataset.say !== text) say(el, text); };
-    now(hop, wheels ? "Get off" : state & 32 ? "Ride" : "Steal"); now($("fly"), state & 16 ? "Land" : "Fly");
+    $("acts").style.visibility = legend ? "hidden" : "";
+    now(hop, wheels ? "Get off" : state & 32 ? "Ride" : "Steal"); now($("fly"), state & 16 ? "Land" : "Fly"); now($("arm"), ARMS[state >> 7 & 3]); $("slow").setAttribute("aria-pressed", !!(state & 64));
   }
 }
 async function begin() {
