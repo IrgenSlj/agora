@@ -74,7 +74,7 @@ path {fill:none;stroke-linejoin:round;stroke-linecap:round}
 .wire.keep{--run:28px}
 .lead{stroke:var(--dim);stroke-width:var(--p18)}
 .none{display:none}
-text {fill:var(--text);font:12px ui-monospace,Menlo,Consolas,monospace;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-opacity:.9;stroke-width:4px;stroke-linejoin:round}
+text {fill:var(--text);font:12px monospace;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-opacity:.9;stroke-width:4px;stroke-linejoin:round}
 text.on{font-weight:700}text.dim{fill:var(--dim)}
 .layer{text-anchor:start;fill:var(--dim)}.layer.left{text-anchor:end}
 .off{display:none}

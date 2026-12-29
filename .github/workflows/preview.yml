@@ -1,7 +1,7 @@
 name: preview
 
 # Publish the public site after checks pass: the overview, the structure, the moving
-# drawings and the slides, all by scripts/site.sh. PREVIEW_REPOS lists other public
+# drawings and the slides, all by scripts/site.sh, and the game from the branch `game`. PREVIEW_REPOS lists other public
 # repositories by name. Detailed catalogue and watch history require a separate
 # PREVIEW_INVENTORY=true opt-in. The record job alone can write the watch branch.
 
@@ -82,6 +82,16 @@ jobs:
             AGORA_STATE="$PWD/watch" "$AGORA" diff --public
             AGORA_STATE="$PWD/watch" "$AGORA" log --public --verify
           fi
+      # The game is built elsewhere: its page stands ready on a branch of its own, and is only copied.
+      - name: Add the game from its branch
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          found=0; git ls-remote --exit-code --heads "$url" game > /dev/null || found=$?
+          case $found in
+            0) git clone --quiet --depth 1 --branch game "$url" _site/game && rm -rf _site/game/.git ;;
+            2) echo "no game branch: the site goes without it" ;;
+            *) echo "cannot reach $url"; exit 1 ;;
+          esac
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.INVENTORY == 'true'
