@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#030806">
+<link rel="manifest" href="app.json">
+<title>Agora: the city (draft)</title>
+<link rel="icon" href="data:,">
+<style>
+  /* The door shows once its words are drawn; until then a plain dark page. */
+  #door { visibility: hidden; }
+  #wait { position: fixed; left: 50%; top: 50%; width: 160px; height: 3px; margin-left: -80px; background: linear-gradient(90deg, transparent, #9ff0b4, transparent) no-repeat; background-size: 60px 3px; animation: wait 1.2s ease-in-out infinite alternate; }
+  @keyframes wait { from { background-position: -60px 0; } to { background-position: 160px 0; } }
+  :root { --ink: #9ff0b4; --dim: #4f9a66; --amber: #ffb648; --dark: #030806; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--dark); color: var(--ink);
+    font: 15px/1.5 monospace; overscroll-behavior: none;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #stage { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: var(--ink); background: rgba(3, 14, 8, .62); border: 1px solid var(--dim); border-radius: 12px;
+    min-width: 48px; min-height: 48px; padding: 0 14px; touch-action: none; }
+  button:active, button[aria-pressed=true] { background: rgba(40, 120, 70, .6); }
+  button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  #door { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(3, 8, 6, .86); padding: 20px; z-index: 3; overflow: auto; }
+  #door div { max-width: 34em; }
+  #door h1 { font-size: 26px; font-weight: 600; margin: 0 0 .4em; }
+  #door p { margin: 0 0 1em; }
+  #door button { width: 100%; font-size: 18px; border-color: var(--ink); }
+  #door small { display: block; margin-top: 1em; color: var(--dim); font-size: 13px; }
+  .play { position: fixed; z-index: 2; display: flex; gap: 8px; }
+  #menu { top: calc(env(safe-area-inset-top) + 8px); right: calc(env(safe-area-inset-right) + 10px); }
+  #menu button { font-size: 13px; min-width: 44px; min-height: 44px; padding: 0 10px; opacity: .85; }
+  #menu:not(.open) button:not(#more) { display: none; }
+  #acts { right: calc(env(safe-area-inset-right) + 14px); bottom: calc(env(safe-area-inset-bottom) + 18px); align-items: flex-end; }
+  #acts button { min-height: 60px; min-width: 68px; border-radius: 30px; }
+  #hop { color: var(--amber); border-color: var(--amber); }
+  #stick { position: fixed; width: 116px; height: 116px; margin: -58px; border-radius: 50%; border: 1px solid var(--dim); z-index: 1; pointer-events: none; opacity: .55; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(120, 230, 150, .5); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="view" aria-label="The city, drawn with characters"></canvas></div>
+<div id="stick" hidden><i></i></div>
+<div id="menu" class="play" hidden>
+  <button id="legend">Legend</button><button id="colour">Colour</button><button id="mute">Sound</button><button id="full">Full</button><button id="more" aria-label="Menu">=</button>
+</div>
+<div id="acts" class="play" hidden>
+  <button id="hop" hidden>Steal</button><button id="fly">Fly</button>
+</div>
+<div id="wait" role="status" aria-label="Loading the city"></div>
+<div id="door"><div>
+  <h1>The city</h1>
+  <p>Four code repositories as one city. Buildings are files, people are functions, trees are tests. You are a visitor: all is calm until you attack somebody or steal a vehicle.</p>
+  <p id="how"></p>
+  <button id="enter" disabled>Loading the city</button>
+  <small>A playable draft. The text on the walls is the repositories' own open code.</small>
+</div></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fine = matchMedia("(pointer: fine)").matches;
+$("how").textContent = fine
+  ? "W A S D to walk or drive, drag or arrow keys to look, click to fire, R to steal or get off, F to fly, Space to run."
+  : "Left thumb walks and drives, right thumb looks round, a tap fires. Turn the screen on its side for the wide view.";
+
+// The picture: one small texture of characters and colours, one of glyphs, and the graphics card puts them together.
+const canvas = $("view");
+const gl = canvas.getContext("webgl", { alpha: false, antialias: false, powerPreference: "high-performance" });
+const shader = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)); return s; };
+let spot = {}, cells, glyphs;
+function setup() {
+  const p = gl.createProgram();
+  gl.attachShader(p, shader(gl.VERTEX_SHADER, "attribute vec2 a; void main() { gl_Position = vec4(a, 0., 1.); }"));
+  gl.attachShader(p, shader(gl.FRAGMENT_SHADER, `precision highp float;
+    uniform sampler2D cells, glyphs; uniform vec2 grid, cell, sheet; uniform float high;
+    void main() {
+      vec2 at = vec2(gl_FragCoord.x, high - gl_FragCoord.y);
+      vec2 c = floor(at / cell); vec2 inside = floor(at - c * cell) + .5;
+      vec4 ink = texture2D(cells, (vec2(c.x * 2., c.y) + .5) / vec2(grid.x * 2., grid.y));
+      vec4 back = texture2D(cells, (vec2(c.x * 2. + 1., c.y) + .5) / vec2(grid.x * 2., grid.y));
+      float n = floor(ink.a * 255. + .5);
+      vec2 g = vec2(mod(n, 16.), floor(n / 16.));
+      float k = texture2D(glyphs, (g * cell + inside) / sheet).r;
+      gl_FragColor = vec4(mix(back.rgb, ink.rgb, k), 1.);
+    }`));
+  gl.bindAttribLocation(p, 0, "a"); gl.linkProgram(p); gl.useProgram(p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  for (const u of ["cells", "glyphs", "grid", "cell", "sheet", "high"]) spot[u] = gl.getUniformLocation(p, u);
+  const texture = unit => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const [k, v] of [["MIN_FILTER", "NEAREST"], ["MAG_FILTER", "NEAREST"], ["WRAP_S", "CLAMP_TO_EDGE"], ["WRAP_T", "CLAMP_TO_EDGE"]])
+      gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_" + k], gl[v]); return t; };
+  cells = texture(0); glyphs = texture(1);
+  gl.uniform1i(spot.cells, 0); gl.uniform1i(spot.glyphs, 1);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+}
+// The game's own letters, five dots by seven, for the walls and for the words on the page: no font is loaded or asked for.
+let font;
+function letter(c, n, x, y, w, h) {
+  const dx = w / 6, dy = h / 9;
+  c.globalCompositeOperation = "lighter";
+  for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++)
+    if (font[n * 7 + j] >> (4 - i) & 1) c.fillRect(x + (i + .5) * dx, y + (j + 1) * dy, dx, dy);
+}
+/// Draws an element's words in those letters; the words stay in the page for screen readers.
+function say(el, text = el.dataset.say ?? el.textContent) {
+  el.dataset.say = text; el.setAttribute("aria-label", text);
+  const style = getComputedStyle(el), size = parseFloat(style.fontSize), w = size * .62, h = size * 1.45, dpr = Math.min(devicePixelRatio || 1, 3);
+  const most = el.tagName === "BUTTON" ? 99 : Math.floor(el.clientWidth / w), lines = [""];
+  for (const word of text.split(/\s+/)) (lines.at(-1) + word).length < most ? lines[lines.length - 1] += word + " " : lines.push(word + " ");
+  const c = document.createElement("canvas"), wide = Math.max(...lines.map(l => l.trimEnd().length));
+  c.width = Math.ceil(wide * w * dpr); c.height = Math.ceil(lines.length * h * dpr);
+  c.style.cssText = `width:${wide * w}px;height:${lines.length * h}px;display:inline-block;vertical-align:middle;pointer-events:none`;
+  const g = c.getContext("2d"); g.fillStyle = style.color;
+  lines.forEach((l, j) => [...l].forEach((s, i) => letter(g, s.charCodeAt(0), i * w * dpr, j * h * dpr, w * dpr, h * dpr)));
+  el.replaceChildren(c);
+}
+let cols = 0, rows = 0, cw = 0, ch = 0, box;
+// Steps of quality, best first: width of a character in points, and how coarse the light is.
+const STEPS = [[4.4, 1], [5, 1], [5, 2], [5.8, 2], [5.8, 3], [6.8, 3], [8, 3]];
+let step = 3;
+function fit() {
+  const dpr = Math.min(devicePixelRatio || 1, 3);
+  box = $("stage").getBoundingClientRect();
+  canvas.width = Math.round(box.width * dpr); canvas.height = Math.round(box.height * dpr);
+  cw = Math.max(4, Math.round(STEPS[step][0] * dpr * Math.max(1, Math.sqrt(box.width * box.height / 5e5)))); ch = cw * 2;
+  cols = Math.ceil(canvas.width / cw); rows = Math.ceil(canvas.height / ch);
+  const sheet = document.createElement("canvas"); sheet.width = cw * 16; sheet.height = ch * 8;
+  const c = sheet.getContext("2d"); c.fillStyle = "#000"; c.fillRect(0, 0, sheet.width, sheet.height);
+  c.fillStyle = "#fff";
+  for (let n = 1; n < 127; n++) letter(c, n, n % 16 * cw, (n >> 4) * ch, cw, ch);
+  gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.uniform2f(spot.grid, cols, rows); gl.uniform2f(spot.cell, cw, ch); gl.uniform2f(spot.sheet, sheet.width, sheet.height);
+  gl.uniform1f(spot.high, canvas.height);
+}
+canvas.addEventListener("webglcontextlost", e => e.preventDefault());
+canvas.addEventListener("webglcontextrestored", () => { setup(); fit(); });
+
+// Sound: two loops that fade into each other, and the engines, steps and shots that the city itself makes.
+let ear, calm, fight, room, ahead = 0, muted = false;
+async function listen() {
+  ear = new AudioContext();
+  ear.resume();
+  room = ear.createGain(); room.connect(ear.destination);
+  const loop = async file => {
+    const gain = ear.createGain(); gain.gain.value = 0; gain.connect(room);
+    const data = await (await fetch(file)).arrayBuffer();
+    const buffer = await new Promise((ok, no) => ear.decodeAudioData(data, ok, no));
+    const s = ear.createBufferSource(); s.buffer = buffer; s.loop = true;
+    // The file runs on past its end into its own start, so the seam is not heard.
+    s.loopStart = .2; s.loopEnd = 60.2; s.connect(gain); return [s, gain];
+  };
+  const [a, b] = await Promise.all([loop("calm.m4a"), loop("fight.m4a")]);
+  a[0].start(0, .2); b[0].start(0, .2); [calm, fight] = [a[1].gain, b[1].gain];
+}
+function hear(on) {
+  if (!ear || ear.state !== "running") return;
+  const now = ear.currentTime;
+  if (calm) { calm.setTargetAtTime(on ? 0 : .8, now, .5); fight.setTargetAtTime(on ? .8 : 0, now, .5); }
+  if (ahead < now + .01) ahead = now + .05;
+  while (ahead < now + .12) {
+    const n = Math.round(ear.sampleRate * .04), b = ear.createBuffer(1, n, ear.sampleRate);
+    b.getChannelData(0).set(new Float32Array(city.memory.buffer, city.sound(n, ear.sampleRate), n));
+    const s = ear.createBufferSource(); s.buffer = b; s.connect(room); s.start(ahead); ahead += n / ear.sampleRate;
+  }
+}
+
+// Fingers, mouse and keys.
+const keys = new Set(), touch = new Map();
+const stick = { id: null, x: 0, y: 0, side: 0, ahead: 0 };
+let green = true, legend = false;
+const reach = 46;
+canvas.addEventListener("pointerdown", e => {
+  e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch {}
+  if (legend) { legend = false; return; }
+  if (e.pointerType !== "mouse" && stick.id === null && e.clientX < innerWidth * .45 && e.clientY > innerHeight * .3) {
+    Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, side: 0, ahead: 0, at: performance.now(), far: 0 });
+    $("stick").style.left = e.clientX + "px"; $("stick").style.top = e.clientY + "px"; $("stick").hidden = false; knob();
+  } else touch.set(e.pointerId, { x: e.clientX, y: e.clientY, far: 0, at: performance.now() });
+});
+const knob = () => $("stick").firstElementChild.style.transform = `translate(${stick.side * reach}px, ${-stick.ahead * reach}px)`;
+canvas.addEventListener("pointermove", e => {
+  if (e.pointerId === stick.id) {
+    let x = (e.clientX - stick.x) / reach, y = (stick.y - e.clientY) / reach; const l = Math.hypot(x, y);
+    stick.far = Math.max(stick.far, l * reach);
+    if (l > 1) { x /= l; y /= l; }
+    stick.side = x; stick.ahead = y; knob(); return;
+  }
+  const t = touch.get(e.pointerId); if (!t) return;
+  const dx = e.clientX - t.x, dy = e.clientY - t.y; t.far += Math.hypot(dx, dy); t.x = e.clientX; t.y = e.clientY;
+  const k = (e.pointerType === "mouse" ? 2.4 : 3.4) / Math.max(innerWidth, 600);
+  tell.look(dx * k, -dy * k);
+});
+const shoot = e => tell.fire((e.clientX - box.left) / box.width * canvas.width / cw / cols, (e.clientY - box.top) / box.height * canvas.height / ch / rows, rows * 2 / cols);
+const up = e => {
+  if (e.pointerId === stick.id) {
+    if (stick.far < 8 && performance.now() - stick.at < 220 && e.type === "pointerup") shoot(e);
+    stick.id = null; stick.side = stick.ahead = 0; $("stick").hidden = true; return;
+  }
+  const t = touch.get(e.pointerId); touch.delete(e.pointerId);
+  if (t && t.far < 10 && performance.now() - t.at < 350 && e.type === "pointerup") shoot(e);
+};
+canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+for (const n of ["contextmenu", "gesturestart", "dblclick", "selectstart"]) addEventListener(n, e => e.preventDefault());
+addEventListener("touchmove", e => { if ($("door").hidden) e.preventDefault(); }, { passive: false });
+const tap = (id, f) => $(id).addEventListener("click", e => { f(); e.currentTarget.blur(); });
+const mute = () => { muted = !muted; if (room) room.gain.value = +!muted; say($("mute"), muted ? "Silent" : "Sound"); };
+const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
+tap("hop", () => tell.hop()); tap("fly", () => tell.land()); tap("more", () => { $("menu").classList.toggle("open"); for (const b of $("menu").children) if (b.offsetParent) say(b); }); tap("mute", mute); tap("full", full);
+tap("colour", () => green = !green); tap("legend", () => legend = !legend);
+if (!document.documentElement.requestFullscreen) $("full").hidden = true;
+addEventListener("keydown", e => {
+  if (!$("door").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+  keys.add(e.code);
+  if (e.repeat) return;
+  const f = { KeyR: () => tell.hop(), KeyF: () => tell.land(), KeyC: () => green = !green, KeyI: () => legend = !legend, KeyN: mute, KeyX: full,
+    KeyE: () => tell.fire(.5, .5, rows * 2 / cols), Enter: () => tell.fire(.5, .5, rows * 2 / cols) }[e.code];
+  if (f) f(); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
+});
+addEventListener("keyup", e => keys.delete(e.code)); addEventListener("blur", () => keys.clear());
+
+// The city runs here for the rules and the sound, and once more in each of a few workers that only draw. The same keys give
+// the same city everywhere, so each worker is told what happened since its last picture, and they take turns.
+let city, last = 0, count = 0, newest = 0, shown = 0, load = 20, over = 0, under = 0, sent = 0, crew = [];
+const CREW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+const NAMES = ["pass", "look", "fire", "hop", "land"];
+const tell = Object.fromEntries(NAMES.map(n => [n, (...a) => { city[n](...a); for (const w of crew) w.log.push([n, ...a]); }]));
+const start = (code, text) => WebAssembly.instantiate(code, {}).then(({ exports: c }) => {
+  const at = c.room(text.byteLength); new Uint8Array(c.memory.buffer, at, text.byteLength).set(new Uint8Array(text));
+  if (!c.start(at, text.byteLength)) throw Error("the city could not be read");
+  return c;
+});
+const painter = URL.createObjectURL(new Blob([`"use strict"; const start = ${start}; let c;
+  onmessage = async ({ data: m }) => {
+    if (m.code) { c = await start(m.code, m.text); postMessage(0); return; }
+    const t = performance.now();
+    for (const [n, ...a] of m.log) c[n](...a);
+    const at = c.draw(m.cols, m.rows, 2, m.coarse, m.bits), cells = c.memory.buffer.slice(at, at + m.cols * m.rows * 8);
+    postMessage({ n: m.n, cols: m.cols, rows: m.rows, cells, took: performance.now() - t }, [cells]);
+  };`], { type: "text/javascript" }));
+const hire = (code, text) => new Promise((ok, no) => {
+  const w = new Worker(painter); w.log = []; w.busy = false; w.onerror = e => no(Error(e.message));
+  w.onmessage = ({ data: p }) => {
+    if (!p) return ok(w);
+    w.busy = false; load = load * .95 + p.took / crew.length * .05;
+    if (p.n < newest || p.cols !== cols || p.rows !== rows) return;
+    newest = p.n; shown++;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols * 2, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(p.cells));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  w.postMessage({ code, text });
+});
+const two = (a, b) => (keys.has(a) ? 1 : 0) - (keys.has(b) ? 1 : 0);
+const cap = v => Math.max(-1, Math.min(1, v));
+// A little play in the middle of the stick, then gently more.
+const soft = v => Math.sign(v) * Math.max(0, Math.abs(v) - .12) / .88;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (dt <= 0) return;
+  const state = city.state(), wheels = state & 8;
+  const side = cap(two("KeyD", "KeyA") + soft(stick.side)), forth = cap(two("KeyW", "KeyS") + soft(stick.ahead));
+  const run = keys.has("Space") || (!wheels && Math.hypot(stick.side, stick.ahead) > .96);
+  tell.pass(dt, side, forth, two("ArrowRight", "ArrowLeft"), two("ArrowUp", "ArrowDown"), (run ? 1 : 0) | (keys.has("ShiftLeft") ? 2 : 0));
+  hear(state & 1);
+  // Sixty pictures a second are enough; more only warm the phone.
+  const w = now - sent > 13 && crew.find(w => !w.busy);
+  if (w) {
+    sent = now;
+    w.busy = true;
+    w.postMessage({ n: ++count, log: w.log, cols, rows, coarse: STEPS[step][1], bits: (green ? 1 : 0) | (legend ? 2 : 0) });
+    w.log = [];
+  }
+  // Too slow for a while: coarser. Fast for a good while: finer.
+  over = load > 26 ? over + dt : 0; under = load < 10 ? under + dt : 0;
+  if (over > 1.5 && step < STEPS.length - 1) { step++; over = 0; load = 18; fit(); }
+  if (under > 5 && step > 0) { step--; under = 0; load = 18; fit(); }
+  if (count % 4 === 0) {
+    const hop = $("hop"); hop.hidden = !(state & 12);
+    const now = (el, text) => { if (!el.hidden && el.dataset.say !== text) say(el, text); };
+    now(hop, wheels ? "Get off" : state & 32 ? "Ride" : "Steal"); now($("fly"), state & 16 ? "Land" : "Fly");
+  }
+}
+async function begin() {
+  const [code, text] = await Promise.all(["visit.wasm", "world.txt"].map(async f => { const r = await fetch(f); if (!r.ok) throw Error(f + ": " + r.status); return r.arrayBuffer(); }));
+  const ready = await WebAssembly.compile(code);
+  [city, ...crew] = await Promise.all([start(ready, text), ...Array.from({ length: CREW }, () => hire(ready, text))]);
+  font = new Uint8Array(city.memory.buffer, city.dots(), 128 * 7).slice();
+  const words = () => document.querySelectorAll("#door h1, #door p, #door small, button").forEach(el => el.offsetParent && say(el));
+  setup(); fit(); addEventListener("resize", () => { fit(); words(); });
+  const b = $("enter"); b.disabled = false; b.textContent = "Enter the city"; words(); $("door").style.visibility = "visible"; $("wait").remove();
+  b.addEventListener("click", () => { $("door").hidden = true; $("menu").hidden = $("acts").hidden = false; words();
+    listen().catch(() => {}); last = performance.now(); requestAnimationFrame(frame); }, { once: true });
+}
+begin().catch(e => { $("door").style.visibility = "visible"; $("wait").remove(); $("enter").textContent = "It did not start: " + e.message; });
+document.addEventListener("visibilitychange", () => { if (ear) document.hidden ? ear.suspend() : ear.resume(); });
+</script>
+</body>
+</html>
