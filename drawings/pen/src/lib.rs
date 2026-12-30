@@ -1,5 +1,10 @@
 //! What every moving drawing shares: the camera, the lines of a path, and a box as its outline.
 
+mod eye;
+mod frame;
+pub use eye::{Block, Eye};
+pub use frame::{Frame, reach};
+
 /// A place in the drawing: right, forward, up.
 pub type P3 = [f64; 3];
 /// A place on the page.
@@ -269,7 +274,7 @@ macro_rules! page {
                 let Some(p) = p else { return 0 };
                 let step = (step as usize).min(p.legs.len() - 1);
                 let f = draw::draw(p, &$crate::Camera { yaw, pitch, zoom, pan: (x, y) }, &draw::Now { step, t, beat });
-                say(if whole > 0 { f.svg(p) } else { f.patch() })
+                say(if whole > 0 { f.svg(draw::texts(p)) } else { f.patch() })
             })
         }
 
@@ -293,7 +298,7 @@ macro_rules! page {
             let zoom = (1240.0 / (r - l)).min(660.0 / (b - a));
             let pan = (700.0 - (l + r) / 2.0 * zoom, 370.0 - (a + b) / 2.0 * zoom);
             let f = draw::draw(&p, &$crate::Camera { yaw, pitch, zoom, pan }, &draw::Now { step, t: 1.0, beat: 1.0 });
-            format!("<svg class=\"still\" viewBox=\"0 0 1400 740\" role=\"img\"><title>{title}</title><desc>{says}</desc>\n{}</svg>\n", f.svg(&p))
+            format!("<svg class=\"still\" viewBox=\"0 0 1400 740\" role=\"img\"><title>{title}</title><desc>{says}</desc>\n{}</svg>\n", f.svg(draw::texts(&p)))
         }
     };
 }

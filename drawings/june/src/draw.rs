@@ -1,16 +1,8 @@
 //! One frame: shapes and names for a camera, a step and how far the step has come.
-use crate::geom::{Eye, P3, Solid, cube};
+use crate::geom::{P3, Solid, cube};
 use crate::parts::{JUNE, MODEL, OUT, PAPER, PERSON, PLATE, TOOL};
 use crate::plan::{Load, M, P, Plan};
-use pen::{BOX, Camera, Pt, along, bounds, edges, num, outline, run, spot, strips};
-
-pub struct Frame {
-    pub shapes: Vec<(String, String)>,
-    /// Class, place, and whether it shows.
-    pub names: Vec<(String, (f64, f64), bool)>,
-    /// Blocks that hid one another in a ring: should be none.
-    pub rings: usize,
-}
+use pen::{BOX, Camera, Eye, Frame, Pt, along, bounds, edges, outline, run, spot, strips};
 
 pub struct Now {
     pub step: usize,
@@ -88,7 +80,7 @@ pub fn draw(plan: &Plan, camera: &Camera, now: &Now) -> Frame {
         let here: Vec<&Solid> = plan.solids.iter().filter(|s| level(s.lo[2]) == l).collect();
         let (plates, mut stand): (Vec<&Solid>, Vec<&Solid>) =
             here.into_iter().partition(|s| s.hue == PLATE);
-        for i in eye.order(&plates).0 {
+        for i in eye.order(plates.iter().map(|s| (s.lo, s.hi))).0 {
             plane(&mut shapes, &eye, plates[i]);
         }
         for (lo, hi) in plan.ghosts.iter().filter(|g| level(g.0[2]) == l) {
@@ -108,7 +100,7 @@ pub fn draw(plan: &Plan, camera: &Camera, now: &Now) -> Frame {
         if rides {
             stand.push(&moving);
         }
-        let (order, broken) = eye.order(&stand);
+        let (order, broken) = eye.order(stand.iter().map(|s| (s.lo, s.hi)));
         rings += broken;
         for i in order {
             let s = stand[i];
@@ -438,68 +430,18 @@ fn names(plan: &Plan, eye: &Eye, now: &Now) -> (Vec<(String, Pt, bool)>, String)
     (out, lines)
 }
 
-impl Frame {
-    pub fn svg(&self, plan: &Plan) -> String {
-        let mut out = String::new();
-        for (class, path) in &self.shapes {
-            out.push_str(&format!("<path class=\"{class}\" d=\"{path}\"/>\n"));
-        }
-        let texts = plan
-            .labels
-            .iter()
-            .map(|l| l.0)
-            .chain(plan.floors.iter().map(|f| f.0));
-        for ((class, at, on), text) in self.names.iter().zip(texts) {
-            let mut line = format!(
-                "<text class=\"{class}{}\" x=\"",
-                if *on { "" } else { " off" }
-            );
-            num(&mut line, at.0);
-            line.push_str("\" y=\"");
-            num(&mut line, at.1);
-            out.push_str(&format!("{line}\">{text}</text>\n"));
-        }
-        out
-    }
-    pub fn patch(&self) -> String {
-        let mut out = String::new();
-        for (class, path) in &self.shapes {
-            out.push_str(class);
-            out.push('\t');
-            out.push_str(path);
-            out.push('\n');
-        }
-        for (class, at, on) in &self.names {
-            out.push_str(class);
-            out.push_str(if *on { "\t" } else { " off\t" });
-            num(&mut out, at.0);
-            out.push('\t');
-            num(&mut out, at.1);
-            out.push('\n');
-        }
-        out
-    }
+/// The words of a frame's names, in its order.
+pub fn texts(plan: &Plan) -> impl Iterator<Item = &str> {
+    plan.labels
+        .iter()
+        .map(|l| l.0)
+        .chain(plan.floors.iter().map(|f| f.0))
 }
 
-/// The plan's reach on the page for a camera with zoom 1 and no shift: left, top, right, bottom.
+/// The plan's reach on the page: left, top, right, bottom.
 pub fn reach(plan: &Plan, yaw: f64, pitch: f64) -> [f64; 4] {
-    let eye = Eye::new(
-        Camera {
-            yaw,
-            pitch,
-            zoom: 1.0,
-            pan: (0.0, 0.0),
-        }
-        .lens(),
-    );
-    let (lo, hi) = plan.hull;
-    let corners = edges(lo, hi).into_iter().flat_map(|(a, b)| [a, b]);
-    let ghosts = plan
-        .ghosts
-        .iter()
-        .flat_map(|&(a, b)| edges(a, b))
-        .flat_map(|(a, b)| [a, b]);
-    bounds(corners.chain(ghosts).map(|p| eye.at(p)))
+    let ghosts = plan.ghosts.iter().map(|&(a, b)| (a, b));
+    pen::reach(yaw, pitch, std::iter::once(plan.hull).chain(ghosts))
 }
 
 /// Where things are on the page at the end of a step: a line each with the part and its left, top,
