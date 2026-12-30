@@ -276,66 +276,49 @@ fn put(solids: &mut Vec<Solid>, parts: Vec<Solid>, at: P3, part: u8) {
     solids.extend(parts.into_iter().map(|p| p.place(at, part)));
 }
 
-pub fn plan(text: &str, draft: u32, story: u32) -> Plan {
-    let s = read(text);
-    let Some(tale) = s.stories.get(story as usize) else {
-        return Plan::default();
-    };
-    let z: Vec<f64> = if draft == 0 {
-        vec![0.0, 25.0]
-    } else {
-        vec![0.0, 14.0, 28.0, 42.0]
-    };
-    let site = if draft == 0 {
-        factory(&s, z[1])
-    } else {
-        cube_of(&s, &z, tale.pick)
-    };
-    let (w, d) = site.size;
-    let mut p = Plan {
-        levels: z.clone(),
-        ..Plan::default()
-    };
-    p.planes = z.iter().map(|&h| ([0.0, 0.0, h], [w, d, h])).collect();
-    // As near a cube as what it holds allows.
-    p.hull = ([0.0; 3], [w, d, if draft == 0 { 50.0 } else { 52.0 }]);
+/// The tools as cards on their floor, as high as what each one weighs; the one picked says its name.
+fn cards(p: &mut Plan, s: &Spec, tale: &Story, floor: f64, part: u8) {
+    let top = s.tools.iter().map(|t| t.1).fold(1.0, f64::max);
+    let most = (0..3)
+        .map(|r| s.tools.iter().filter(|t| t.0 == r).count())
+        .max()
+        .unwrap_or(1)
+        .max(4) as f64;
+    for (n, t) in s.tools.iter().enumerate() {
+        let (x, y) = card(s, n);
+        let high = 0.8 + 6.4 * t.1 / top;
+        let mine = if n == tale.pick { part } else { CARD };
+        p.solids.push(
+            cube(
+                x,
+                y + 3.0,
+                floor + 0.2,
+                CARDS / most * 0.86,
+                0.8,
+                high,
+                STRIPS[usize::from(t.0) % 3],
+            )
+            .place([0.0; 3], mine),
+        );
+        // The others say their names when pointed at.
+        if n == tale.pick {
+            p.labels.push((
+                t.2.clone(),
+                [x + CARDS / 2.0 / most * 0.8, y + 3.4, floor + 0.2 + high],
+                mine,
+                "name",
+            ));
+        }
+    }
+}
 
+/// The machines, each on its place, with their names.
+fn machines(p: &mut Plan, s: &Spec, tale: &Story, site: &Site, z: &[f64], as_cards: bool) {
     let tools: Vec<(u8, f64)> = s.tools.iter().map(|t| (t.0, t.1)).collect();
     for (k, (kind, _, name)) in s.places.iter().enumerate() {
         let (at, part) = (site.at[k], k as u8 + 1);
-        if draft == 1 && kind == "tools" {
-            let top = tools.iter().map(|t| t.1).fold(1.0, f64::max);
-            let most = (0..3)
-                .map(|r| tools.iter().filter(|t| t.0 == r).count())
-                .max()
-                .unwrap_or(1)
-                .max(4) as f64;
-            for (n, t) in s.tools.iter().enumerate() {
-                let (x, y) = card(&s, n);
-                let high = 0.8 + 6.4 * t.1 / top;
-                let mine = if n == tale.pick { part } else { CARD };
-                p.solids.push(
-                    cube(
-                        x,
-                        y + 3.0,
-                        z[3] + 0.2,
-                        CARDS / most * 0.86,
-                        0.8,
-                        high,
-                        STRIPS[usize::from(t.0) % 3],
-                    )
-                    .place([0.0; 3], mine),
-                );
-                // The others say their names when pointed at.
-                if n == tale.pick {
-                    p.labels.push((
-                        t.2.clone(),
-                        [x + CARDS / 2.0 / most * 0.8, y + 3.4, z[3] + 0.2 + high],
-                        mine,
-                        "name",
-                    ));
-                }
-            }
+        if as_cards && kind == "tools" {
+            cards(p, s, tale, z[3], part);
             continue;
         }
         put(
@@ -367,6 +350,10 @@ pub fn plan(text: &str, draft: u32, story: u32) -> Plan {
             ));
         }
     }
+}
+
+/// What stands around them: the model, what is kept, the person and what is planned.
+fn around(p: &mut Plan, s: &Spec, site: &Site, you: P3) {
     put(&mut p.solids, parts::model(), site.model, M);
     p.labels.push((
         "Model".into(),
@@ -392,7 +379,6 @@ pub fn plan(text: &str, draft: u32, story: u32) -> Plan {
         p.labels
             .push((name.clone(), [c[0], c[1], 5.6], KEPT + k as u8, "name"));
     }
-    let you = [w + 7.0, AISLE, z[z.len().min(3) - 1]];
     if s.wires.iter().any(|w| w.0 == "you") {
         put(&mut p.solids, parts::person(), you, YOU);
         p.labels
@@ -400,67 +386,77 @@ pub fn plan(text: &str, draft: u32, story: u32) -> Plan {
     }
 
     if !s.planned.is_empty() {
-        let (x, y, h) = (w + 6.0, 1.0, you[2]);
+        let (x, y, h) = (site.size.0 + 6.0, 1.0, you[2]);
         p.ghosts
             .push(([x, y, h], [x + 9.0, y + 11.0, h + 7.0], parts::STEEL));
         p.labels
             .push((s.planned.clone(), [x + 4.5, y + 5.5, h + 7.0], 0, "far"));
     }
+}
 
-    // Wires: along the plane, or straight down from a machine and across.
-    let spot = |name: &str| -> (P3, u8) {
-        if name == "you" {
-            return (you, YOU);
+/// Where a wire's end stands, by its name in the plan, and the part it belongs to.
+fn end_of(name: &str, site: &Site, you: P3) -> (P3, u8) {
+    if name == "you" {
+        return (you, YOU);
+    }
+    if let Some(k) = name.strip_prefix('k').and_then(|n| n.parse::<usize>().ok()) {
+        let c = site
+            .kept
+            .get(k.wrapping_sub(1))
+            .copied()
+            .unwrap_or_default();
+        return ([c[0], c[1], 5.7], KEPT + k as u8 - 1);
+    }
+    let k: usize = name.parse().unwrap_or(1);
+    (
+        site.at.get(k.wrapping_sub(1)).copied().unwrap_or_default(),
+        k as u8,
+    )
+}
+
+/// One wire, the `n`th: along the plane, or straight down from a machine and across. Each end is a
+/// place and whether the person stands there.
+fn wire(n: usize, (a, a_is_you): (P3, bool), (b, b_is_you): (P3, bool)) -> Vec<P3> {
+    let off = 0.9 * n as f64 - 2.0;
+    if a[2] == b[2] {
+        let y = AISLE + 0.8 * n as f64 - 1.0;
+        let edge = |p: P3, you: bool| {
+            if you {
+                [p[0], y, p[2]]
+            } else {
+                [p[0] + off, p[1] - 2.0, p[2]]
+            }
+        };
+        let (p, q) = (edge(a, a_is_you), edge(b, b_is_you));
+        vec![p, [p[0], y, p[2]], [q[0], y, q[2]], q]
+    } else {
+        let (top, low, up) = if a[2] > b[2] {
+            (a, b, false)
+        } else {
+            (b, a, true)
+        };
+        let mid = low[2] + 1.6 + 0.7 * n as f64;
+        let s = [top[0] + off, top[1] - 5.0, top[2]];
+        let mut v = vec![
+            s,
+            [s[0], s[1], mid],
+            [low[0], s[1], mid],
+            [low[0], low[1], mid],
+            [low[0], low[1], low[2]],
+        ];
+        if up {
+            v.reverse();
         }
-        if let Some(k) = name.strip_prefix('k').and_then(|n| n.parse::<usize>().ok()) {
-            let c = site
-                .kept
-                .get(k.wrapping_sub(1))
-                .copied()
-                .unwrap_or_default();
-            return ([c[0], c[1], 5.7], KEPT + k as u8 - 1);
-        }
-        let k: usize = name.parse().unwrap_or(1);
-        (
-            site.at.get(k.wrapping_sub(1)).copied().unwrap_or_default(),
-            k as u8,
-        )
-    };
+        v
+    }
+}
+
+/// Every wire; back come the parts at the ends of each.
+fn wires(p: &mut Plan, s: &Spec, site: &Site, you: P3) -> Vec<[u8; 2]> {
     let mut ends = Vec::new();
     for (n, (from, to, kind)) in s.wires.iter().enumerate() {
-        let ((a, pa), (b, pb)) = (spot(from), spot(to));
-        let off = 0.9 * n as f64 - 2.0;
-        let points = if a[2] == b[2] {
-            let y = AISLE + 0.8 * n as f64 - 1.0;
-            let edge = |p: P3, you: bool| {
-                if you {
-                    [p[0], y, p[2]]
-                } else {
-                    [p[0] + off, p[1] - 2.0, p[2]]
-                }
-            };
-            let (p, q) = (edge(a, from == "you"), edge(b, to == "you"));
-            vec![p, [p[0], y, p[2]], [q[0], y, q[2]], q]
-        } else {
-            let (top, low, up) = if a[2] > b[2] {
-                (a, b, false)
-            } else {
-                (b, a, true)
-            };
-            let mid = low[2] + 1.6 + 0.7 * n as f64;
-            let s = [top[0] + off, top[1] - 5.0, top[2]];
-            let mut v = vec![
-                s,
-                [s[0], s[1], mid],
-                [low[0], s[1], mid],
-                [low[0], low[1], mid],
-                [low[0], low[1], low[2]],
-            ];
-            if up {
-                v.reverse();
-            }
-            v
-        };
+        let ((a, pa), (b, pb)) = (end_of(from, site, you), end_of(to, site, you));
+        let points = wire(n, (a, from == "you"), (b, to == "you"));
         p.wires.push(Wire {
             points,
             kind: kind.clone(),
@@ -468,7 +464,27 @@ pub fn plan(text: &str, draft: u32, story: u32) -> Plan {
         ends.push([pa, pb]);
     }
 
-    // The legs. A jump to the last place is a refusal, and takes the aisle.
+    ends
+}
+
+/// The way of a refusal: from the machine that says no to the last place, by the aisle.
+fn refusal(a: P3, b: P3) -> Vec<P3> {
+    let mut v = vec![
+        a,
+        [a[0] + 4.0, a[1], a[2]],
+        [a[0] + 4.0, AISLE + 2.0, a[2]],
+        [a[0] + 4.0, AISLE + 2.0, b[2]],
+        [1.6, AISLE + 2.0, b[2]],
+        [1.6, b[1], b[2]],
+        b,
+    ];
+    v.dedup_by(|p, q| p == q);
+    v
+}
+
+/// The legs of a story. A jump to the last place is a refusal, and gets a belt of its own.
+fn legs(p: &mut Plan, s: &Spec, tale: &Story, site: &Site, ends: &[[u8; 2]]) {
+    let m = site.model;
     let last = s.places.len();
     let out = [m[0], ROWS[0], m[2]];
     let back = [m[0], ROWS[1], m[2]];
@@ -486,18 +502,7 @@ pub fn plan(text: &str, draft: u32, story: u32) -> Plan {
                 v
             }
             (_, k, j) if j == last && k + 1 < last => {
-                let (a, b) = (to(k), to(j));
-                let v = vec![
-                    a,
-                    [a[0] + 4.0, a[1], a[2]],
-                    [a[0] + 4.0, AISLE + 2.0, a[2]],
-                    [a[0] + 4.0, AISLE + 2.0, b[2]],
-                    [1.6, AISLE + 2.0, b[2]],
-                    [1.6, b[1], b[2]],
-                    b,
-                ];
-                let mut v = v;
-                v.dedup_by(|p, q| p == q);
+                let v = refusal(to(k), to(j));
                 p.belts.push(Belt {
                     points: v.clone(),
                     side: true,
@@ -524,7 +529,13 @@ pub fn plan(text: &str, draft: u32, story: u32) -> Plan {
         });
         here = *place;
     }
-    // The belt lies where a call that works goes: one line, from the model and back to it.
+}
+
+/// The belt lies where a call that works goes: one line, from the model and back to it.
+fn belt(s: &Spec, site: &Site) -> Belt {
+    let (m, last) = (site.model, s.places.len());
+    let out = [m[0], ROWS[0], m[2]];
+    let back = [m[0], ROWS[1], m[2]];
     let mut line = vec![[m[0], m[1] - 6.0, m[2]], out];
     for leg in 0..=last {
         let (a, b) = (
@@ -535,10 +546,42 @@ pub fn plan(text: &str, draft: u32, story: u32) -> Plan {
     }
     line.push([m[0], m[1] + 6.0, m[2]]);
     line.dedup_by(|p, q| p == q);
-    p.belts.push(Belt {
+    Belt {
         points: line,
         side: false,
-    });
+    }
+}
+
+pub fn plan(text: &str, draft: u32, story: u32) -> Plan {
+    let s = read(text);
+    let Some(tale) = s.stories.get(story as usize) else {
+        return Plan::default();
+    };
+    let z: Vec<f64> = if draft == 0 {
+        vec![0.0, 25.0]
+    } else {
+        vec![0.0, 14.0, 28.0, 42.0]
+    };
+    let site = if draft == 0 {
+        factory(&s, z[1])
+    } else {
+        cube_of(&s, &z, tale.pick)
+    };
+    let (w, d) = site.size;
+    let you = [w + 7.0, AISLE, z[z.len().min(3) - 1]];
+    let mut p = Plan {
+        levels: z.clone(),
+        ..Plan::default()
+    };
+    p.planes = z.iter().map(|&h| ([0.0, 0.0, h], [w, d, h])).collect();
+    // As near a cube as what it holds allows.
+    p.hull = ([0.0; 3], [w, d, if draft == 0 { 50.0 } else { 52.0 }]);
+
+    machines(&mut p, &s, tale, &site, &z, draft == 1);
+    around(&mut p, &s, &site, you);
+    let ends = wires(&mut p, &s, &site, you);
+    legs(&mut p, &s, tale, &site, &ends);
+    p.belts.push(belt(&s, &site));
     let names: &[&str] = if draft == 0 {
         &["kept", "at work"]
     } else {
