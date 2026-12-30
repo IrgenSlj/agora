@@ -60,6 +60,7 @@
   <button id="enter" disabled>Loading the city</button>
   <small>A playable draft. The text on the walls is the repositories' own open code.</small>
 </div></div>
+<script src="chip.js?v=b6127243f4"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -170,7 +171,8 @@ function hear(on, slow) {
   if (ahead < now + .01) ahead = now + .05;
   while (ahead < now + .12) {
     const n = Math.round(ear.sampleRate * .04), b = ear.createBuffer(1, n, ear.sampleRate);
-    b.getChannelData(0).set(new Float32Array(city.memory.buffer, city.sound(n, ear.sampleRate), n));
+    // Asked for first: asking can make the memory move.
+    const at = city.sound(n, ear.sampleRate); b.getChannelData(0).set(new Float32Array(city.memory.buffer, at, n));
     const s = ear.createBufferSource(); s.buffer = b; s.connect(room); s.start(ahead); ahead += n / ear.sampleRate;
   }
 }
@@ -201,7 +203,11 @@ canvas.addEventListener("pointermove", e => {
   const k = (e.pointerType === "mouse" ? 2.4 : 3.4) / Math.max(innerWidth, 600);
   tell.look(dx * k, -dy * k);
 });
-const shoot = e => tell.fire((e.clientX - box.left) / box.width * canvas.width / cw / cols, (e.clientY - box.top) / box.height * canvas.height / ch / rows, rows * 2 / cols);
+// The sharp drawing by the graphics chip, or nothing where that cannot be.
+let sharp = null;
+const tall = () => sharp ? sharp.aspect() : rows * 2 / cols;
+const shoot = e => { const r = $("stage").getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  sharp ? tell.fire(x, y, tall()) : tell.fire(x * canvas.width / cw / cols, y * canvas.height / ch / rows, tall()); };
 const up = e => {
   if (e.pointerId === stick.id) {
     if (stick.far < 8 && performance.now() - stick.at < 220 && e.type === "pointerup") shoot(e);
@@ -224,14 +230,14 @@ addEventListener("keydown", e => {
   keys.add(e.code);
   if (e.repeat) return;
   const f = { KeyR: () => tell.hop(), KeyF: () => tell.land(), KeyT: () => tell.slow(), KeyG: () => tell.pick(0), Digit1: () => tell.pick(1), Digit2: () => tell.pick(2), Digit3: () => tell.pick(3), KeyC: () => green = !green, KeyI: () => legend = !legend, KeyN: mute, KeyX: full,
-    KeyE: () => tell.fire(.5, .5, rows * 2 / cols), Enter: () => tell.fire(.5, .5, rows * 2 / cols) }[e.code];
+    KeyE: () => tell.fire(.5, .5, tall()), Enter: () => tell.fire(.5, .5, tall()) }[e.code];
   if (f) f(); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
 });
 addEventListener("keyup", e => keys.delete(e.code)); addEventListener("blur", () => keys.clear());
 
 // The city runs here for the rules and the sound, and once more in each of a few workers that only draw. The same keys give
 // the same city everywhere, so each worker is told what happened since its last picture, and they take turns.
-let city, last = 0, count = 0, newest = 0, shown = 0, load = 20, over = 0, under = 0, sent = 0, crew = [];
+let city, seen = 0, last = 0, count = 0, newest = 0, shown = 0, load = 20, over = 0, under = 0, sent = 0, crew = [];
 const CREW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 const NAMES = ["pass", "look", "fire", "hop", "land", "slow", "pick"], ARMS = ["revert", "branch", "stash"];
 const tell = Object.fromEntries(NAMES.map(n => [n, (...a) => { city[n](...a); for (const w of crew) w.log.push([n, ...a]); }]));
@@ -275,7 +281,8 @@ function frame(now) {
   tell.pass(dt, side, forth, two("ArrowRight", "ArrowLeft"), two("ArrowUp", "ArrowDown"), (run ? 1 : 0) | (keys.has("ShiftLeft") ? 2 : 0));
   hear(state & 1, state & 64);
   // Sixty pictures a second are enough; more only warm the phone.
-  const w = now - sent > 13 && crew.find(w => !w.busy);
+  if (sharp) { sharp.draw((legend ? 2 : 0) | 4, green); sharp.pace(now - seen); seen = now; count++; }
+  const w = !sharp && now - sent > 13 && crew.find(w => !w.busy);
   if (w) {
     sent = now;
     w.busy = true;
@@ -283,9 +290,11 @@ function frame(now) {
     w.log = [];
   }
   // Too slow for a while: coarser. Fast for a good while: finer.
+  if (!sharp) {
   over = load > 26 ? over + dt : 0; under = load < 10 ? under + dt : 0;
   if (over > 1.5 && step < STEPS.length - 1) { step++; over = 0; load = 18; fit(); }
   if (under > 5 && step > 0) { step--; under = 0; load = 18; fit(); }
+  }
   if (count % 4 === 0) {
     const hop = $("hop"); hop.hidden = !(state & 12);
     const now = (el, text) => { if (!el.hidden && el.dataset.say !== text) say(el, text); };
@@ -294,12 +303,23 @@ function frame(now) {
   }
 }
 async function begin() {
-  const [code, text] = await Promise.all(["visit.wasm", "world.txt"].map(async f => { const r = await fetch(f + "?v=2f2c9453ef"); if (!r.ok) throw Error(f + ": " + r.status); return r.arrayBuffer(); }));
+  const [code, text] = await Promise.all(["visit.wasm", "world.txt"].map(async f => { const r = await fetch(f + "?v=b6127243f4"); if (!r.ok) throw Error(f + ": " + r.status); return r.arrayBuffer(); }));
   const ready = await WebAssembly.compile(code);
-  [city, ...crew] = await Promise.all([start(ready, text), ...Array.from({ length: CREW }, () => hire(ready, text))]);
-  font = new Uint8Array(city.memory.buffer, city.dots(), 128 * 7).slice();
+  city = await start(ready, text);
+  const dots = city.dots(); font = new Uint8Array(city.memory.buffer, dots, 128 * 7).slice();
   const words = () => document.querySelectorAll("#door h1, #door p, #door small, button").forEach(el => el.offsetParent && say(el));
-  setup(); fit(); addEventListener("resize", () => { fit(); words(); });
+  // #old asks for the drawing without the chip.
+  const file = async f => { const r = await fetch(f + "?v=b6127243f4"); if (!r.ok) throw Error(f + ": " + r.status); return r; };
+  if (location.hash !== "#old") sharp = await chip($("stage"), city, letter, file).catch(e => { console.warn("drawn without the graphics chip: " + e.message); return null; });
+  // The browser may take the chip away, on a phone for one after a while in the background: then everything is made anew.
+  const mind = () => sharp.canvas.addEventListener("webglcontextlost", async () => {
+    const old = sharp; old.draw = old.fit = () => {};
+    for (let wait = 200; ; wait = Math.min(wait * 2, 5000)) { await new Promise(r => setTimeout(r, wait)); const next = await chip($("stage"), city, letter, file).catch(() => null); if (next) { sharp = next; break; } }
+    old.canvas.remove(); mind();
+  });
+  if (sharp) mind();
+  if (!sharp) { crew = await Promise.all(Array.from({ length: CREW }, () => hire(ready, text))); setup(); fit(); }
+  addEventListener("resize", () => { sharp ? sharp.fit() : fit(); words(); });
   const b = $("enter"); b.disabled = false; b.textContent = "Enter the city"; words(); $("door").style.visibility = "visible"; $("wait").remove();
   b.addEventListener("click", () => { $("door").hidden = true; $("menu").hidden = $("acts").hidden = false; words();
     listen().catch(() => {}); last = performance.now(); requestAnimationFrame(frame); }, { once: true });
