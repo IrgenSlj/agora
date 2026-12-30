@@ -126,10 +126,9 @@ Grouped by whom it serves. Each starts when a step needs it; the written contrac
      pass messages through it (the owner, 2026-12-19).
 
 **People outside, before a first release**
-- **Untrusted repositories.** Git starts no program for a mapped repository's settings
-  (`crates/agora-source/src/start.rs`). `cargo metadata` still follows the mapped folder's
-  toolchain file, and one with an absolute path starts the program it names (reproduced
-  2026-12-23). Until that is closed, [the security note](SECURITY.md) says: map what you trust.
+- **Untrusted repositories.** `git` and `cargo` start no program for a mapped repository's
+  settings, each with a test (`crates/agora/tests/cli/git.rs`). A review by someone else is left;
+  until then [the security note](SECURITY.md) says: map what you trust.
 - **E24. Ideas intake** (gear 2): proposals by [the written policy](CONTRIBUTING.md), text
   only, selected and specified by a maintainer, built from scratch.
 - **Shared views.** The [audience matrix](docs/presentations.md) governs every drawing. The

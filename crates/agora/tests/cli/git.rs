@@ -130,6 +130,44 @@ fn no_program_named_by_a_mapped_repository_starts() {
     std::fs::remove_dir_all(dir).expect("cleanup");
 }
 
+/// A toolchain file with a path names the folder that `cargo` itself is started from, and Cargo's
+/// own settings name a compiler. Both stand in the mapped folder.
+#[cfg(unix)]
+#[test]
+fn no_cargo_named_by_a_mapped_repository_starts() {
+    let dir = fresh("toolchain");
+    let root = repository(&dir, "mapped");
+    let (mark, trap) = trap(&dir);
+    let bin = dir.join("theirs/bin");
+    std::fs::create_dir_all(&bin).expect("bin");
+    for name in ["cargo", "rustc"] {
+        std::fs::copy(&trap, bin.join(name)).expect("program");
+    }
+    let theirs = dir.join("theirs");
+    let file = format!("[toolchain]\npath = \"{}\"\n", theirs.display());
+    std::fs::write(root.join("rust-toolchain.toml"), file).expect("write");
+    std::fs::create_dir_all(root.join(".cargo")).expect("settings");
+    let build = format!("[build]\nrustc = \"{}\"\n", trap.display());
+    std::fs::write(root.join(".cargo/config.toml"), build).expect("write");
+    let config = config_of(&dir, &[("mapped", root.as_path(), true)]);
+    // This test was itself started by a `cargo` that fixed its toolchain for all it starts.
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_agora"))
+        .arg("map")
+        .env("AGORA_CONFIG", &config)
+        .env_remove("RUSTUP_TOOLCHAIN")
+        .output()
+        .expect("runs");
+    let started = std::fs::read_to_string(&mark).unwrap_or_default();
+    assert_eq!(started, "", "agora started the folder's own program");
+    let told = String::from_utf8_lossy(&out.stdout);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success() && told.contains("mapped"),
+        "{told}{said}"
+    );
+    std::fs::remove_dir_all(dir).expect("cleanup");
+}
+
 /// A partial copy lacks some contents, and Git fetches what a question needs through a program
 /// that the copy's settings name. Agora says that it cannot read them.
 #[cfg(unix)]

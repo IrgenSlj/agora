@@ -48,6 +48,14 @@ impl Cargo {
         verify_path(&root, &manifest, allow)?;
         let at = now_rfc3339();
         let repo_subject = format!("repo:{}", repo.name);
+        let absolute = std::path::absolute(&manifest).map_err(|e| SourceError::Read {
+            path: manifest.clone(),
+            message: e.to_string(),
+        })?;
+        // From the top of the disk, not from the folder: a toolchain file there may name a
+        // program to start in place of `cargo`.
+        let top = absolute.ancestors().last().unwrap_or(&absolute);
+        let of = absolute.to_string_lossy();
         let ran = run(
             "cargo",
             &[
@@ -57,8 +65,10 @@ impl Cargo {
                 "--no-deps",
                 "--offline",
                 "--locked",
+                "--manifest-path",
+                &of,
             ],
-            &repo.path,
+            top,
         )?;
         if !ran.ok {
             return Err(failed("cargo metadata", &ran));
