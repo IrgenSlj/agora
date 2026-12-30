@@ -1,6 +1,7 @@
 //! The map screen: the stack as a grid, layers down and repositories across.
 
 use super::*;
+use agora_model::KindDef;
 
 /// What the map needs to draw its grid.
 struct Grid<'a> {
@@ -78,119 +79,162 @@ impl Grid<'_> {
 
 /// The stack as a grid: layers down, repositories across.
 pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &Style) -> String {
-    let t = totals(graph);
-    let n = layout.columns.len().max(1);
     let label_w = 16;
-    let col_w = (style.width.saturating_sub(label_w) / n)
-        .saturating_sub(3)
-        .max(6);
-    let grid = Grid {
-        style,
-        label_w,
-        col_w,
-        columns: layout.columns.len(),
+    let columns = layout.columns.len();
+    let map = Map {
+        graph,
+        layout,
+        vocab,
+        grid: Grid {
+            style,
+            label_w,
+            col_w: (style.width.saturating_sub(label_w) / columns.max(1))
+                .saturating_sub(3)
+                .max(6),
+            columns,
+        },
     };
-    let glyph = |kind: &str| -> String {
-        vocab.kind(kind).map_or("?".to_string(), |k| {
-            if style.ascii {
-                k.ascii.clone()
-            } else {
-                k.glyph.clone()
-            }
-        })
-    };
-    let prefix_of = |col: usize| layout.prefixes.get(col).and_then(Option::as_ref);
-    // The cell for one column: crate names without the shared prefix, packed.
-    let cell_lines = |col: usize, ids: &[NodeId]| -> Vec<Line> {
-        let entries: Vec<(String, String)> = ids
-            .iter()
-            .filter_map(|id| graph.node(id))
-            .map(|c| {
-                let name = prefix_of(col)
-                    .and_then(|p| c.name.strip_prefix(p.as_str()))
-                    .filter(|rest| !rest.is_empty())
-                    .unwrap_or(&c.name);
-                (glyph(&c.kind), name.to_string())
-            })
-            .collect();
-        pack(&entries, col_w)
-    };
-
-    let mut out = String::new();
-    out.push_str(&heading(
+    let mut out = heading(
         style,
         "STACK MAP",
         Tone::Bright,
         "parts placed by layer, one column per repository",
-    ));
+    );
     out.push('\n');
-    out.push_str(&heading(
-        style,
-        "ON LAYERS",
-        Tone::Bright,
-        "from each crate's plate or the configuration",
-    ));
+    out.push_str(&map.on_layers());
+    out.push('\n');
+    out.push_str(&map.by_depth());
+    out.push('\n');
+    out.push_str(&map.unresolved());
+    out.push_str(&map.violations());
+    let notes = plate_notes(graph, style);
+    if !notes.is_empty() {
+        out.push('\n');
+        out.push_str(&notes);
+    }
+    out.push('\n');
+    out.push_str(&map.legend());
+    out.push('\n');
+    out.push_str(&style.paint(Tone::Muted, "next  agora show <crate>"));
+    out.push_str("\n\n");
+    out.push_str(&map.totals());
+    // Padding leaves spaces at line ends; drop them.
+    let mut trimmed: Vec<&str> = out.lines().map(str::trim_end).collect();
+    trimmed.push("");
+    trimmed.join("\n")
+}
 
-    // Column heads: the repository, then its shared prefix.
-    let heads: Vec<Vec<Line>> = layout
-        .columns
-        .iter()
-        .enumerate()
-        .map(|(i, name)| {
-            let mut lines: Vec<Line> = chunks(name, col_w)
-                .into_iter()
-                .map(|c| vec![cell(&c, Tone::Bright)])
-                .collect();
-            let has_crates = !graph.crates_in(name).is_empty();
-            let note = match prefix_of(i) {
-                Some(p) => p.clone(),
-                None if !has_crates => "git only".to_string(),
-                None => String::new(),
-            };
-            if !note.is_empty() {
-                lines.extend(
-                    chunks(&note, col_w)
-                        .into_iter()
-                        .map(|c| vec![cell(&c, Tone::Muted)]),
-                );
-            }
-            lines
-        })
-        .collect();
-    out.push_str(&grid.band(&[vec![cell("layer", Tone::Muted)]], &heads));
-    out.push_str(&grid.rule());
-    for layer in (0..=7u8).rev() {
-        let row = layout.layered.iter().find(|r| r.layer == layer);
-        let cells: Vec<Vec<Line>> = (0..layout.columns.len())
-            .map(|col| row.map_or(Vec::new(), |r| cell_lines(col, &r.cells[col])))
-            .collect();
-        let name = vocab.layer(layer).map_or("", |l| l.name.as_str());
-        out.push_str(&grid.band(
-            &grid.label(&format!("L{layer}"), Tone::Bright, name),
-            &cells,
-        ));
-        out.push_str(&grid.rule());
+/// The map in the making: what it shows and the grid it is drawn on. Each method writes one part of the screen.
+struct Map<'a> {
+    graph: &'a Graph,
+    layout: &'a StackLayout,
+    vocab: &'a Vocab,
+    grid: Grid<'a>,
+}
+
+impl Map<'_> {
+    fn sign<'k>(&self, kind: &'k KindDef) -> &'k str {
+        if self.grid.style.ascii {
+            &kind.ascii
+        } else {
+            &kind.glyph
+        }
     }
 
-    out.push('\n');
-    out.push_str(&heading(
-        style,
-        "NOT YET LABELLED",
-        Tone::Amber,
-        "rows by dependency depth: d0 rests on nothing in its repo",
-    ));
-    let max_depth = layout.unlabelled.iter().flatten().map(|r| r.0).max();
-    if let Some(max) = max_depth {
+    fn prefix(&self, col: usize) -> Option<&String> {
+        self.layout.prefixes.get(col).and_then(Option::as_ref)
+    }
+
+    /// The cell for one column: crate names without the shared prefix, packed.
+    fn cell(&self, col: usize, ids: &[NodeId]) -> Vec<Line> {
+        let entries: Vec<(String, String)> = ids
+            .iter()
+            .filter_map(|id| self.graph.node(id))
+            .map(|c| {
+                let name = self
+                    .prefix(col)
+                    .and_then(|p| c.name.strip_prefix(p.as_str()))
+                    .filter(|rest| !rest.is_empty())
+                    .unwrap_or(&c.name);
+                let sign = self.vocab.kind(&c.kind).map_or("?", |k| self.sign(k));
+                (sign.to_string(), name.to_string())
+            })
+            .collect();
+        pack(&entries, self.grid.col_w)
+    }
+
+    /// Column heads: the repository, then its shared prefix.
+    fn heads(&self) -> Vec<Vec<Line>> {
+        let lines = |text: &str, tone: Tone| -> Vec<Line> {
+            chunks(text, self.grid.col_w)
+                .into_iter()
+                .map(|c| vec![cell(&c, tone)])
+                .collect()
+        };
+        self.layout
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let mut head = lines(name, Tone::Bright);
+                match self.prefix(i) {
+                    Some(p) => head.extend(lines(p, Tone::Muted)),
+                    None if self.graph.crates_in(name).is_empty() => {
+                        head.extend(lines("git only", Tone::Muted));
+                    }
+                    None => {}
+                }
+                head
+            })
+            .collect()
+    }
+
+    fn on_layers(&self) -> String {
+        let grid = &self.grid;
+        let mut out = heading(
+            grid.style,
+            "ON LAYERS",
+            Tone::Bright,
+            "from each crate's plate or the configuration",
+        );
+        out.push_str(&grid.band(&[vec![cell("layer", Tone::Muted)]], &self.heads()));
+        out.push_str(&grid.rule());
+        for layer in (0..=7u8).rev() {
+            let row = self.layout.layered.iter().find(|r| r.layer == layer);
+            let cells: Vec<Vec<Line>> = (0..grid.columns)
+                .map(|col| row.map_or(Vec::new(), |r| self.cell(col, &r.cells[col])))
+                .collect();
+            let name = self.vocab.layer(layer).map_or("", |l| l.name.as_str());
+            out.push_str(&grid.band(
+                &grid.label(&format!("L{layer}"), Tone::Bright, name),
+                &cells,
+            ));
+            out.push_str(&grid.rule());
+        }
+        out
+    }
+
+    fn by_depth(&self) -> String {
+        let grid = &self.grid;
+        let mut out = heading(
+            grid.style,
+            "NOT YET LABELLED",
+            Tone::Amber,
+            "rows by dependency depth: d0 rests on nothing in its repo",
+        );
+        let rows = &self.layout.unlabelled;
+        let Some(max) = rows.iter().flatten().map(|r| r.0).max() else {
+            return out + &grid.style.paint(Tone::Muted, "none\n");
+        };
         out.push_str(&grid.rule());
         for d in 0..=max {
-            let cells: Vec<Vec<Line>> = layout
-                .unlabelled
+            let cells: Vec<Vec<Line>> = rows
                 .iter()
                 .enumerate()
                 .map(|(col, rows)| {
                     rows.iter()
                         .find(|r| r.0 == d)
-                        .map_or(Vec::new(), |r| cell_lines(col, &r.1))
+                        .map_or(Vec::new(), |r| self.cell(col, &r.1))
                 })
                 .collect();
             if cells.iter().all(Vec::is_empty) {
@@ -202,113 +246,97 @@ pub fn render_map(graph: &Graph, layout: &StackLayout, vocab: &Vocab, style: &St
             ));
             out.push_str(&grid.rule());
         }
-    } else {
-        out.push_str(&style.paint(Tone::Muted, "none\n"));
+        out
     }
 
-    out.push('\n');
-    let gaps = graph.unresolved_git_uses();
-    if !gaps.is_empty() {
+    /// Uses by git address that no crate on the map answers; empty when there are none.
+    fn unresolved(&self) -> String {
+        let gaps = self.graph.unresolved_git_uses();
+        if gaps.is_empty() {
+            return String::new();
+        }
         let ambiguous = gaps.iter().filter(|gap| gap.candidates.len() > 1).count();
-        out.push_str(&heading(
-            style,
+        heading(
+            self.grid.style,
             "UNRESOLVED GIT USES",
             Tone::Amber,
             &format!(
                 "{} total · {ambiguous} ambiguous · details in agora map --json",
                 gaps.len()
             ),
-        ));
-        out.push('\n');
+        ) + "\n"
     }
-    let violations = graph.layer_violations();
-    if violations.is_empty() {
-        out.push_str(&heading(
-            style,
-            "LAYER VIOLATIONS",
-            Tone::Bright,
-            &format!(
-                "none ({} on layers checked)",
-                plural(t.on_layers, "crate", "crates")
-            ),
-        ));
-    } else {
-        out.push_str(&heading(style, "LAYER VIOLATIONS", Tone::Alert, ""));
+
+    fn violations(&self) -> String {
+        let style = self.grid.style;
+        let violations = self.graph.layer_violations();
+        if violations.is_empty() {
+            let checked = plural(totals(self.graph).on_layers, "crate", "crates");
+            let note = format!("none ({checked} on layers checked)");
+            return heading(style, "LAYER VIOLATIONS", Tone::Bright, &note);
+        }
+        let describe = |id: &NodeId| {
+            self.graph.node(id).map_or(id.0.clone(), |c| {
+                let layer = c.layer.map_or(String::new(), |l| format!(" (L{l})"));
+                format!("{}{layer}", c.name)
+            })
+        };
+        let mut out = heading(style, "LAYER VIOLATIONS", Tone::Alert, "");
         for (a, b) in &violations {
-            let describe = |id: &NodeId| {
-                graph.node(id).map_or(id.0.clone(), |c| {
-                    let layer = c.layer.map_or(String::new(), |l| format!(" (L{l})"));
-                    format!("{}{layer}", c.name)
-                })
-            };
             out.push_str(&style.paint(
                 Tone::Alert,
                 &format!("{} {} {}", describe(a), style.arrow(), describe(b)),
             ));
             out.push('\n');
         }
+        out
     }
 
-    let notes = plate_notes(graph, style);
-    if !notes.is_empty() {
-        out.push('\n');
-        out.push_str(&notes);
-    }
-
-    out.push('\n');
-    let mut legend: Vec<Line> = Vec::new();
-    let mut cur: Line = Vec::new();
-    for k in &vocab.kinds {
-        if !graph
-            .nodes()
+    /// The signs of the kinds on this map, as many to a line as fit.
+    fn legend(&self) -> String {
+        let style = self.grid.style;
+        let on_map = |k: &&KindDef| {
+            let mut nodes = self.graph.nodes().iter();
+            nodes.any(|c| c.id.is_crate() && c.kind == k.id)
+        };
+        let mut lines: Vec<Line> = Vec::new();
+        for k in self.vocab.kinds.iter().filter(on_map) {
+            let item: Line = vec![
+                cell(&format!("{} ", self.sign(k)), Tone::Normal),
+                cell(&k.label, Tone::Bright),
+                cell(&format!(", {}", k.meaning), Tone::Muted),
+            ];
+            match lines.last_mut() {
+                Some(line) if line_len(line) + 3 + line_len(&item) <= style.width => {
+                    line.push(cell("   ", Tone::Normal));
+                    line.extend(item);
+                }
+                _ => lines.push(item),
+            }
+        }
+        lines
             .iter()
-            .any(|c| c.id.is_crate() && c.kind == k.id)
-        {
-            continue;
-        }
-        let g = if style.ascii { &k.ascii } else { &k.glyph };
-        let item: Line = vec![
-            cell(&format!("{g} "), Tone::Normal),
-            cell(&k.label, Tone::Bright),
-            cell(&format!(", {}", k.meaning), Tone::Muted),
-        ];
-        if !cur.is_empty() && line_len(&cur) + 3 + line_len(&item) > style.width {
-            legend.push(std::mem::take(&mut cur));
-        }
-        if !cur.is_empty() {
-            cur.push(cell("   ", Tone::Normal));
-        }
-        cur.extend(item);
+            .map(|line| paint_line(style, line, 0) + "\n")
+            .collect()
     }
-    legend.extend((!cur.is_empty()).then_some(cur));
-    for line in &legend {
-        out.push_str(&paint_line(style, line, 0));
-        out.push('\n');
+
+    fn totals(&self) -> String {
+        let t = totals(self.graph);
+        let by_depth = t.crates - t.on_layers;
+        footer(
+            self.grid.style,
+            &[
+                ("CRATES", t.crates.to_string(), Tone::Bright),
+                ("ON LAYERS", t.on_layers.to_string(), Tone::Bright),
+                ("BY DEPTH", by_depth.to_string(), attention(by_depth as u64)),
+                (
+                    "VIOLATIONS",
+                    t.violations.to_string(),
+                    violation_tone(t.violations),
+                ),
+            ],
+        )
     }
-    out.push('\n');
-    out.push_str(&style.paint(Tone::Muted, "next  agora show <crate>"));
-    out.push_str("\n\n");
-    out.push_str(&footer(
-        style,
-        &[
-            ("CRATES", t.crates.to_string(), Tone::Bright),
-            ("ON LAYERS", t.on_layers.to_string(), Tone::Bright),
-            (
-                "BY DEPTH",
-                (t.crates - t.on_layers).to_string(),
-                attention((t.crates - t.on_layers) as u64),
-            ),
-            (
-                "VIOLATIONS",
-                t.violations.to_string(),
-                violation_tone(t.violations),
-            ),
-        ],
-    ));
-    // Padding leaves spaces at line ends; drop them.
-    let mut trimmed: Vec<&str> = out.lines().map(str::trim_end).collect();
-    trimmed.push("");
-    trimmed.join("\n")
 }
 
 #[cfg(test)]

@@ -343,34 +343,57 @@ impl Picture<'_> {
     /// The view as SVG: floors and walls behind everything, then floor by floor its uses and its
     /// blocks, far first; strip names and the cube's edges on top.
     fn svg(&self) -> String {
-        let Picture {
-            graph,
-            vocab,
-            cube,
-            nodes,
-            layout,
-            proj,
-            ..
-        } = self;
-        let view = proj.view;
-        let at = |x: f64, y: f64, z: f64| proj.at(x, y, z);
-        let blocks = &layout.blocks;
+        let blocks = &self.layout.blocks;
         let chars: Vec<usize> = self.labels.iter().map(|l| l.chars().count()).collect();
-        let names = proj.names(blocks, &chars);
-        let gap = floor_gap();
-        let strips = layout.strips.len();
-        let walls = &layout.walls;
+        let names = self.proj.names(blocks, &chars);
+        let calls = self.proj.callouts(blocks);
+        let uses = self.uses();
+        let order = self.proj.draw_order(blocks);
 
-        // Uses between two crates on the floors, each once.
-        let index: BTreeMap<&agora_model::NodeId, usize> = cube
-            .parts
-            .iter()
-            .enumerate()
-            .map(|(i, p)| (&p.id, i))
-            .collect();
+        let mut out = self.head(&calls);
+        self.floors(&mut out);
+        for l in 0..FLOORS {
+            if self.proj.view != View::Top {
+                self.layer_name(&mut out, l);
+            }
+            // Uses whose lower end stands on this floor.
+            for &(a, b) in &uses {
+                if blocks[a].floor.min(blocks[b].floor) == l {
+                    self.use_line(&mut out, a, b);
+                }
+            }
+            for &i in order.iter().filter(|&&i| blocks[i].floor == l) {
+                self.block(&mut out, i, &names[i]);
+            }
+        }
+        // A side view looks along the strips.
+        if self.proj.view != View::Side {
+            self.strip_names(&mut out);
+        }
+        self.edges(&mut out);
+        self.callouts(&mut out, &calls);
+        out.push_str("</svg>\n");
+        out
+    }
+
+    fn at(&self, x: f64, y: f64, z: f64) -> (f64, f64) {
+        self.proj.at(x, y, z)
+    }
+
+    /// What the names inside this picture start with, so that several pictures share a page.
+    fn id(&self) -> String {
+        let view = self.proj.view.id();
+        format!("s-{}-{}-{view}", self.size.id(), self.group.id())
+    }
+
+    /// Uses between two crates on the floors, each once.
+    fn uses(&self) -> Vec<(usize, usize)> {
+        let parts = || self.cube.parts.iter().enumerate();
+        let index: BTreeMap<&agora_model::NodeId, usize> =
+            parts().map(|(i, p)| (&p.id, i)).collect();
         let mut uses: Vec<(usize, usize)> = Vec::new();
-        for (a, p) in cube.parts.iter().enumerate() {
-            for id in graph.uses(&p.id) {
+        for (a, p) in parts() {
+            for id in self.graph.uses(&p.id) {
                 if let Some(&b) = index.get(id)
                     && b != a
                 {
@@ -380,15 +403,18 @@ impl Picture<'_> {
         }
         uses.sort_unstable();
         uses.dedup();
+        uses
+    }
 
-        // The page box with the callouts, the strips' names and the section box's corners: what a
-        // script needs to cut and refit the picture without projecting anything itself.
-        let id = format!("s-{}-{}-{}", self.size.id(), self.group.id(), view.id());
-        let calls = proj.callouts(blocks);
-        let [bx, by, bw, bh] = proj.cube_box();
-        let [cx, cy, cw, ch] = proj.callout_box(&calls);
-        let grid: Vec<String> = proj
-            .section_grid(walls, gap)
+    /// The page box with the callouts, the strips' names and the section box's corners: what a
+    /// script needs to cut and refit the picture without projecting anything itself.
+    fn head(&self, calls: &[Callout]) -> String {
+        let (id, strips) = (self.id(), &self.layout.strips);
+        let [bx, by, bw, bh] = self.proj.cube_box();
+        let [cx, cy, cw, ch] = self.proj.callout_box(calls);
+        let grid: Vec<String> = self
+            .proj
+            .section_grid(&self.layout.walls, floor_gap())
             .iter()
             .map(|(x, y)| format!("{x:.1},{y:.1}"))
             .collect();
@@ -396,151 +422,127 @@ impl Picture<'_> {
             Group::Repo => "repository",
             Group::Role => "role",
         };
-        let mut out = format!(
-            "<svg id=\"{id}\" class=\"cube v-{v}\" viewBox=\"{bx:.0} {by:.0} {bw:.0} {bh:.0}\" data-vb=\"{cx:.0} {cy:.0} {cw:.0} {ch:.0}\" data-n=\"{strips}\" data-names=\"{}\" data-grid=\"{}\" role=\"img\" aria-labelledby=\"{id}-title\">\n\
+        format!(
+            "<svg id=\"{id}\" class=\"cube v-{v}\" viewBox=\"{bx:.0} {by:.0} {bw:.0} {bh:.0}\" data-vb=\"{cx:.0} {cy:.0} {cw:.0} {ch:.0}\" data-n=\"{}\" data-names=\"{}\" data-grid=\"{}\" role=\"img\" aria-labelledby=\"{id}-title\">\n\
 <title id=\"{id}-title\">Every crate on a layer as a block on its floor, one strip per {per}; the {v} view</title>\n\
 <defs><marker id=\"{id}-up\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"head\"/></marker></defs>\n",
-            esc(&layout.strips.join("|")),
+            strips.len(),
+            esc(&strips.join("|")),
             grid.join(" "),
-            v = view.id()
-        );
+            v = self.proj.view.id()
+        )
+    }
 
-        // Floors and walls first, so no floor veils the blocks below it.
+    /// Floors and the walls between the strips, before the blocks, so no floor veils those below it.
+    fn floors(&self, out: &mut String) {
+        let (walls, strips, gap) = (&self.layout.walls, self.layout.strips.len(), floor_gap());
         for l in 0..FLOORS {
             let z = f64::from(l) * gap;
             for d in 0..strips {
                 let (x0, x1) = (walls[d], walls[d + 1]);
+                let floor = [(x0, 0.0), (x1, 0.0), (x1, SIDE), (x0, SIDE)];
                 poly(
-                    &mut out,
-                    &[
-                        at(x0, 0.0, z),
-                        at(x1, 0.0, z),
-                        at(x1, SIDE, z),
-                        at(x0, SIDE, z),
-                    ],
+                    out,
+                    &floor.map(|(x, y)| self.at(x, y, z)),
                     &format!("class=\"pl\" data-l=\"{l}\" data-d=\"{d}\""),
                 );
             }
             for (k, &x) in walls.iter().enumerate().take(strips).skip(1) {
+                let wall = [(0.0, z), (SIDE, z), (SIDE, z + gap), (0.0, z + gap)];
                 poly(
-                    &mut out,
-                    &[
-                        at(x, 0.0, z),
-                        at(x, SIDE, z),
-                        at(x, SIDE, z + gap),
-                        at(x, 0.0, z + gap),
-                    ],
+                    out,
+                    &wall.map(|(y, z)| self.at(x, y, z)),
                     &format!("class=\"vp\" data-l=\"{l}\" data-b=\"{k}\""),
                 );
             }
         }
         out.push('\n');
+    }
 
-        let order = proj.draw_order(blocks);
-        for l in 0..FLOORS {
-            let z = f64::from(l) * gap;
-            if view != View::Top {
-                let (lx, ly) = at(0.0, SIDE, z);
-                let name = vocab.layer(l).map_or("", |d| d.name.as_str());
-                let _ = writeln!(
-                    out,
-                    "<text x=\"{:.1}\" y=\"{:.1}\" class=\"layer\" text-anchor=\"end\" data-l=\"{l}\">L{l}<title>L{l} {}</title></text>",
-                    lx - 8.0,
-                    ly + 4.0,
-                    esc(name)
-                );
-            }
-            // Uses whose lower end stands on this floor.
-            for &(a, b) in &uses {
-                let (pa, pb) = (&blocks[a], &blocks[b]);
-                if pa.floor.min(pb.floor) != l {
-                    continue;
-                }
-                let (x1, y1) = at(pa.x + pa.side / 2.0, pa.y + pa.side / 2.0, pa.z);
-                let (x2, y2) = at(pb.x + pb.side / 2.0, pb.y + pb.side / 2.0, pb.z + pb.height);
-                let up = pb.floor > pa.floor;
-                let (mx, my) = (
-                    (x1 + x2) / 2.0 + if up { 50.0 } else { -24.0 },
-                    (y1 + y2) / 2.0,
-                );
-                let (class, end, why) = if up {
-                    (
-                        "up",
-                        format!(" marker-end=\"url(#{id}-up)\""),
-                        ", a higher layer",
-                    )
-                } else {
-                    ("u", String::new(), "")
-                };
-                let gh = if self.ghost[a] || self.ghost[b] {
-                    " gh"
-                } else {
-                    ""
-                };
-                let _ = writeln!(
-                    out,
-                    "<path d=\"M{x1:.1},{y1:.1} Q{mx:.1},{my:.1} {x2:.1},{y2:.1}\" class=\"{class} i{a}{gh}\" data-a=\"{a}\" data-b=\"{b}\" data-l=\"{}\" data-d=\"{}\" data-l2=\"{}\" data-d2=\"{}\"{end}><title>{} uses {}{why}</title></path>",
-                    pa.floor,
-                    pa.strip,
-                    pb.floor,
-                    pb.strip,
-                    esc(&nodes[a].name),
-                    esc(&nodes[b].name)
-                );
-            }
-            for &i in order.iter().filter(|&&i| blocks[i].floor == l) {
-                self.block(&mut out, i, &names[i]);
-            }
-        }
+    fn layer_name(&self, out: &mut String, l: u8) {
+        let (x, y) = self.at(0.0, SIDE, f64::from(l) * floor_gap());
+        let name = self.vocab.layer(l).map_or("", |d| d.name.as_str());
+        let _ = writeln!(
+            out,
+            "<text x=\"{:.1}\" y=\"{:.1}\" class=\"layer\" text-anchor=\"end\" data-l=\"{l}\">L{l}<title>L{l} {}</title></text>",
+            x - 8.0,
+            y + 4.0,
+            esc(name)
+        );
+    }
 
-        // Strip names above the cube's back edge, each from the zoom where it clears the others;
-        // a side view looks along them.
-        if view != View::Side {
-            let middles: Vec<(f64, f64)> = walls
-                .windows(2)
-                .map(|w| at((w[0] + w[1]) / 2.0, 0.0, SIDE))
-                .collect();
-            let chars: Vec<usize> = layout.strips.iter().map(|s| s.chars().count()).collect();
-            let zooms = strip_zooms(&middles, &chars);
-            for (k, name) in layout.strips.iter().enumerate() {
-                let ((tx, ty), zoom) = (middles[k], zooms[k]);
-                let named = if zoom <= STILL_ZOOM { " named" } else { "" };
-                let _ = writeln!(
-                    out,
-                    "<text x=\"{tx:.1}\" y=\"{:.1}\" class=\"dist{named}\" data-z=\"{zoom:.2}\" style=\"--series:var(--repo{})\" data-d=\"{k}\">{}</text>",
-                    ty - 8.0,
-                    slot(name, cube.repos.iter().map(String::as_str)),
-                    esc(name)
-                );
-            }
+    /// The line from a part to one that it uses; an arrow marks a use of a higher layer.
+    fn use_line(&self, out: &mut String, a: usize, b: usize) {
+        let (pa, pb) = (&self.layout.blocks[a], &self.layout.blocks[b]);
+        let (x1, y1) = self.at(pa.x + pa.side / 2.0, pa.y + pa.side / 2.0, pa.z);
+        let (x2, y2) = self.at(pb.x + pb.side / 2.0, pb.y + pb.side / 2.0, pb.z + pb.height);
+        let (class, bend, end, why) = if pb.floor > pa.floor {
+            let end = format!(" marker-end=\"url(#{}-up)\"", self.id());
+            ("up", 50.0, end, ", a higher layer")
+        } else {
+            ("u", -24.0, String::new(), "")
+        };
+        let (mx, my) = ((x1 + x2) / 2.0 + bend, (y1 + y2) / 2.0);
+        let gh = if self.ghost[a] || self.ghost[b] {
+            " gh"
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            out,
+            "<path d=\"M{x1:.1},{y1:.1} Q{mx:.1},{my:.1} {x2:.1},{y2:.1}\" class=\"{class} i{a}{gh}\" data-a=\"{a}\" data-b=\"{b}\" data-l=\"{}\" data-d=\"{}\" data-l2=\"{}\" data-d2=\"{}\"{end}><title>{} uses {}{why}</title></path>",
+            pa.floor,
+            pa.strip,
+            pb.floor,
+            pb.strip,
+            esc(&self.nodes[a].name),
+            esc(&self.nodes[b].name)
+        );
+    }
+
+    /// Strip names above the cube's back edge, each from the zoom where it clears the others.
+    fn strip_names(&self, out: &mut String) {
+        let strips = &self.layout.strips;
+        let middles: Vec<(f64, f64)> = self
+            .layout
+            .walls
+            .windows(2)
+            .map(|w| self.at((w[0] + w[1]) / 2.0, 0.0, SIDE))
+            .collect();
+        let chars: Vec<usize> = strips.iter().map(|s| s.chars().count()).collect();
+        let zooms = strip_zooms(&middles, &chars);
+        for (k, name) in strips.iter().enumerate() {
+            let ((tx, ty), zoom) = (middles[k], zooms[k]);
+            let named = if zoom <= STILL_ZOOM { " named" } else { "" };
+            let _ = writeln!(
+                out,
+                "<text x=\"{tx:.1}\" y=\"{:.1}\" class=\"dist{named}\" data-z=\"{zoom:.2}\" style=\"--series:var(--repo{})\" data-d=\"{k}\">{}</text>",
+                ty - 8.0,
+                slot(name, self.cube.repos.iter().map(String::as_str)),
+                esc(name)
+            );
         }
-        // The cube's outline alone: the six edges that meet neither the far corner nor the near
-        // one, so no line of it crosses what stands inside.
-        for (a, b) in [
-            ((1, 0, 0), (1, 1, 0)),
-            ((0, 1, 0), (1, 1, 0)),
-            ((1, 0, 0), (1, 0, 1)),
-            ((0, 1, 0), (0, 1, 1)),
-            ((0, 0, 1), (1, 0, 1)),
-            ((0, 0, 1), (0, 1, 1)),
-        ] {
-            let corner = |(x, y, z): (u8, u8, u8)| {
-                at(
-                    f64::from(x) * SIDE,
-                    f64::from(y) * SIDE,
-                    f64::from(z) * SIDE,
-                )
-            };
-            let ((x1, y1), (x2, y2)) = (corner(a), corner(b));
+    }
+
+    /// The cube's outline alone: the six edges that meet neither the far corner nor the near
+    /// one, so no line of it crosses what stands inside.
+    fn edges(&self, out: &mut String) {
+        const EDGES: [[(f64, f64, f64); 2]; 6] = [
+            [(1.0, 0.0, 0.0), (1.0, 1.0, 0.0)],
+            [(0.0, 1.0, 0.0), (1.0, 1.0, 0.0)],
+            [(1.0, 0.0, 0.0), (1.0, 0.0, 1.0)],
+            [(0.0, 1.0, 0.0), (0.0, 1.0, 1.0)],
+            [(0.0, 0.0, 1.0), (1.0, 0.0, 1.0)],
+            [(0.0, 0.0, 1.0), (0.0, 1.0, 1.0)],
+        ];
+        for edge in EDGES {
+            let [(x1, y1), (x2, y2)] = edge.map(|(x, y, z)| self.at(x * SIDE, y * SIDE, z * SIDE));
             let _ = write!(
                 out,
                 "<line x1=\"{x1:.1}\" y1=\"{y1:.1}\" x2=\"{x2:.1}\" y2=\"{y2:.1}\" class=\"edge\"/>"
             );
         }
         out.push('\n');
-        self.callouts(&mut out, &calls);
-        out.push_str("</svg>\n");
-        out
     }
 
     /// Every block's name beside the cube, joined to it by a leader; the local page adds its
