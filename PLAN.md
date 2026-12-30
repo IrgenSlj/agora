@@ -52,11 +52,9 @@ Take the first open step in a lane and read only the section it links. Solo use 
 one workspace, no agent records, no service. Contracts: [factory](docs/factory.md),
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
-**Running.** The hook trial, 12-22 to 12-29: sessions here, in Confustudio and in Ludwig, and in
-JuneAI since 12-23, start with `agora diff` and `agora brief REPO --advance`, then report whether
-the brief helped. By 12-23 the hook had run 13 times and always had something to say, while
-the three products' sessions had typed an Agora command 3 times. What reaches an agent is the
-brief, so better words there come before new commands for agents.
+**Settled.** The hook trial of 2026-12-22 to 12-29 is over: sessions keep starting with `agora diff`
+and `agora brief REPO --advance` (owner, 2026-12-30). What reaches an agent is the brief, so better
+words there come before new commands for agents.
 
 ### Engine lane, in order
 
@@ -96,8 +94,8 @@ Grouped by whom it serves. Each starts when a step needs it; the written contrac
 `docs/factory.md`.
 
 **The agents that build**
-- **E39. Readers and notes** (gear 2): a position per reader and notes for the next one. The hook
-  trial decides whether it comes first.
+- **E39. Readers and notes** (gear 2): a position per reader and notes for the next one. It starts when
+  two sessions on one repository need it.
 - **E29. Inbox** (gear 1): tasks and decisions from explicit events; no stale approvals.
 - **E16. Experiments** (gear 1): a change to how agents work is a commit to the rules file;
   Agora compares the periods before and after on one metric (tokens per green step, red pushes,
