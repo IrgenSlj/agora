@@ -21,7 +21,6 @@
 
 mod error;
 mod number;
-mod object;
 mod read;
 mod typed;
 mod value;
@@ -29,8 +28,7 @@ mod write;
 
 pub use error::{Error, ErrorKind};
 pub use number::Number;
-pub use object::Object;
 pub use read::{MAX_DEPTH, parse, parse_bytes};
 pub use typed::{FromJson, FromJsonError, ObjectReader, ToJson, obj};
-pub use value::Value;
+pub use value::{Object, Value};
 pub use write::{to_canonical, to_string, to_string_pretty};

@@ -1,6 +1,6 @@
 //! The stack as one inline SVG: layers down, one column per repository.
 
-use crate::risers::{self, LANE};
+use crate::risers::{self, GAP, LANE, Spot};
 use crate::text::{esc, shorten, slot_in, wrap};
 use agora_graph::Graph;
 use agora_layout::StackLayout;
@@ -8,21 +8,12 @@ use agora_model::{NodeId, Vocab};
 use std::collections::BTreeMap;
 
 const BOX_H: usize = 22;
-pub(crate) const GAP: usize = 6;
 const PAD: usize = 8;
 const LABEL_W: usize = 150;
 const COL_GAP: usize = 14;
 const HEAD_H: usize = 44;
 const MAX_CHARS: usize = 26;
 const EMPTY_H: usize = 30;
-
-/// Where a crate's box sits.
-#[derive(Clone, Copy)]
-pub(crate) struct Spot {
-    pub(crate) x: usize,
-    pub(crate) y: usize,
-    pub(crate) w: usize,
-}
 
 /// One layer, top first, or the row of crates that need a plate.
 pub(crate) struct Band {

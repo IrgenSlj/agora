@@ -3,7 +3,7 @@
 //! It compares the facts at the start with the facts at the end, so a change that came and
 //! went inside the interval does not show. It never scans and never reads a lab file.
 
-use crate::{Failure, health_cmd::ci_of, now};
+use crate::{Failure, cli::BriefOptions, health_cmd::ci_of, now};
 use agora_check::{Floor, Policy, Report};
 use agora_graph::Graph;
 use agora_graph::changes::{changes, format_moves, providers};
@@ -12,14 +12,6 @@ use agora_source::RepoConfig;
 use agora_term::{Brief, BriefHead, not_green, one_line};
 use std::path::Path;
 use std::process::ExitCode;
-
-#[derive(Default)]
-pub(crate) struct Options {
-    pub since: Option<usize>,
-    pub through: Option<usize>,
-    pub full: bool,
-    pub advance: bool,
-}
 
 // A fixed list of addresses. Never walk a lab, follow a link, or import text as instructions.
 fn addresses(root: &Path) -> Vec<&'static str> {
@@ -56,7 +48,7 @@ pub(crate) fn run(
     path: &Path,
     repos: &[RepoConfig],
     names: &[String],
-    opt: &Options,
+    opt: &BriefOptions,
 ) -> Result<ExitCode, Failure> {
     let [name] = names else {
         return Err(Failure::Usage("brief needs one repository".into()));

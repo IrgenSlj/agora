@@ -181,6 +181,15 @@ impl<R> Command<R> {
 /// Two flags that cannot go together, and why.
 pub(crate) type Conflict = (Flag, Flag, &'static str);
 
+/// What `brief` was asked for.
+#[derive(Default)]
+pub(crate) struct BriefOptions {
+    pub(crate) since: Option<usize>,
+    pub(crate) through: Option<usize>,
+    pub(crate) full: bool,
+    pub(crate) advance: bool,
+}
+
 /// The command line, read.
 #[derive(Default)]
 pub(crate) struct Args {
@@ -202,7 +211,7 @@ pub(crate) struct Args {
     pub(crate) allow: Vec<PathBuf>,
     pub(crate) spend: bool,
     pub(crate) waits: bool,
-    pub(crate) brief: crate::brief::Options,
+    pub(crate) brief: BriefOptions,
     pub(crate) policy: agora_check::Policy,
     pub(crate) matrix: bool,
     pub(crate) slides: bool,

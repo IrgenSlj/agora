@@ -1,7 +1,6 @@
 use crate::error::{Error, ErrorKind};
 use crate::number::Number;
-use crate::object::Object;
-use crate::value::Value;
+use crate::value::{Object, Value};
 
 /// The deepest nesting of arrays and objects the reader accepts.
 pub const MAX_DEPTH: usize = 128;

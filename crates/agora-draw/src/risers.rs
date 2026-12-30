@@ -2,12 +2,22 @@
 //! floors beside its crates, like a service shaft. A tap runs along the gap above each end's
 //! box; a dot marks a crate that writes the format, a ring one that reads it.
 
-use crate::stack::{GAP, Spot};
 use crate::text::esc;
 use agora_graph::Graph;
 use agora_graph::formats::declared;
 use agora_model::{EdgeKind, NodeId};
 use std::collections::BTreeMap;
+
+/// The space between two boxes.
+pub(crate) const GAP: usize = 6;
+
+/// Where a crate's box sits.
+#[derive(Clone, Copy)]
+pub(crate) struct Spot {
+    pub(crate) x: usize,
+    pub(crate) y: usize,
+    pub(crate) w: usize,
+}
 
 /// The width of one riser's lane in a column's gutter.
 pub(crate) const LANE: usize = 10;

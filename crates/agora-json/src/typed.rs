@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::number::Number;
-use crate::object::Object;
-use crate::value::Value;
+use crate::value::{Object, Value};
 
 /// Turns a Rust value into JSON.
 ///
@@ -300,6 +299,14 @@ impl ToJson for Value {
 impl FromJson for Value {
     fn from_json(v: &Value) -> Result<Self, FromJsonError> {
         Ok(v.clone())
+    }
+}
+
+impl Object {
+    /// Adds a member written with [`ToJson`]; for building objects in field order.
+    pub fn with(mut self, key: impl Into<String>, value: impl ToJson) -> Self {
+        self.insert(key, value.to_json());
+        self
     }
 }
 
