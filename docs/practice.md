@@ -52,22 +52,9 @@ the count for the rules that count, such as `test-files`), so the brief names a 
 `practice file-size fix 23→fix 21`. The counts of `agora health` are kept beside them as
 `health.RULE`, so a brief also says `health long-functions 57→58`: you made one more.
 
-## Practice command contract
-
-Each rule has a stable id, reason, check and choice of instructions. A comparison across
-five repositories found the same answers before and after the move to one rule table.
-The command layer reads files and renders answers. The checks run on the data in memory.
-Private history keeps its existing `practice.RULE` facts. No configuration change or edit to
-another repository is needed.
-
-- `agora practice [--json] [REPO...]` checks the named repositories in configuration order.
-  With no names it checks all. Both commands reject unknown names before scanning and
-  require a complete Cargo scan of the selected repositories.
-- [JSON v1](json.md#agora-practice---json-repo-v-1) includes the repository name, rule,
-  state and count. It omits free-form notes, paths and file contents.
-- `agora sweep RULE [REPO...]` prints private instructions. Neither command grants access
-  to session records or offers public output. The original `draft practice` and `draft sweep`
-  spellings remain available for text reports.
+`agora practice [--json] [REPO...]` checks the named repositories, or all, and needs a complete Cargo
+scan of them; `agora sweep RULE [REPO...]` prints private instructions. Neither has a public output, and
+the [JSON](json.md#agora-practice---json-repo-v-1) leaves out notes, paths and file contents.
 
 ## Habits
 

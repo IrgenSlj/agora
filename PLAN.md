@@ -52,9 +52,8 @@ Take the first open step in a lane and read only the section it links. Solo use 
 one workspace, no agent records, no service. Contracts: [factory](docs/factory.md),
 [presentations](docs/presentations.md), [agent roles](docs/prompts/README.md).
 
-**Settled.** The hook trial of 2026-12-22 to 12-29 is over: sessions keep starting with `agora diff`
-and `agora brief REPO --advance` (owner, 2026-12-30). What reaches an agent is the brief, so better
-words there come before new commands for agents.
+Sessions start with `agora diff` and `agora brief REPO --advance` (owner, 2026-12-30). What reaches an
+agent is the brief, so better words there come before new commands for agents.
 
 ### Engine lane, in order
 

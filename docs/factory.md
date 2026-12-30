@@ -12,50 +12,7 @@ when two sessions on one repository need it: one position per reader id, and not
 next reader. A note is text to read, never a command to run. Tests: two readers on one
 repository, a long note, a restart, and two briefs at once leaving a valid position.
 
-## E27 · Impact and dependency evidence
-
-`agora impact REPO/CRATE` answers who is affected by a change to a crate. It reads the map,
-the declarations and, for a missing crate, the newest private log entry that held it.
-
-**Gate B.** The Cargo source records one `cargo.dep` fact per path or Git declaration on its
-declaring crate. Its value has `package`, local `name`, `kind` (normal, build or dev), `optional`,
-`when` and either `path` from the repository root or normalized `git` and `pin`. It stays private.
-The graph matches Git origins. The command walks normal and build edges and adds test users
-once, at the end. No writes or builds in mapped repositories. Older entries can only explain
-declarations they recorded.
-
-[Machine output](json.md#agora-impact-repocrate---json-v-1) defines the report. Catalogue v1
-keeps the distinct bare names in `uses` and adds sorted `use_ids` in the map's
-`crate:REPO/CRATE` form, from the same public projection. No test edges or private ids.
-
-**Trial.** For ten past changes in four workspaces, read each parent snapshot in isolation.
-Use workspace membership and a separate walk of the manifests as the reference. For plain
-search, count each other member whose manifest names the package anywhere. Count a user once
-per change. The walk found all 34 direct and 17 indirect normal and build users with no false
-alarms. Search missed 14 indirect users and picked up one extra crate, a real test user.
-Neither method here measures whether a particular change breaks a build.
-
-| Ten changes | Missed checks out of 52 | Extra checks | Median ms (range) | Median text bytes (range) |
-|---|---:|---:|---:|---:|
-| Plain search | 14 | 0 | 7 (7–9) | 312 (46–663) |
-| First draft | 1 | 0 | 84 (58–126) | 347 (111–1,240) |
-| With test users | 0 | 0 | 87 (60–124) | 347 (111–1,240) |
-
-Time the whole command six times per change after warming both, alternating order. Take the
-median for each change. Input size is the text an agent would read. All samples completed.
-These single-workspace snapshots exercise path dependencies. Check Git and history in fixtures.
-
-**Tests.** Keep the diamond, cycle, build and run, removal and pinned Git cases. Add a crate
-whose tests use a normal user of the target. Include that crate in the checks and stop there.
-Development dependencies must leave the architecture map and the public catalogue unchanged.
-
-## E14 and E28 · Formats and reuse
-
-A format has its own id, version, writers and readers; it is a node on the map, not a crate.
-An unknown reader or a format with no owner is a finding. Two versions may live side by side.
-Only a format whose crates are all public reaches a public page. Built in E14
-([architecture](architecture.md#formats)); an end that is no crate, such as a person writing
-the configuration or an agent reading JSON, is `outside` and counts as an owner.
+## E28 · Reuse
 
 Reuse joins what Agora already knows: plates, `find`, `dupes` matches, licences, format owners,
 tests and users. A textual match suggests a review; it never proves two things mean the same or

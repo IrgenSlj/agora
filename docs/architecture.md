@@ -132,6 +132,13 @@ On a screen narrower than 760 pixels the stack shows one repository at a time: a
 repository, then its layers as a list, each crate a link to its card. It opens on
 the first repository that holds crates, needs no script, and print always gives the whole picture. The cube there waits for a tap before it takes the finger.
 
+### Impact
+
+`agora impact` walks normal and build uses to everyone a change reaches, and adds their test users once,
+at the end. It reads the map, each crate's private `cargo.dep` facts (one per path or Git declaration) and,
+for a crate that is gone, the newest log entry that held it. Test edges never reach the map or the
+catalogue. On ten past changes in four workspaces it found every user; a plain search missed 14 of 52.
+
 ### Presentation scope
 
 The private default and explicit `draw --local` use the local graph. Public drawings project
@@ -344,7 +351,8 @@ in `agora diff`. The graph makes a node of kind `format` and a `writes` or `read
 named crate it finds; a named crate in a scanned repository that it does not find is a gap, which
 `check` reports. A format whose crates all sit in repositories outside the scan stays off the
 map. Two versions are two nodes. `show` finds a format by id, `ID@V` or node id. The catalogue
-and public scans keep a format only when it names at least one crate and every one is public.
+and public scans keep a format only when it names at least one crate and every one is public. An end that
+is no crate, such as a person writing the configuration, is `outside`.
 The brief names a format whose other side moved (see the brief above). The stack page in `draw`
 draws each format as a riser: a thin line down the gutter after its first writer's column, with
 its `ID@V` on top. A tap runs in the gap above each end's box and ends in a mark on the box's
