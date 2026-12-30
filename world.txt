@@ -10071,6 +10071,7 @@ U 62 56
 U 62 58
 U 58 55
 U 58 56
+M 17 d74d7d55 A deck plays an MP3 of up to twenty minutes
 M 17 150e9274 Two journeys fail for their own reasons only
 M 17 8d65e4e4 A deck plays a WAV of up to twenty minutes
 M 18 228501a4 A deck finds a frame twenty minutes in
@@ -10082,7 +10083,6 @@ M 17 e00609c5 A take keeps every note, however slow the screen drname
 M 18 96902617 Two tests hold the decks' waves to what the speaker plays
 M 17 49e95bbe A browser plays the same song in 7/8, to the same frames
 M 17 babc9af3 The status card no longer counts every bar as 4/4
-M 18 8a5ae1a1 Copy, Paste and Clear say what they reach before they act
 M 34 1363f9cd Keep the table of commands as a static, as the lint asks
 M 34 5251c517 Match a loft anew with another outline, and say what can't lean before it is made
 M 34 3fce8674 Loft, Panel, and a Sweep that climbs, by hand and by call
