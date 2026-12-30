@@ -125,7 +125,8 @@ LIVE is the wait from a push to the first green run, on its commit, of a workflo
 `agora health [REPO...]` says what a careful reviewer looks at first: checks that only debug
 builds make, functions over 100 lines, public items no shipped code names, tests over 80 lines or
 ignored without a reason, broken links between tracked pages, and plan steps without a "done
-when". The rules read tracked files only and compare names, not types, so an "unused" item is a
+when". Its `code` line counts the lines that are not tests and the share of them in functions over
+100 lines; copied lines are in `agora dupes`, files over the size limit in `agora practice`. The rules read tracked files only and compare names, not types, so an "unused" item is a
 question, not a verdict. Above the rules stands the last finished CI run of each workflow on the main
 branch, by what started it, so a red run on every system shows while each push is green. `red` is a
 failure. `none` is a run that says nothing: it was stopped, by hand or at its time limit, or GitHub

@@ -80,10 +80,14 @@ pub fn render_health_json(all: &[HealthPage]) -> String {
             .with("beside", health.tests.beside)
             .with("own_file", health.tests.own_file)
             .with("folder", health.tests.folder);
+        let code = Object::new()
+            .with("lines", health.size.lines)
+            .with("in_long", health.size.in_long);
         Value::Object(
             Object::new()
                 .with("name", &page.repo)
                 .with("tests", Value::Object(tests))
+                .with("code", Value::Object(code))
                 .with("rules", lines.collect::<Vec<_>>())
                 .with("ci", ci_json(&page.ci))
                 .with("measured", measured_json(&page.measured)),

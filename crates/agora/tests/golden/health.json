@@ -8,6 +8,10 @@
         "own_file": 0,
         "folder": 0
       },
+      "code": {
+        "lines": 8,
+        "in_long": 0
+      },
       "rules": [
         {
           "rule": "debug-only",

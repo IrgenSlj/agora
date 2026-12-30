@@ -1,4 +1,5 @@
 HEALTH  fx  0 tests: 0 beside the code, 0 in files of their own, 0 in tests/
+ code  8 lines without tests, 0.0% of them in long functions
        CI: no address on GitHub
        not measured: scripts/measure.sh in Agora's checkout does it
     1  unused          public, and named nowhere else in code that ships

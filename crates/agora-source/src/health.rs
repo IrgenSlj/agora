@@ -90,6 +90,8 @@ pub struct Function {
 /// The shape of one Rust file.
 #[derive(Default)]
 pub struct Shape<'a> {
+    /// How many lines are not test code, blank lines and comments among them.
+    pub lines: u32,
     /// Each function with a body, in the order of the file.
     pub functions: Vec<Function>,
     /// Each name in code that ships, as often as it is written.
@@ -119,6 +121,7 @@ pub fn shape(text: &str, whole: bool) -> Shape<'_> {
     let mut test_until = if whole { toks.len() } else { 0 };
     let (mut marked, mut ignored) = (false, false);
     let mut shipped_lines = BTreeSet::new();
+    let mut tested = 0;
     let mut i = 0;
     while let Some(t) = toks.get(i) {
         let in_test = i < test_until;
@@ -137,6 +140,10 @@ pub fn shape(text: &str, whole: bool) -> Shape<'_> {
                     } else {
                         item_end(&toks, close + 1)
                     };
+                    // A mark inside a test item adds nothing: its lines are counted already.
+                    if let Some(last) = toks.get(end - 1).filter(|_| !in_test) {
+                        tested += last.line - t.line + 1;
+                    }
                     test_until = test_until.max(end);
                 }
                 if i >= test_until {
@@ -182,6 +189,9 @@ pub fn shape(text: &str, whole: bool) -> Shape<'_> {
             }
         }
         i += 1;
+    }
+    if !whole {
+        out.lines = (text.lines().count() as u32).saturating_sub(tested);
     }
     let public = items_of(&toks).into_iter().map(|i| (i.name, i.line));
     out.public = public.filter(|(_, l)| shipped_lines.contains(l)).collect();
@@ -246,6 +256,8 @@ mod tests {
         assert_eq!(got.names, ["used", "helper", "helper", "After"]);
         assert_eq!(got.public, [("used".into(), 1), ("After".into(), 14)]);
         assert!(shape(text, true).names.is_empty(), "all of it is a test");
+        assert_eq!(got.lines, 5, "14 lines, 9 of them the test module");
+        assert_eq!(shape(text, true).lines, 0);
     }
 
     #[test]

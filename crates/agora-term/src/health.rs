@@ -1,7 +1,7 @@
 //! The `agora health` text: a block per repository, what to look at first at the top.
 
 use crate::one_line;
-use agora_work::health::{Health, RULES};
+use agora_work::health::{Health, RULES, Size};
 use agora_work::measured::Measured;
 use agora_work::runs::{Last, Said};
 
@@ -46,6 +46,7 @@ pub fn render_health(all: &[HealthPage], full: bool, now: u64) -> String {
             t.own_file,
             t.folder
         ));
+        out.push_str(&render_size(health.size));
         out.push_str(&render_ci(&page.ci, full, now));
         out.push_str(&render_measured(&page.measured, most > FEW, now));
         let mut fine = Vec::new();
@@ -70,6 +71,13 @@ pub fn render_health(all: &[HealthPage], full: bool, now: u64) -> String {
     }
     out.push_str("\nmore: agora practice (settings), agora check (structure), agora dupes (copies), agora speed (days)\n");
     out
+}
+
+/// How much code ships, and the share of it in long functions.
+fn render_size(size: Size) -> String {
+    let share = 100.0 * size.in_long as f64 / size.lines.max(1) as f64;
+    let lines = size.lines;
+    format!(" code  {lines} lines without tests, {share:.1}% of them in long functions\n")
 }
 
 /// A line for each workflow that is not green, with the run to open, and one for the green ones:
@@ -228,6 +236,10 @@ mod tests {
         Health {
             lines: lines.collect(),
             tests: Tests::default(),
+            size: Size {
+                lines: 2000,
+                in_long: 186,
+            },
         }
     }
 
@@ -236,6 +248,8 @@ mod tests {
         let one = render_health(&[page("r", 5)], false, 0);
         assert_eq!(one.matches("src/a.rs:").count(), 3, "{one}");
         assert!(one.contains("    5  unused"), "{one}");
+        let code = "\n code  2000 lines without tests, 9.3% of them in long functions\n";
+        assert!(one.contains(code), "{one}");
         assert!(one.contains("and 2 more: --full"), "{one}");
         assert!(
             one.contains("    0  debug-only, long-functions, long-tests"),

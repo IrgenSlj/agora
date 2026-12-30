@@ -83,12 +83,23 @@ pub struct Tests {
     pub folder: usize,
 }
 
+/// The code that ships, in lines. Test code is left out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Size {
+    /// All of it, blank lines and comments among them.
+    pub lines: usize,
+    /// Those in functions over the limit of `long-functions`.
+    pub in_long: usize,
+}
+
 /// One repository's page.
 pub struct Health {
     /// One entry per rule, in [`RULES`] order.
     pub lines: Vec<Line>,
     /// Its tests, by place.
     pub tests: Tests,
+    /// Its code, and how much of it is in long functions.
+    pub size: Size,
 }
 
 /// Whether a Rust file is test code by its path, and whether it is in a `tests` folder.
@@ -113,7 +124,7 @@ pub fn assess(tree: &Tree) -> Health {
         .iter()
         .map(|page| (&*page.path, shape(&page.text, test_path(&page.path).0)))
         .collect();
-    let mut tests = Tests::default();
+    let (mut tests, mut size) = (Tests::default(), Size::default());
     let mut long: Vec<(u32, Place)> = Vec::new();
     let mut long_tests: Vec<(u32, Place)> = Vec::new();
     let (mut ignored, mut debug_only) = (Vec::new(), Vec::new());
@@ -123,6 +134,9 @@ pub fn assess(tree: &Tree) -> Health {
             line,
             what,
         };
+        size.lines += shape.lines as usize;
+        // One past the last long function: a function inside it is counted with it.
+        let mut counted = 0;
         for f in &shape.functions {
             if f.test {
                 let (own, folder) = test_path(path);
@@ -142,6 +156,10 @@ pub fn assess(tree: &Tree) -> Health {
                 long_tests.push(sized());
             } else if !f.in_test && !f.test && f.lines > LONG {
                 long.push(sized());
+                if f.line >= counted {
+                    size.in_long += f.lines as usize;
+                    counted = f.line + f.lines;
+                }
             }
             if f.ignored {
                 ignored.push(place(f.line, f.name.clone()));
@@ -172,6 +190,7 @@ pub fn assess(tree: &Tree) -> Health {
             })
             .collect(),
         tests,
+        size,
     }
 }
 
@@ -272,6 +291,26 @@ mod tests {
             ..Tests::default()
         };
         assert_eq!(health.tests, folder);
+    }
+
+    #[test]
+    fn the_code_that_ships_is_counted_and_a_line_in_two_long_functions_once() {
+        let inner = format!(
+            "    fn inner() {{\n{}    }}\n",
+            "        step();\n".repeat(118)
+        );
+        let code = format!(
+            "fn outer() {{\n{inner}}}\nfn short() {{}}\n#[cfg(test)]\nmod tests {{\n{inner}}}\n"
+        );
+        let tree = Tree {
+            rust: vec![page("src/lib.rs", &code), page("tests/a.rs", &code)],
+            ..Tree::default()
+        };
+        let size = Size {
+            lines: 123,
+            in_long: 122,
+        };
+        assert_eq!(assess(&tree).size, size);
     }
 
     #[test]
