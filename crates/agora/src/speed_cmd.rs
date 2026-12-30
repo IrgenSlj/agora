@@ -11,7 +11,7 @@ use agora_source::ci::runs;
 use agora_source::practice::workflows;
 use agora_source::sessions::{self, Timed};
 use agora_term::{SPEED_LEGEND, one_line, render_speed, render_speed_head};
-use agora_work::practice::test_workflows;
+use agora_work::practice::{deploy_workflows, test_workflows};
 use agora_work::speed::{DAYS, day, days};
 use std::process::ExitCode;
 
@@ -62,7 +62,8 @@ pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
         }
     };
     for (repo, found) in chosen.into_iter().zip(read) {
-        let tests = test_workflows(&workflows(&repo.path));
+        let files = workflows(&repo.path);
+        let tests = test_workflows(&files);
         failed |= found.is_err();
         let test = match tests.as_slice() {
             [one] => Some(one.as_str()),
@@ -77,7 +78,7 @@ pub(crate) fn run(args: &Args, s: &Setup) -> Outcome {
             Ok(runs) => (runs.as_slice(), None),
             Err(e) => (&[][..], Some(e.as_str())),
         };
-        let days = days(ci, test, &times, now);
+        let days = days(ci, test, &deploy_workflows(&files), &times, now);
         out.push_str(&render_speed(&repo.name, &tests, error, &days));
     }
     out.push_str(SPEED_LEGEND);
@@ -98,7 +99,7 @@ fn local_checks(s: &Setup) -> Result<Option<Vec<Timed>>, String> {
     if folders.is_empty() {
         return Ok(None);
     }
-    sessions::scan_checks(&folders, &s.config.repos)
+    sessions::scan_checks(&folders, &s.config.repos, &s.config.checks)
         .map(Some)
         .map_err(|e| e.to_string())
 }

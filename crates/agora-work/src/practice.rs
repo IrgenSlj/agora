@@ -7,8 +7,8 @@ pub use agora_source::practice::Files;
 
 mod ci;
 mod features;
-pub use ci::test_workflows;
 use ci::{ci_advice, ci_cancel, ci_deploy_path, ci_pins};
+pub use ci::{deploy_workflows, test_workflows};
 use features::feature_split;
 
 /// A sweep either runs the usual checks, measures a build change, or also verifies

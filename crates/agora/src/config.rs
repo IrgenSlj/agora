@@ -4,6 +4,7 @@ use crate::formats::{self, Format};
 use agora_model::agora_json::{self, FromJson, FromJsonError, Value, obj};
 use agora_model::{Fact, Vocab, now_rfc3339};
 use agora_source::RepoConfig;
+use agora_source::sessions::Gate;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -23,6 +24,8 @@ pub struct Config {
     pub public: Vec<String>,
     /// Folders of agent session records; read only once the user grants each.
     pub sessions: Vec<PathBuf>,
+    /// The command that checks a repository, where the configuration names one.
+    pub checks: Vec<Gate>,
 }
 
 /// A crate's place on the layers, given by the user.
@@ -79,6 +82,7 @@ struct Entry {
     public: bool,
     repository: Option<String>,
     private: Vec<String>,
+    check: Option<String>,
 }
 
 impl FromJson for File {
@@ -196,9 +200,14 @@ impl FromJson for Entry {
                     .in_key("repository"),
             );
         }
+        let check = o.opt::<String>("check")?;
+        if check.as_ref().is_some_and(|c| c.trim().is_empty()) {
+            return Err(FromJsonError::new("expected a command's first words").in_key("check"));
+        }
         Ok(Entry {
             private,
             repository,
+            check,
             name: o.req("name")?,
             path: o.req("path")?,
             public: o.opt::<bool>("public")?.unwrap_or(false),
@@ -244,6 +253,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
             font: None,
             public: Vec::new(),
             sessions: Vec::new(),
+            checks: Vec::new(),
         });
     };
     let text = std::fs::read_to_string(path)
@@ -271,6 +281,16 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
             (e.name.clone(), paths.into_iter().collect())
         })
         .collect();
+    let checks = file
+        .repos
+        .iter()
+        .filter_map(|e| {
+            Some(Gate {
+                repo: e.name.clone(),
+                command: e.check.clone()?,
+            })
+        })
+        .collect();
     let repositories = file
         .repos
         .iter()
@@ -296,6 +316,7 @@ pub fn load(config_path: Option<&Path>, home: Option<&Path>, cwd: &Path) -> Resu
         font: file.font.map(|f| expand(&f, home)),
         public,
         sessions: file.sessions.iter().map(|f| expand(f, home)).collect(),
+        checks,
     })
 }
 
@@ -418,6 +439,19 @@ mod tests {
         let err =
             load_text(r#"{"v":1,"repos":[{"name":"a","path":"x"}],"font":3}"#).expect_err("is bad");
         assert!(err.contains("font: expected a string"), "{err}");
+    }
+
+    #[test]
+    fn a_repository_can_name_its_check() {
+        let text = r#"{"v":1,"repos":[{"name":"a","path":"x","check":"gate.sh a"},{"name":"b","path":"y"}]}"#;
+        let gate = Gate {
+            repo: "a".into(),
+            command: "gate.sh a".into(),
+        };
+        assert_eq!(load_text(text).expect("loads").checks, [gate]);
+        let text = r#"{"v":1,"repos":[{"name":"a","path":"x","check":" "}]}"#;
+        let err = load_text(text).expect_err("is bad");
+        assert!(err.contains("repos[0].check: expected a command"), "{err}");
     }
 
     #[test]

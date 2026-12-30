@@ -25,6 +25,8 @@ pub struct CiRun {
     pub started: u64,
     /// When it last changed: its end, once it has finished.
     pub updated: u64,
+    /// The commit it ran on; empty when a read did not say.
+    pub commit: String,
     /// Its number on GitHub, for `gh run view`; 0 when a read did not ask for it.
     pub id: u64,
 }
@@ -44,7 +46,7 @@ pub struct CiJob {
 pub type CiJobs = BTreeMap<u64, Vec<CiJob>>;
 
 /// What each run says of itself.
-const FIELDS: &str = "workflowName,event,status,conclusion,createdAt,startedAt,updatedAt";
+const FIELDS: &str = "workflowName,event,status,conclusion,createdAt,startedAt,updatedAt,headSha";
 
 /// The most runs one read returns; more than a week of steady pushing.
 const MOST: &str = "1000";
@@ -159,6 +161,7 @@ fn one(v: &Value) -> Result<CiRun, String> {
         // A run still queued may carry no start time yet.
         started: time("startedAt").or_else(|e| if completed { Err(e) } else { Ok(created) })?,
         updated: time("updatedAt")?,
+        commit: text("headSha").unwrap_or("").into(),
         id: v.get("databaseId").and_then(Value::as_u64).unwrap_or(0),
     })
 }
@@ -187,7 +190,7 @@ mod tests {
     #[test]
     fn a_run_list_reads_into_runs_and_a_running_one_has_no_conclusion() {
         let text = r#"[
-          {"workflowName":"check","event":"push","status":"completed","conclusion":"success","databaseId":7,
+          {"workflowName":"check","event":"push","status":"completed","conclusion":"success","databaseId":7,"headSha":"c0de",
            "createdAt":"2026-12-21T22:28:09Z","startedAt":"2026-12-21T22:28:10Z",
            "updatedAt":"2026-12-21T22:29:49Z"},
           {"workflowName":"preview","event":"push","status":"in_progress","conclusion":"",
@@ -204,6 +207,7 @@ mod tests {
                 created: 1_797_892_089,
                 started: 1_797_892_090,
                 updated: 1_797_892_189,
+                commit: "c0de".into(),
                 id: 7,
             }
         );

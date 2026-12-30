@@ -94,12 +94,12 @@ fn speed_shows_todays_checks_and_ci_and_no_row_for_a_day_with_neither() {
         [
             "SPEED  1 repository, the last 7 days in UTC".to_string(),
             "rp · test workflow check".into(),
-            "  DAY           CHECK  GREEN  RED  CI MIN  TO GREEN".into(),
-            format!("  {today}   3m 07s      1    0       2  1m 40s"),
-            format!("  {yesterday}   0m 41s      0    0       0  -"),
+            "  DAY           CHECK  GREEN  RED  CI MIN  TO GREEN     LIVE".into(),
+            format!("  {today}   3m 07s      1    0       2    1m 40s        -"),
+            format!("  {yesterday}   0m 41s      0    0       0         -        -"),
         ]
     );
-    assert_eq!(lines.len(), 7, "two days, then the legend: {lines:?}");
+    assert_eq!(lines.len(), 8, "two days, then the legend: {lines:?}");
     let asked = std::fs::read_to_string(&asked).expect("gh was asked");
     assert!(
         asked.starts_with("run list --limit 1000 --created >="),

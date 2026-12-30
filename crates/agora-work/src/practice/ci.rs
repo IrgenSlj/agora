@@ -287,7 +287,6 @@ fn awaited(text: &str) -> Vec<String> {
     Vec::new()
 }
 
-/// A workflow's own `name:`, at the top level.
 /// The names of the workflows that run the tests on a push or a pull request, as the CI
 /// reports them: the `name:`, else the file's path. Advice workflows and comments don't count.
 pub fn test_workflows(workflows: &[(String, String)]) -> Vec<String> {
@@ -305,6 +304,18 @@ pub fn test_workflows(workflows: &[(String, String)]) -> Vec<String> {
         .collect()
 }
 
+/// The names of the workflows that publish: a job of theirs has an `environment:`, where GitHub
+/// notes what is live.
+pub fn deploy_workflows(workflows: &[(String, String)]) -> Vec<String> {
+    let publishes = |l: &str| l.starts_with(' ') && l.trim_start().starts_with("environment:");
+    workflows
+        .iter()
+        .filter(|(_, text)| text.lines().any(publishes))
+        .map(|(name, text)| top_name(text).unwrap_or_else(|| format!(".github/workflows/{name}")))
+        .collect()
+}
+
+/// A workflow's own `name:`, at the top level.
 fn top_name(text: &str) -> Option<String> {
     text.lines().find_map(|l| {
         let v = l.strip_prefix("name:")?.split('#').next()?;
@@ -453,6 +464,23 @@ mod tests {
         );
         assert_eq!(ci_deploy_path(&[multi]).0, State::Unknown);
         assert_eq!(ci_deploy_path(&wf("on: [push]\n")).0, State::Unknown);
+    }
+
+    #[test]
+    fn a_deploy_workflow_has_a_job_in_an_environment() {
+        let file = |name: &str, text: &str| (name.to_string(), text.to_string());
+        let workflows = [
+            file("ci.yml", "name: CI\non: push\n# environment: none\n"),
+            file(
+                "site.yml",
+                "name: Test site\njobs:\n  deploy:\n    environment:\n      name: pages\n",
+            ),
+            file("p.yml", "jobs:\n  deploy:\n    environment: live\n"),
+        ];
+        assert_eq!(
+            deploy_workflows(&workflows),
+            ["Test site", ".github/workflows/p.yml"]
+        );
     }
 
     #[test]

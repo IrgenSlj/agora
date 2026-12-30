@@ -12,7 +12,7 @@ pub fn render_speed_head(repos: usize) -> String {
 /// What the columns mean, once under the tables.
 pub const SPEED_LEGEND: &str = "check: the middle local check, from session records · CI min: wall \
 minutes of every finished run\ngreen, red: pushes the test workflow passed or failed · to \
-green: the middle wait from a push to green\n";
+green: the middle wait from a push to green\nlive: the middle wait from a push to its published site\n";
 
 /// A repository's heading, then its table. When CI could not be read, its columns show `-`.
 pub fn render_speed(repo: &str, tests: &[String], ci_error: Option<&str>, days: &[Day]) -> String {
@@ -34,10 +34,15 @@ pub fn render_speed(repo: &str, tests: &[String], ci_error: Option<&str>, days: 
         }
         return out;
     }
-    let cells = |day: &str, check: &str, green: &str, red: &str, ci: &str, wait: &str| {
-        format!("  {day:<10}  {check:>7}  {green:>5}  {red:>3}  {ci:>6}  {wait}\n")
-    };
-    out.push_str(&cells("DAY", "CHECK", "GREEN", "RED", "CI MIN", "TO GREEN"));
+    let cells =
+        |day: &str, check: &str, green: &str, red: &str, ci: &str, wait: &str, live: &str| {
+            format!(
+                "  {day:<10}  {check:>7}  {green:>5}  {red:>3}  {ci:>6}  {wait:>8}  {live:>7}\n"
+            )
+        };
+    out.push_str(&cells(
+        "DAY", "CHECK", "GREEN", "RED", "CI MIN", "TO GREEN", "LIVE",
+    ));
     let counted = ci_error.is_none() && names.len() == 1;
     for d in days {
         let count = |n: usize| if counted { n.to_string() } else { "-".into() };
@@ -52,6 +57,7 @@ pub fn render_speed(repo: &str, tests: &[String], ci_error: Option<&str>, days: 
             &count(d.red),
             &ci,
             &minutes(d.to_green),
+            &minutes(d.live),
         ));
     }
     out
@@ -95,6 +101,7 @@ mod tests {
             green: 2,
             red: 1,
             to_green: Some(100),
+            live: Some(230),
             ..row("2026-12-21", Some(190), 515)
         };
         let older = [row("2026-12-20", Some(41), 0), row("2026-12-19", None, 60)];

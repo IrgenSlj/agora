@@ -23,10 +23,18 @@ pub struct Day {
     pub ci_seconds: u64,
     /// The middle wait from a push to its green test run, in seconds.
     pub to_green: Option<u64>,
+    /// The middle wait from a push to its published site, in seconds.
+    pub live: Option<u64>,
 }
 
 /// A day's row with the times that make its middles.
-type Building = (Day, Vec<u64>, Vec<u64>);
+#[derive(Default)]
+struct Building {
+    row: Day,
+    checks: Vec<u64>,
+    greens: Vec<u64>,
+    lives: Vec<u64>,
+}
 
 /// The row for the day of `at`, when that day is in the window.
 fn row_of<'a>(
@@ -43,22 +51,37 @@ fn row_of<'a>(
             day: d,
             ..Day::default()
         };
-        (row, Vec::new(), Vec::new())
+        Building {
+            row,
+            ..Building::default()
+        }
     }))
 }
 
 /// The days of the window with a check or a run, newest first. `checks` holds each local
-/// check's start and seconds. Without one test workflow no push is green or red.
-pub fn days(runs: &[CiRun], test: Option<&str>, checks: &[(u64, u64)], now: u64) -> Vec<Day> {
+/// check's start and seconds. Without one test workflow no push is green or red. A push is live
+/// when a workflow in `deploys` first ends green on its commit.
+pub fn days(
+    runs: &[CiRun],
+    test: Option<&str>,
+    deploys: &[String],
+    checks: &[(u64, u64)],
+    now: u64,
+) -> Vec<Day> {
     let first = day(now.saturating_sub((DAYS - 1) * 86_400));
     let mut by_day = BTreeMap::new();
     for &(at, seconds) in checks {
-        if let Some((_, _, times)) = row_of(&mut by_day, &first, at) {
-            times.push(seconds);
+        if let Some(b) = row_of(&mut by_day, &first, at) {
+            b.checks.push(seconds);
+        }
+    }
+    for (pushed, live) in published(runs, deploys) {
+        if let Some(b) = row_of(&mut by_day, &first, pushed) {
+            b.lives.push(live - pushed);
         }
     }
     for r in runs {
-        let Some((row, waits, _)) = row_of(&mut by_day, &first, r.created) else {
+        let Some(Building { row, greens, .. }) = row_of(&mut by_day, &first, r.created) else {
             continue;
         };
         if !r.conclusion.is_empty() {
@@ -70,7 +93,7 @@ pub fn days(runs: &[CiRun], test: Option<&str>, checks: &[(u64, u64)], now: u64)
         match r.conclusion.as_str() {
             "success" => {
                 row.green += 1;
-                waits.push(r.updated.saturating_sub(r.created));
+                greens.push(r.updated.saturating_sub(r.created));
             }
             "failure" | "timed_out" | "startup_failure" => row.red += 1,
             _ => {}
@@ -79,11 +102,36 @@ pub fn days(runs: &[CiRun], test: Option<&str>, checks: &[(u64, u64)], now: u64)
     by_day
         .into_values()
         .rev()
-        .map(|(mut row, waits, times)| {
-            row.to_green = middle(waits);
-            row.check = middle(times);
-            row
+        .map(|b| Day {
+            check: middle(b.checks),
+            to_green: middle(b.greens),
+            live: middle(b.lives),
+            ..b.row
         })
+        .collect()
+}
+
+/// Each commit that a push brought and a deploy published: when it was pushed, and when the first
+/// green deploy on it ended. A deploy may be started by the push or by the run it waited for.
+fn published(runs: &[CiRun], deploys: &[String]) -> Vec<(u64, u64)> {
+    let mut pushed: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut live: BTreeMap<&str, u64> = BTreeMap::new();
+    for r in runs.iter().filter(|r| !r.commit.is_empty()) {
+        let first = |map: &mut BTreeMap<_, _>, at: u64| {
+            let known = map.entry(r.commit.as_str()).or_insert(at);
+            *known = at.min(*known);
+        };
+        if r.event == "push" {
+            first(&mut pushed, r.created);
+        }
+        let started = matches!(r.event.as_str(), "push" | "workflow_run");
+        if started && r.conclusion == "success" && deploys.contains(&r.workflow) {
+            first(&mut live, r.updated);
+        }
+    }
+    live.into_iter()
+        .filter_map(|(commit, end)| Some((*pushed.get(commit)?, end)))
+        .filter(|(start, end)| start <= end)
         .collect()
 }
 
@@ -159,6 +207,7 @@ mod tests {
             ci_seconds: 515,
             // The lower middle of 100 and 185.
             to_green: Some(100),
+            live: None,
         };
         let checks_only = Day {
             day: "2026-12-20".into(),
@@ -170,13 +219,13 @@ mod tests {
             ci_seconds: 60,
             ..Day::default()
         };
-        let found = days(&fixture(), Some("check"), &checks(), now);
+        let found = days(&fixture(), Some("check"), &[], &checks(), now);
         assert_eq!(
             found,
             [today, checks_only, ci_only],
             "nothing before the 15th"
         );
-        let none = days(&fixture(), None, &[], now);
+        let none = days(&fixture(), None, &[], &[], now);
         assert_eq!(
             (
                 none[0].green,
@@ -187,5 +236,59 @@ mod tests {
             (0, 0, 515, None)
         );
         assert_eq!(none.len(), 2, "without checks the 20th has no row");
+    }
+
+    #[test]
+    fn a_push_is_live_when_the_first_green_deploy_on_its_commit_ends() {
+        let on =
+            |commit: &str, workflow: &str, event: &str, end: &str, at: &str, secs: u64| CiRun {
+                commit: commit.into(),
+                ..run(workflow, event, end, at, secs)
+            };
+        let runs = [
+            // The site waits for the check, and is published once more by hand later.
+            on("a", "check", "push", "success", "2026-12-21T10:00:00Z", 200),
+            on(
+                "a",
+                "site",
+                "workflow_run",
+                "success",
+                "2026-12-21T10:03:20Z",
+                30,
+            ),
+            on(
+                "a",
+                "site",
+                "workflow_run",
+                "success",
+                "2026-12-21T12:00:00Z",
+                30,
+            ),
+            // Red, then a run by hand: never live by its push.
+            on("b", "check", "push", "success", "2026-12-21T11:00:00Z", 100),
+            on(
+                "b",
+                "site",
+                "workflow_run",
+                "failure",
+                "2026-12-21T11:02:00Z",
+                30,
+            ),
+            on(
+                "b",
+                "site",
+                "workflow_dispatch",
+                "success",
+                "2026-12-21T11:09:00Z",
+                30,
+            ),
+            // Pushed before midnight, live after it: it counts for the day of the push.
+            on("c", "site", "push", "success", "2026-12-20T23:59:00Z", 400),
+            on("", "site", "push", "success", "2026-12-20T09:00:00Z", 5),
+        ];
+        let now = seconds("2026-12-21T23:00:00Z").unwrap();
+        let found = days(&runs, Some("check"), &["site".into()], &[], now);
+        let live: Vec<_> = found.iter().map(|d| (d.day.as_str(), d.live)).collect();
+        assert_eq!(live, [("2026-12-21", Some(230)), ("2026-12-20", Some(400))]);
     }
 }

@@ -172,6 +172,7 @@ mod tests {
             started: hour * 3600,
             updated: hour * 3600 + 60,
             id: hour,
+            ..CiRun::default()
         }
     }
 

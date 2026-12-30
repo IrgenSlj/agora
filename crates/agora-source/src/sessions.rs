@@ -12,7 +12,7 @@ mod metrics;
 use crate::RepoConfig;
 use agora_model::agora_json::{self, Value};
 pub use agora_model::seconds;
-pub use checks::{Timed, is_check};
+pub use checks::{Gate, Timed, is_check};
 pub use metrics::Context;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -176,7 +176,8 @@ pub struct Reader<'a> {
     sessions: BTreeMap<String, Acc>,
     scan: Scan,
     inspect_waits: bool,
-    time_checks: bool,
+    /// Set when checks are timed: the gates named in the configuration.
+    time_checks: Option<&'a [Gate]>,
 }
 
 /// What to do with the rest of a file.
@@ -196,7 +197,7 @@ impl<'a> Reader<'a> {
             sessions: BTreeMap::new(),
             scan: Scan::default(),
             inspect_waits: false,
-            time_checks: false,
+            time_checks: None,
         }
     }
 
@@ -232,6 +233,15 @@ impl<'a> Reader<'a> {
         };
         if !matches!(kind, "assistant" | "user" | "system") {
             *self.scan.other_types.entry(kind.to_string()).or_default() += 1;
+            if self.time_checks.is_some()
+                && kind == "queue-operation"
+                && let Some(content) = text(&record, "content")
+                && let Some(acc) =
+                    (self.sessions).get_mut(text(&record, "sessionId").unwrap_or(fallback_id))
+            {
+                let at = text(&record, "timestamp").and_then(seconds);
+                acc.checks.notices(content, at);
+            }
             return Next::More;
         }
         let id = text(&record, "sessionId")
@@ -320,7 +330,13 @@ fn text<'v>(v: &'v Value, key: &str) -> Option<&'v str> {
 }
 
 /// Takes the names and counts from one record of a read type.
-fn take(acc: &mut Acc, kind: &str, record: &Value, inspect_waits: bool, time_checks: bool) {
+fn take(
+    acc: &mut Acc,
+    kind: &str,
+    record: &Value,
+    inspect_waits: bool,
+    time_checks: Option<&[Gate]>,
+) {
     let at = text(record, "timestamp").and_then(seconds);
     if let Some(at) = at {
         acc.stamps.push(at);
@@ -361,7 +377,7 @@ fn take_reply(
     record: &Value,
     message: Option<&Value>,
     helper: bool,
-    (inspect_waits, time_checks): (bool, bool),
+    (inspect_waits, time_checks): (bool, Option<&[Gate]>),
     at: Option<u64>,
 ) {
     let Some(message) = message else { return };
@@ -374,8 +390,8 @@ fn take_reply(
             acc.tool_output
                 .register(text(record, "agentId").unwrap_or(""), b, &name);
             watch_tool(acc, record, &name, b.get("input"), inspect_waits);
-            if time_checks && name == "Bash" {
-                acc.checks.call(b, &acc.here, at);
+            if let Some(gates) = time_checks.filter(|_| name == "Bash") {
+                acc.checks.call(b, &acc.here, at, gates);
             }
             if name == "Skill" {
                 let skill = b.get("input").and_then(|i| text(i, "skill")).unwrap_or("?");
@@ -533,9 +549,13 @@ pub fn scan_with_waits(
 
 /// The local checks in the session files, by repository and time. Command text is read for
 /// this alone, on the caller's request for one run.
-pub fn scan_checks(folders: &[PathBuf], repos: &[RepoConfig]) -> Result<Vec<Timed>, SessionError> {
+pub fn scan_checks(
+    folders: &[PathBuf],
+    repos: &[RepoConfig],
+    gates: &[Gate],
+) -> Result<Vec<Timed>, SessionError> {
     let mut reader = Reader::new(repos);
-    reader.time_checks = true;
+    reader.time_checks = Some(gates);
     Ok(read_folders(reader, folders)?.checks)
 }
 

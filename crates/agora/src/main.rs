@@ -90,8 +90,8 @@ commands:
   speed [<repo>...]
                    checks and CI per day for the last 7 days: the middle local
                    check from granted session folders, pushes the test
-                   workflow passed or failed, CI minutes, the wait to green;
-                   reads the network through gh
+                   workflow passed or failed, CI minutes, the wait to green
+                   and to the published site; reads the network through gh
   touched [--base REV] [<repo>...]
                    the tests and goldens a change edits or removes, against
                    REV (default HEAD, the working tree against the last commit)

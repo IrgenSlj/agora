@@ -115,6 +115,13 @@ Only enable this for workspaces whose full inventory may be shared.
   "font": "~/fonts/YourFont.woff2" }
 ```
 
+`agora speed` finds a repository's local check in the session records you grant: `cargo xtask check`,
+or `cargo clippy` and `cargo test` in one call. When one script checks everything, name its first
+words in that repository's entry: `"check": "gate.sh alpha"`. It then counts for `alpha` from any
+folder, and nothing else does. A check in the background is timed to the notice of its end, any wait for its turn included.
+LIVE is the wait from a push to the first green run, on its commit, of a workflow with an
+`environment`.
+
 `agora health [REPO...]` says what a careful reviewer looks at first: checks that only debug
 builds make, functions over 100 lines, public items no shipped code names, tests over 80 lines or
 ignored without a reason, broken links between tracked pages, and plan steps without a "done

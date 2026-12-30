@@ -1,4 +1,5 @@
-//! Local check times. A shell call that runs the check is timed from the call to its result.
+//! Local check times. A shell call that runs the check is timed from the call to its result, or, in
+//! the background, to the notice of its end; so the time holds any wait for its turn.
 //! The command is matched here and never kept; the call's id stays within its session.
 
 use agora_model::agora_json::Value;
@@ -15,29 +16,68 @@ pub struct Timed {
     pub seconds: u64,
 }
 
+/// The one command that is a repository's whole check, as the configuration names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gate {
+    /// The mapped repository it checks, wherever it is called.
+    pub repo: String,
+    /// Its first words, such as `gate.sh app`; the program is named without its folder.
+    pub command: String,
+}
+
 /// One session's check calls still waiting for a result, and the checks timed so far.
 #[derive(Default)]
 pub(super) struct Checks {
     waiting: HashMap<String, (String, u64)>,
+    /// Those in the background: their result comes at once, a notice tells their end.
+    behind: HashMap<String, (String, u64)>,
     pub(super) timed: Vec<Timed>,
 }
 
 impl Checks {
-    /// Notes a shell call in `repo` when it runs the check in the foreground.
-    pub(super) fn call(&mut self, block: &Value, repo: &str, at: Option<u64>) {
+    /// Notes a shell call in `repo` when it runs the check, or a gate named for a repository.
+    pub(super) fn call(&mut self, block: &Value, repo: &str, at: Option<u64>, gates: &[Gate]) {
         let input = block.get("input");
         let field = |key: &str| input.and_then(|i| i.get(key));
-        if field("run_in_background").and_then(Value::as_bool) == Some(true) {
-            return;
-        }
-        let (Some(id), Some(at)) = (block.get("id").and_then(Value::as_str), at) else {
+        let (Some(id), Some(at), Some(command)) = (
+            block.get("id").and_then(Value::as_str),
+            at,
+            field("command").and_then(Value::as_str),
+        ) else {
             return;
         };
-        if field("command")
-            .and_then(Value::as_str)
-            .is_some_and(is_check)
-        {
-            self.waiting.insert(id.to_string(), (repo.to_string(), at));
+        let repo = match gates.iter().find(|g| starts(command, &g.command)) {
+            Some(gate) => gate.repo.as_str(),
+            // A repository that names its check has no other: a line that only quotes one is no check.
+            None if is_check(command) && gates.iter().all(|g| g.repo != repo) => repo,
+            None => return,
+        };
+        let map = match field("run_in_background").and_then(Value::as_bool) {
+            Some(true) => &mut self.behind,
+            _ => &mut self.waiting,
+        };
+        map.insert(id.to_string(), (repo.to_string(), at));
+    }
+
+    /// Times each background check that a notice says has ended by itself, green or red.
+    pub(super) fn notices(&mut self, content: &str, at: Option<u64>) {
+        let Some(end) = at else { return };
+        for notice in content.split("<task-notification>").skip(1) {
+            let field = |name: &str| {
+                let (_, rest) = notice.split_once(&format!("<{name}>"))?;
+                Some(rest.split_once("</")?.0)
+            };
+            let Some((repo, start)) = field("tool-use-id").and_then(|id| self.behind.remove(id))
+            else {
+                continue;
+            };
+            if matches!(field("status"), Some("completed" | "failed")) {
+                self.timed.push(Timed {
+                    repo,
+                    at: start,
+                    seconds: end.saturating_sub(start),
+                });
+            }
         }
     }
 
@@ -58,6 +98,21 @@ impl Checks {
             }
         }
     }
+}
+
+/// True when one of the commands in a shell line starts with the words of `gate`.
+fn starts(line: &str, gate: &str) -> bool {
+    let gate: Vec<&str> = gate.split_whitespace().collect();
+    let Some((program, rest)) = gate.split_first() else {
+        return false;
+    };
+    line.split([';', '&', '|', '(', ')', '\n']).any(|command| {
+        let mut words = command.split_whitespace();
+        words
+            .next()
+            .is_some_and(|w| w.rsplit('/').next() == Some(program))
+            && rest.iter().all(|r| words.next() == Some(r))
+    })
 }
 
 /// True when a shell command runs the check: `xtask check` without `--fast`, or both
@@ -119,6 +174,10 @@ mod tests {
     }
 
     fn read(lines: &[String], time_checks: bool) -> Scan {
+        read_with(lines, time_checks.then_some(&[]))
+    }
+
+    fn read_with(lines: &[String], time_checks: Option<&[Gate]>) -> Scan {
         let repos = vec![
             RepoConfig {
                 name: "app".into(),
@@ -198,5 +257,75 @@ mod tests {
             ]
         );
         assert_eq!(read(&lines, false).checks, []);
+    }
+
+    fn notice(ids: &[&str], status: &str, at: &str) -> String {
+        let content: String = ids
+            .iter()
+            .map(|id| {
+                format!("<task-notification>\\n<tool-use-id>{id}</tool-use-id>\\n<status>{status}</status>\\n</task-notification>")
+            })
+            .collect();
+        format!(
+            r#"{{"type":"queue-operation","operation":"enqueue","timestamp":"{at}","sessionId":"s","content":"{content}"}}"#
+        )
+    }
+
+    /// A long check runs in the background: its result comes at once and says nothing of its length.
+    #[test]
+    fn a_background_check_is_timed_to_the_notice_of_its_end() {
+        let check = |id: &str, at: &str| call(id, "/w/app", "cargo xtask check", at, true);
+        let lines = [
+            check("b1", "2026-12-16T10:00:00Z"),
+            result("b1", "2026-12-16T10:00:01Z"),
+            check("b2", "2026-12-16T10:00:10Z"),
+            check("b3", "2026-12-16T11:00:00Z"),
+            notice(&["other", "b1", "b2"], "completed", "2026-12-16T10:04:10Z"),
+            // Said again when the agent wakes: counted once.
+            notice(&["b1"], "completed", "2026-12-16T10:09:00Z"),
+            // One that was stopped has no length.
+            notice(&["b3"], "killed", "2026-12-16T11:00:30Z"),
+        ];
+        let seconds: Vec<u64> = read(&lines, true)
+            .checks
+            .iter()
+            .map(|c| c.seconds)
+            .collect();
+        assert_eq!(seconds, [250, 240]);
+    }
+
+    /// One script checks every repository, from any folder: it counts for the one it is named for.
+    #[test]
+    fn a_named_gate_counts_for_its_own_repository_wherever_it_was_called() {
+        let gate =
+            |id: &str, command: &str| call(id, "/w/app", command, "2026-12-16T10:00:00Z", false);
+        let lines = [
+            gate(
+                "g1",
+                "git checkout -q main && ~/tools/gate.sh lib /w/tree 2>&1 | tail -3",
+            ),
+            gate("g2", "pgrep -fl gate.sh lib; cat ~/tools/gate.sh lib"),
+            gate("g3", "~/tools/gate.sh library"),
+            result("g1", "2026-12-16T10:02:00Z"),
+            result("g2", "2026-12-16T10:00:02Z"),
+            result("g3", "2026-12-16T10:00:03Z"),
+        ];
+        let mut lines = lines.to_vec();
+        // `lib` names its check, so its other commands are parts of one.
+        lines.push(call(
+            "g4",
+            "/w/lib",
+            "cargo clippy && cargo test",
+            "2026-12-16T11:00:00Z",
+            false,
+        ));
+        lines.push(result("g4", "2026-12-16T11:00:05Z"));
+        let gates = [Gate {
+            repo: "lib".into(),
+            command: "gate.sh lib".into(),
+        }];
+        let checks = read_with(&lines, Some(&gates)).checks;
+        assert_eq!(checks.len(), 1, "{checks:?}");
+        assert_eq!((checks[0].repo.as_str(), checks[0].seconds), ("lib", 120));
     }
 }
