@@ -32,6 +32,10 @@
           ]
         },
         {
+          "rule": "module-loops",
+          "places": []
+        },
+        {
           "rule": "long-tests",
           "places": []
         },

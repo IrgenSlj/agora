@@ -87,6 +87,18 @@ pub struct Function {
     pub ignored: bool,
 }
 
+/// A use of something by a path from the crate's root, `crate::name`, or from the modules above,
+/// `super::name`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reach<'a> {
+    /// How many modules up the path starts; none when it starts at the root.
+    pub up: Option<usize>,
+    /// The first name after that.
+    pub name: &'a str,
+    /// Its line, counted from 1.
+    pub line: u32,
+}
+
 /// The shape of one Rust file.
 #[derive(Default)]
 pub struct Shape<'a> {
@@ -100,6 +112,53 @@ pub struct Shape<'a> {
     pub public: Vec<(String, u32)>,
     /// Lines of code that ships where something happens only in a build with debug checks.
     pub debug_only: Vec<u32>,
+    /// The paths in code that ships that start at the crate's root or in a module above.
+    pub reaches: Vec<Reach<'a>>,
+}
+
+/// The names that the path starting at `i` reaches: several when it goes on with braces.
+fn reaches<'a>(toks: &[Token<'a>], i: usize) -> Vec<Reach<'a>> {
+    let goes_on = |k: usize| punct(toks.get(k), ":") && punct(toks.get(k + 1), ":");
+    let mut up = match toks[i].text {
+        "crate" => None,
+        "super" => Some(1),
+        _ => return Vec::new(),
+    };
+    // `a::super` is no start, and `pub(in crate::a)` is no use.
+    if (i > 1 && goes_on(i - 2)) || (i > 0 && toks[i - 1].text == "in") {
+        return Vec::new();
+    }
+    let mut k = i + 1;
+    while goes_on(k) && toks.get(k + 2).is_some_and(|t| t.text == "super") {
+        up = up.map(|n| n + 1);
+        k += 3;
+    }
+    if !goes_on(k) {
+        return Vec::new();
+    }
+    let reach = |t: &Token<'a>| {
+        (t.kind == Kind::Ident).then(|| Reach {
+            up,
+            name: bare(t.text),
+            line: t.line,
+        })
+    };
+    if !punct(toks.get(k + 2), "{") {
+        return toks.get(k + 2).and_then(reach).into_iter().collect();
+    }
+    let (mut depth, mut out) = (0usize, Vec::new());
+    for (n, t) in toks.iter().enumerate().skip(k + 2) {
+        match t.text {
+            "{" => depth += 1,
+            "}" => depth -= 1,
+            _ if depth == 1 && matches!(toks[n - 1].text, "{" | ",") => out.extend(reach(t)),
+            _ => {}
+        }
+        if depth == 0 {
+            break;
+        }
+    }
+    out
 }
 
 /// The names a token of an attribute holds: a derive reads paths out of strings too.
@@ -184,6 +243,9 @@ pub fn shape(text: &str, whole: bool) -> Shape<'_> {
         }
         if !in_test {
             shipped_lines.insert(t.line);
+            if t.kind == Kind::Keyword {
+                out.reaches.extend(reaches(&toks, i));
+            }
             if t.kind == Kind::Ident {
                 out.names.push(bare(t.text));
             }
@@ -277,6 +339,30 @@ mod tests {
             assert!(got.contains(&name), "{name}");
         }
         assert!(!got.contains(&"here"), "a test's own attribute");
+    }
+
+    #[test]
+    fn paths_from_the_root_and_from_above_are_read_and_no_others() {
+        let text = "use crate::a::X;\nuse crate::{b::{Y, z}, c, D};\nuse super::e;\n\
+                    use super::super::{f, g::h};\npub(in crate::i) fn k() { crate::j::go() }\n\
+                    pub(crate) fn l(o: crate::o::P) { other::crate_name::m() }\nuse super::*;\n\
+                    #[cfg(test)]\nmod tests { use crate::n; }";
+        let shape = shape(text, false);
+        let read: Vec<_> = (shape.reaches.iter())
+            .map(|r| (r.up, r.name, r.line))
+            .collect();
+        let want = [
+            (None, "a", 1),
+            (None, "b", 2),
+            (None, "c", 2),
+            (None, "D", 2),
+            (Some(1), "e", 3),
+            (Some(2), "f", 4),
+            (Some(2), "g", 4),
+            (None, "j", 5),
+            (None, "o", 6),
+        ];
+        assert_eq!(read, want);
     }
 
     #[test]

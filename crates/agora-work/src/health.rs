@@ -5,7 +5,9 @@
 use agora_source::health::{Shape, Tree, shape};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod order;
 mod pages;
+use order::module_loops;
 use pages::{broken_links, no_done_when};
 
 /// A function with more lines hides its faults.
@@ -22,7 +24,7 @@ pub struct Rule {
 }
 
 /// Every rule, the one that has hidden the worst faults first.
-pub const RULES: [Rule; 7] = [
+pub const RULES: [Rule; 8] = [
     Rule {
         id: "debug-only",
         says: "a check only debug builds make: release builds go on without it",
@@ -34,6 +36,10 @@ pub const RULES: [Rule; 7] = [
     Rule {
         id: "unused",
         says: "public, and named nowhere else in code that ships",
+    },
+    Rule {
+        id: "module-loops",
+        says: "modules of one crate that use each other in a circle: none can be read alone",
     },
     Rule {
         id: "long-tests",
@@ -176,6 +182,7 @@ pub fn assess(tree: &Tree) -> Health {
         debug_only,
         longest_first(long),
         unused(tree, &shapes),
+        module_loops(&shapes),
         longest_first(long_tests),
         ignored,
         broken_links(tree),

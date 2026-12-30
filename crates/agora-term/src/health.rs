@@ -252,7 +252,7 @@ mod tests {
         assert!(one.contains(code), "{one}");
         assert!(one.contains("and 2 more: --full"), "{one}");
         assert!(
-            one.contains("    0  debug-only, long-functions, long-tests"),
+            one.contains("    0  debug-only, long-functions, module-loops, long-tests"),
             "{one}"
         );
         assert!(
