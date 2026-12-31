@@ -1,6 +1,6 @@
 //! The stack as one inline SVG: layers down, one column per repository.
 
-use crate::risers::{self, GAP, LANE, Spot};
+use crate::risers::{self, GAP, LANE, Riser, Spot};
 use crate::text::{esc, shorten, slot_in, wrap};
 use agora_graph::Graph;
 use agora_layout::StackLayout;
@@ -69,24 +69,30 @@ pub(crate) fn box_label(name: &str, prefix: Option<&String>) -> String {
     shorten(rest, MAX_CHARS)
 }
 
-/// The SVG for the whole stack. Every crate box links to `#card-<slug>`.
-pub fn svg(
-    graph: &Graph,
-    layout: &StackLayout,
-    vocab: &Vocab,
-    slugs: &BTreeMap<NodeId, String>,
-) -> String {
-    let bands = bands(layout, vocab);
-    let cols = layout.columns.len();
+/// Where everything on the stack stands, in pixels.
+struct Places {
+    width: usize,
+    height: usize,
+    /// The left edge of each column, and the gutter after it.
+    columns: Vec<usize>,
+    gutters: Vec<usize>,
+    /// The upper edge of each band; the first is `top`.
+    tops: Vec<usize>,
+    top: usize,
+    spots: BTreeMap<NodeId, Spot>,
+}
 
-    // Column geometry: box width from the longest label, boxes per row from the fullest cell.
+/// The width of a box in each column, from its longest label, and how many stand in a row,
+/// from its fullest cell.
+fn box_sizes(graph: &Graph, layout: &StackLayout, bands: &[Band]) -> (Vec<usize>, Vec<usize>) {
+    let cols = layout.columns.len();
     let mut box_w = vec![90usize; cols];
     let mut per_row = vec![1usize; cols];
     for c in 0..cols {
         let prefix = layout.prefixes.get(c).and_then(Option::as_ref);
         let mut longest = shorten(&layout.columns[c], MAX_CHARS).chars().count();
         let mut most = 0;
-        for band in &bands {
+        for band in bands {
             most = most.max(band.cells[c].len());
             for id in &band.cells[c] {
                 if let Some(n) = graph.node(id) {
@@ -101,14 +107,14 @@ pub fn svg(
             _ => 3,
         };
     }
-    // Formats run as risers in the gutter after their column, so the gutter widens.
-    let column_of: BTreeMap<NodeId, usize> = bands
-        .iter()
-        .flat_map(|b| b.cells.iter().enumerate())
-        .flat_map(|(c, cell)| cell.iter().map(move |id| (id.clone(), c)))
-        .collect();
-    let risers = risers::plan(graph, &column_of);
-    let lanes = risers::lanes(&risers, cols);
+    (box_w, per_row)
+}
+
+/// Give every column, band and box its place, with room for the risers.
+fn places(graph: &Graph, layout: &StackLayout, bands: &[Band], risers: &[Riser]) -> Places {
+    let cols = layout.columns.len();
+    let (box_w, per_row) = box_sizes(graph, layout, bands);
+    let lanes = risers::lanes(risers, cols);
     let col_w: Vec<usize> = (0..cols)
         .map(|c| per_row[c] * box_w[c] + (per_row[c] - 1) * GAP + 2 * PAD)
         .collect();
@@ -125,9 +131,9 @@ pub fn svg(
     // Band heights and box positions.
     let mut spots: BTreeMap<NodeId, Spot> = BTreeMap::new();
     let mut tops = Vec::new();
-    let top = HEAD_H + risers::label_room(&risers);
+    let top = HEAD_H + risers::label_room(risers);
     let mut y = top;
-    for band in &bands {
+    for band in bands {
         let label_lines = wrap(&band.name, 18).len();
         let label_h = 18 + label_lines * 12 + 6;
         let rows = (0..cols)
@@ -139,8 +145,7 @@ pub fn svg(
         } else {
             0
         };
-        let h = content_h.max(label_h).max(EMPTY_H);
-        tops.push((y, h));
+        tops.push(y);
         for c in 0..cols {
             for (i, id) in band.cells[c].iter().enumerate() {
                 let (row, col) = (i / per_row[c], i % per_row[c]);
@@ -154,9 +159,35 @@ pub fn svg(
                 );
             }
         }
-        y += h;
+        y += content_h.max(label_h).max(EMPTY_H);
     }
-    let height = y + 4;
+    Places {
+        width,
+        height: y + 4,
+        columns: col_x,
+        gutters,
+        tops,
+        top,
+        spots,
+    }
+}
+
+/// The SVG for the whole stack. Every crate box links to `#card-<slug>`.
+pub fn svg(
+    graph: &Graph,
+    layout: &StackLayout,
+    vocab: &Vocab,
+    slugs: &BTreeMap<NodeId, String>,
+) -> String {
+    let bands = bands(layout, vocab);
+    let column_of: BTreeMap<NodeId, usize> = bands
+        .iter()
+        .flat_map(|b| b.cells.iter().enumerate())
+        .flat_map(|(c, cell)| cell.iter().map(move |id| (id.clone(), c)))
+        .collect();
+    let risers = risers::plan(graph, &column_of);
+    let places = places(graph, layout, &bands, &risers);
+    let (width, height) = (places.width, places.height);
 
     let mut out = String::new();
     out.push_str(&format!(
@@ -167,12 +198,27 @@ width=\"{width}\" height=\"{height}\" role=\"img\" aria-label=\"The stack: layer
         "<defs><marker id=\"arrow\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" \
 markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/></marker></defs>\n",
     );
+    heads(&mut out, graph, layout, &places);
+    rules(&mut out, &bands, &places);
+    // Behind the boxes.
+    upward_uses(&mut out, graph, &places);
+    boxes(&mut out, graph, layout, &bands, &places, slugs);
+    out.push_str(&risers::svg(
+        &risers,
+        &places.spots,
+        &places.gutters,
+        places.top,
+    ));
+    out.push_str("</svg>\n");
+    out
+}
 
-    // Column heads.
+/// Each repository's name over its column, with what its crates' names share.
+fn heads(out: &mut String, graph: &Graph, layout: &StackLayout, places: &Places) {
     for (c, name) in layout.columns.iter().enumerate() {
         out.push_str(&format!(
             "<text x=\"{}\" y=\"18\" class=\"repo\" style=\"--series:var(--repo{})\"><title>{}</title>{}</text>\n",
-            col_x[c] + PAD, slot_in(graph, name),
+            places.columns[c] + PAD, slot_in(graph, name),
             esc(name),
             esc(&shorten(name, MAX_CHARS))
         ));
@@ -184,14 +230,17 @@ markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/>
         if let Some(note) = note {
             out.push_str(&format!(
                 "<text x=\"{}\" y=\"34\" class=\"muted small\">{}</text>\n",
-                col_x[c] + PAD,
+                places.columns[c] + PAD,
                 esc(&shorten(&note, MAX_CHARS))
             ));
         }
     }
+}
 
-    // Band rules and labels.
-    for (band, (top, _)) in bands.iter().zip(&tops) {
+/// The line over each band, and its layer's name.
+fn rules(out: &mut String, bands: &[Band], places: &Places) {
+    let width = places.width;
+    for (band, top) in bands.iter().zip(&places.tops) {
         out.push_str(&format!(
             "<line x1=\"0\" y1=\"{top}\" x2=\"{width}\" y2=\"{top}\" class=\"rule\"/>\n"
         ));
@@ -209,10 +258,12 @@ markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/>
             ));
         }
     }
+}
 
-    // Uses that depend upward, behind the boxes.
+/// The uses that depend upward.
+fn upward_uses(out: &mut String, graph: &Graph, places: &Places) {
     for (a, b) in graph.layer_violations() {
-        if let (Some(from), Some(to)) = (spots.get(&a), spots.get(&b)) {
+        if let (Some(from), Some(to)) = (places.spots.get(&a), places.spots.get(&b)) {
             let title = format!(
                 "{} uses {}",
                 graph.node(&a).map_or(a.0.clone(), |n| n.name.clone()),
@@ -229,15 +280,24 @@ markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/>
             ));
         }
     }
+}
 
-    // The boxes, in band order.
-    for band in &bands {
+/// The crates, in band order.
+fn boxes(
+    out: &mut String,
+    graph: &Graph,
+    layout: &StackLayout,
+    bands: &[Band],
+    places: &Places,
+    slugs: &BTreeMap<NodeId, String>,
+) {
+    for band in bands {
         for (c, cell) in band.cells.iter().enumerate() {
             let series = slot_in(graph, &layout.columns[c]);
             let prefix = layout.prefixes.get(c).and_then(Option::as_ref);
             for id in cell {
                 let (Some(n), Some(spot), Some(slug)) =
-                    (graph.node(id), spots.get(id), slugs.get(id))
+                    (graph.node(id), places.spots.get(id), slugs.get(id))
                 else {
                     continue;
                 };
@@ -258,7 +318,4 @@ markerHeight=\"7\" orient=\"auto\"><path d=\"M0 0 L8 4 L0 8 z\" class=\"head\"/>
             }
         }
     }
-    out.push_str(&risers::svg(&risers, &spots, &gutters, top));
-    out.push_str("</svg>\n");
-    out
 }
