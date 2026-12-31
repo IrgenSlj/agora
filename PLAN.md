@@ -184,7 +184,3 @@ Git holds each step's detail. Here only what a new step could trip over.
 - **S24, tool cards on a small model** (kept): better words, one rule and code that finds the day
   took one local model from 30 to 48 right answers of 60. The bench is a private skill now.
 - **The `stale` rule** named 8 of 65 crates, 5 of them rightly.
-- **Built, by id.** Map and screens: S1 to S10, S12, S16 to S19, S21. Log and history: E4, E9, E37, E41.
-  Checks, privacy and identity: E5, E17 to E21, E23, E26. Catalogue, items and duplicates: E6 to
-  E8. JSON: E1, E2, E10. Sessions and practice: E11 to E13, E32 to E36. Brief: E22, E44. Health page: E42a to E42c. Impact: E27.
-  Formats: E14. Command table: E31. Drawings: S15, S18.
