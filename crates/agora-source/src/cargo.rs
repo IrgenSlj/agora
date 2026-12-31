@@ -48,33 +48,7 @@ impl Cargo {
         verify_path(&root, &manifest, allow)?;
         let at = now_rfc3339();
         let repo_subject = format!("repo:{}", repo.name);
-        let absolute = std::path::absolute(&manifest).map_err(|e| SourceError::Read {
-            path: manifest.clone(),
-            message: e.to_string(),
-        })?;
-        // From the top of the disk, not from the folder: a toolchain file there may name a
-        // program to start in place of `cargo`.
-        let top = absolute.ancestors().last().unwrap_or(&absolute);
-        let of = absolute.to_string_lossy();
-        let ran = run(
-            "cargo",
-            &[
-                "metadata",
-                "--format-version",
-                "1",
-                "--no-deps",
-                "--offline",
-                "--locked",
-                "--manifest-path",
-                &of,
-            ],
-            top,
-        )?;
-        if !ran.ok {
-            return Err(failed("cargo metadata", &ran));
-        }
-        let meta = agora_json::parse(&ran.stdout).map_err(|e| SourceError::Parse(e.to_string()))?;
-        let missing = |what: &str| SourceError::Parse(format!("cargo metadata has no {what}"));
+        let meta = metadata(&manifest)?;
         let packages = field(&meta, "packages")
             .as_array()
             .ok_or_else(|| missing("packages"))?;
@@ -86,34 +60,20 @@ impl Cargo {
                 "configure the workspace root instead of a member directory".into(),
             ));
         }
-        let vocab = Vocab::builtin();
+        // Every package is checked here, before any module name or source text is read.
+        let workspace = Workspace {
+            repo: &repo.name,
+            dirs: members(packages, &root, allow)?,
+            root,
+            allow,
+            vocab: Vocab::builtin(),
+        };
 
-        // Directory of every workspace package, to tell in-workspace deps from others.
-        let mut dirs: BTreeMap<PathBuf, String> = BTreeMap::new();
-        for p in packages {
-            let name = field(p, "name")
-                .as_str()
-                .ok_or_else(|| missing("package name"))?;
-            let dir = manifest_dir(p).ok_or_else(|| missing("manifest path"))?;
-            // Check every package before collecting module names or reading source text.
-            verify_path(&root, &dir.join("Cargo.toml"), allow)?;
-            let src = dir.join("src");
-            if present(&src, std::fs::symlink_metadata(&src))?.is_some() {
-                inside(&root, &src)?;
-            }
-            for target in field(p, "targets").as_array().into_iter().flatten() {
-                let path = field(target, "src_path")
-                    .as_str()
-                    .ok_or_else(|| missing("target path"))?;
-                verify_path(&root, Path::new(path), allow)?;
-            }
-            dirs.insert(dir, name.to_string());
-        }
-
+        let count = json!(packages.len());
         let mut facts = vec![Fact::new(
             &repo_subject,
             "cargo.packages",
-            json!(packages.len()),
+            count,
             "cargo",
             &at,
         )];
@@ -122,112 +82,204 @@ impl Cargo {
                 continue;
             };
             let subject = format!("crate:{}/{name}", repo.name);
-            let mut put = |key: &str, value: Value| {
+            for (key, value) in workspace.package(p, name)? {
                 let source = if key.starts_with("rust.") {
                     "rust"
                 } else {
                     "cargo"
                 };
                 facts.push(Fact::new(&subject, key, value, source, &at));
-            };
-            put("cargo.version", field(p, "version").clone());
-            put("cargo.description", field(p, "description").clone());
-            put("cargo.license", field(p, "license").clone());
-            put("cargo.edition", field(p, "edition").clone());
-            if field(p, "rust_version").as_str().is_some() {
-                put("cargo.rust_version", field(p, "rust_version").clone());
-            }
-            let mut targets: Vec<&str> = field(p, "targets")
-                .as_array()
-                .into_iter()
-                .flatten()
-                .flat_map(|t| field(t, "kind").as_array().into_iter().flatten())
-                .filter_map(Value::as_str)
-                .filter(|k| !IGNORED_TARGETS.contains(k))
-                .collect();
-            targets.sort_unstable();
-            targets.dedup();
-            put("cargo.targets", json!(targets));
-            if let Some(modules) = modules(p, &root, allow)? {
-                put("cargo.modules", json!(modules));
-            }
-            let plate = field(field(p, "metadata"), "agora");
-            if let Some(value) = plate.get("layer") {
-                if vocab.package_layer(value).is_none() {
-                    return Err(SourceError::Parse(format!(
-                        "{name} has an invalid Agora layer"
-                    )));
-                }
-                put("cargo.layer", value.clone());
-            }
-            if let Some(value) = plate.get("kind") {
-                if value.as_str().is_none_or(|k| !vocab.is_package_kind(k)) {
-                    return Err(SourceError::Parse(format!(
-                        "{name} has an invalid Agora kind"
-                    )));
-                }
-                put("cargo.kind", value.clone());
-            }
-            let deps = field(p, "dependencies").as_array().into_iter().flatten();
-            // A development dependency can affect this package's tests. Keep its
-            // declaration without adding a use to the map or the outside count.
-            let mut mapped = Vec::new();
-            for d in deps {
-                if let Some(value) = evidence(d, &root) {
-                    put("cargo.dep", value);
-                }
-                if field(d, "kind").is_null() || field(d, "kind").as_str() == Some("build") {
-                    mapped.push(d);
-                }
-            }
-            put(
-                "cargo.third_party",
-                json!(
-                    mapped
-                        .iter()
-                        .filter(|d| !field(d, "source").is_null())
-                        .count()
-                ),
-            );
-            let dir = manifest_dir(p).unwrap_or_default();
-            let rel = dir.strip_prefix(&root).map_err(|_| outside())?;
-            let rel = if rel.as_os_str().is_empty() {
-                Path::new(".")
-            } else {
-                rel
-            };
-            put(
-                "cargo.manifest_dir",
-                json!(rel.to_string_lossy().into_owned()),
-            );
-            if let Some((items, lines)) = read_items(&dir, &root, allow)? {
-                put("rust.items", items);
-                put("rust.lines", json!(lines));
-            }
-            for d in mapped {
-                let from = field(d, "source").as_str().unwrap_or_default();
-                if let (true, Some(address), Some(dep)) = (
-                    from.starts_with("git+"),
-                    remote::address(from),
-                    field(d, "name").as_str(),
-                ) {
-                    put("cargo.uses_git", json!(format!("{address}#{dep}")));
-                }
-                let Some(path) = field(d, "path").as_str() else {
-                    continue;
-                };
-                let path = std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
-                match dirs.get(&path) {
-                    Some(dep) => put("cargo.uses", json!(format!("crate:{}/{dep}", repo.name))),
-                    None => put(
-                        "cargo.uses_path",
-                        json!(path.to_string_lossy().into_owned()),
-                    ),
-                }
             }
         }
         Ok(facts)
     }
+}
+
+fn missing(what: &str) -> SourceError {
+    SourceError::Parse(format!("cargo metadata has no {what}"))
+}
+
+/// What `cargo metadata` says of the workspace at `manifest`, without its dependencies.
+fn metadata(manifest: &Path) -> Result<Value, SourceError> {
+    let absolute = std::path::absolute(manifest).map_err(|e| SourceError::Read {
+        path: manifest.to_path_buf(),
+        message: e.to_string(),
+    })?;
+    // From the top of the disk, not from the folder: a toolchain file there may name a
+    // program to start in place of `cargo`.
+    let top = absolute.ancestors().last().unwrap_or(&absolute);
+    let of = absolute.to_string_lossy();
+    let ran = run(
+        "cargo",
+        &[
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--offline",
+            "--locked",
+            "--manifest-path",
+            &of,
+        ],
+        top,
+    )?;
+    if !ran.ok {
+        return Err(failed("cargo metadata", &ran));
+    }
+    agora_json::parse(&ran.stdout).map_err(|e| SourceError::Parse(e.to_string()))
+}
+
+/// The directory of every workspace package with its name, to tell dependencies inside the
+/// workspace from others. A package that reaches outside `root` or that `allow` excludes is
+/// an error.
+fn members(
+    packages: &[Value],
+    root: &Path,
+    allow: &dyn Fn(&Path) -> bool,
+) -> Result<BTreeMap<PathBuf, String>, SourceError> {
+    let mut dirs = BTreeMap::new();
+    for p in packages {
+        let name = field(p, "name")
+            .as_str()
+            .ok_or_else(|| missing("package name"))?;
+        let dir = manifest_dir(p).ok_or_else(|| missing("manifest path"))?;
+        verify_path(root, &dir.join("Cargo.toml"), allow)?;
+        let src = dir.join("src");
+        if present(&src, std::fs::symlink_metadata(&src))?.is_some() {
+            inside(root, &src)?;
+        }
+        for target in field(p, "targets").as_array().into_iter().flatten() {
+            let path = field(target, "src_path")
+                .as_str()
+                .ok_or_else(|| missing("target path"))?;
+            verify_path(root, Path::new(path), allow)?;
+        }
+        dirs.insert(dir, name.to_string());
+    }
+    Ok(dirs)
+}
+
+/// What is told of one package: a key and its value.
+type Told = (&'static str, Value);
+
+/// A workspace whose packages are all checked.
+struct Workspace<'a> {
+    repo: &'a str,
+    root: PathBuf,
+    /// Each package's directory and name.
+    dirs: BTreeMap<PathBuf, String>,
+    allow: &'a dyn Fn(&Path) -> bool,
+    vocab: Vocab,
+}
+
+impl Workspace<'_> {
+    /// All that is told of the package `p`, called `name`.
+    fn package(&self, p: &Value, name: &str) -> Result<Vec<Told>, SourceError> {
+        let mut told = vec![
+            ("cargo.version", field(p, "version").clone()),
+            ("cargo.description", field(p, "description").clone()),
+            ("cargo.license", field(p, "license").clone()),
+            ("cargo.edition", field(p, "edition").clone()),
+        ];
+        if field(p, "rust_version").as_str().is_some() {
+            told.push(("cargo.rust_version", field(p, "rust_version").clone()));
+        }
+        told.push(("cargo.targets", json!(targets(p))));
+        if let Some(modules) = modules(p, &self.root, self.allow)? {
+            told.push(("cargo.modules", json!(modules)));
+        }
+        self.plate(p, name, &mut told)?;
+        // A development dependency can affect this package's tests. Keep its
+        // declaration without adding a use to the map or the outside count.
+        let mut mapped = Vec::new();
+        for d in field(p, "dependencies").as_array().into_iter().flatten() {
+            if let Some(value) = evidence(d, &self.root) {
+                told.push(("cargo.dep", value));
+            }
+            if field(d, "kind").is_null() || field(d, "kind").as_str() == Some("build") {
+                mapped.push(d);
+            }
+        }
+        let third_party = mapped.iter().filter(|d| !field(d, "source").is_null());
+        told.push(("cargo.third_party", json!(third_party.count())));
+        let dir = manifest_dir(p).unwrap_or_default();
+        let rel = dir.strip_prefix(&self.root).map_err(|_| outside())?;
+        let rel = if rel.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            rel
+        };
+        let rel = rel.to_string_lossy().into_owned();
+        told.push(("cargo.manifest_dir", json!(rel)));
+        if let Some((items, lines)) = read_items(&dir, &self.root, self.allow)? {
+            told.push(("rust.items", items));
+            told.push(("rust.lines", json!(lines)));
+        }
+        for d in mapped {
+            self.uses(d, &mut told);
+        }
+        Ok(told)
+    }
+
+    /// The layer and the kind that the package says it has.
+    fn plate(&self, p: &Value, name: &str, told: &mut Vec<Told>) -> Result<(), SourceError> {
+        let plate = field(field(p, "metadata"), "agora");
+        let invalid =
+            |what: &str| SourceError::Parse(format!("{name} has an invalid Agora {what}"));
+        if let Some(value) = plate.get("layer") {
+            if self.vocab.package_layer(value).is_none() {
+                return Err(invalid("layer"));
+            }
+            told.push(("cargo.layer", value.clone()));
+        }
+        if let Some(value) = plate.get("kind") {
+            if value
+                .as_str()
+                .is_none_or(|k| !self.vocab.is_package_kind(k))
+            {
+                return Err(invalid("kind"));
+            }
+            told.push(("cargo.kind", value.clone()));
+        }
+        Ok(())
+    }
+
+    /// What the dependency `d` adds to the map: a Git address, a package of this workspace
+    /// or a folder outside it.
+    fn uses(&self, d: &Value, told: &mut Vec<Told>) {
+        let from = field(d, "source").as_str().unwrap_or_default();
+        if let (true, Some(address), Some(dep)) = (
+            from.starts_with("git+"),
+            remote::address(from),
+            field(d, "name").as_str(),
+        ) {
+            told.push(("cargo.uses_git", json!(format!("{address}#{dep}"))));
+        }
+        let Some(path) = field(d, "path").as_str() else {
+            return;
+        };
+        let path = std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
+        told.push(match self.dirs.get(&path) {
+            Some(dep) => ("cargo.uses", json!(format!("crate:{}/{dep}", self.repo))),
+            None => (
+                "cargo.uses_path",
+                json!(path.to_string_lossy().into_owned()),
+            ),
+        });
+    }
+}
+
+/// The kinds of target that `p` builds, each once and in order.
+fn targets(p: &Value) -> Vec<&str> {
+    let targets = field(p, "targets").as_array().into_iter().flatten();
+    let mut targets: Vec<&str> = targets
+        .flat_map(|t| field(t, "kind").as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .filter(|k| !IGNORED_TARGETS.contains(k))
+        .collect();
+    targets.sort_unstable();
+    targets.dedup();
+    targets
 }
 
 /// How a path or Git dependency was declared, kept apart from the edge it makes: the
