@@ -1,4 +1,6 @@
 //! An MCP server as a factory and as an opened cube: a call rides through its machines.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 pub mod draw;
 pub mod geom;
 pub mod parts;

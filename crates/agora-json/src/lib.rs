@@ -17,6 +17,7 @@
 //! - [`to_string_pretty`] writes what `JSON.stringify(v, null, 2)` writes.
 //! - Typed conversion is two traits, [`ToJson`] and [`FromJson`], with no macros.
 
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 mod error;

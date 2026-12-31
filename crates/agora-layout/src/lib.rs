@@ -1,4 +1,6 @@
 //! Layouts: the stack (parts placed by layer and repository), the cube and the matrix.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 use agora_graph::Graph;

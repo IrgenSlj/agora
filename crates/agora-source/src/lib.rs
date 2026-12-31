@@ -1,4 +1,6 @@
 //! Sources that read a repository without changing it and emit facts.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 pub mod cargo;

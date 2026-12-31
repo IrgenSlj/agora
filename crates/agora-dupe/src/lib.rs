@@ -4,6 +4,8 @@
 //! The text goes through a lexer, then every name and literal becomes one symbol,
 //! then winnowing picks a small set of fingerprints, then fingerprints are matched
 //! across files. This crate does no I/O: callers pass the text.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 mod lexer;

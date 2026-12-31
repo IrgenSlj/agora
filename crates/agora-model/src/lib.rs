@@ -1,4 +1,6 @@
 //! The parts model: nodes, edges, facts, findings and the vocabulary.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 pub use agora_json;

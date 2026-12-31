@@ -1,4 +1,6 @@
 //! The agora command.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 mod brief;

@@ -1,4 +1,6 @@
 //! Checks: rules that read the graph and emit findings.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 mod description;

@@ -1,5 +1,7 @@
 //! What every moving drawing shares: the camera, the lines of a path, and a box as its outline.
 
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
+
 mod eye;
 mod frame;
 pub use eye::{Block, Eye};

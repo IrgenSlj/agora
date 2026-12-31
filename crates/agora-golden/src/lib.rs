@@ -3,6 +3,8 @@
 //! prints a line diff of each change; it is refused when `CI` is set, so CI only compares.
 //! A dev-dependency only: it never links into the tool.
 
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
+
 use std::io::Write;
 use std::path::Path;
 

@@ -2,6 +2,8 @@
 //!
 //! The page has inline CSS and inline SVG and makes no network request. Its one script sets
 //! the colour mode (`theme.js`); links and the CSS `:target` rule do the clicking.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 mod base64;

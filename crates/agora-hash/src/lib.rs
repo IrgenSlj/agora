@@ -2,6 +2,7 @@
 //!
 //! It is used to chain log entries. It is not tuned for speed.
 
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 const K: [u32; 64] = [

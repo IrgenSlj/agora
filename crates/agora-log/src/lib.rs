@@ -5,6 +5,7 @@
 //! both lists. Opening the log replays every line and checks the chain. The log is never
 //! repaired or truncated here.
 
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 use agora_hash::{hex, sha256};

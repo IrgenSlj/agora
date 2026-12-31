@@ -1,4 +1,6 @@
 //! `stills PLANS OUT`: the pictures for the slides, one SVG file each, in the order they are shown.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 use std::path::PathBuf;
 
 /// A picture: its plan file; its drawing, story and step; how it is turned; its title and its text.

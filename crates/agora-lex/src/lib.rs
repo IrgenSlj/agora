@@ -2,6 +2,8 @@
 //!
 //! Tokens are faithful: each one keeps the exact slice of the source it came from.
 //! Comments and white space are skipped. Operators are split into single characters.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 /// What a token is.

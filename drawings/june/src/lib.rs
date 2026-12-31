@@ -1,4 +1,6 @@
 //! June as a factory: one request rides through her machines, over a cabinet that is the vault.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 pub mod draw;
 pub mod geom;
 pub mod parts;

@@ -1,4 +1,6 @@
 //! The terminal renderer: colour, box drawing, plain and ASCII modes.
+
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
 #![forbid(unsafe_code)]
 
 use agora_graph::Graph;
