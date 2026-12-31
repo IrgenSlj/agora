@@ -12,6 +12,30 @@ float hash(uint a,uint b){uint h=a*374761393u+b*668265263u;h=(h^(h>>13))*1274126
 vec4 at(int i){return texelFetch(D,ivec2(i&2047,i>>11),0);}float luma(vec3 c){return dot(c,vec3(.28,.58,.14));}
 const int RAMP[10]=int[](32,46,58,45,61,43,42,111,35,64);const int LEAF[5]=int[](37,38,42,37,64);
 vec2 screen(vec3 p){vec3 v=p-eye;float z=max(dot(v,F),.02);return vec2(dot(v,R)/z/.86*.5+.5,.5-dot(v,U)/z/(.86*aspect)*.5)*full;}
+// The letters lie on what they are written on: a wall, a roof, a road. Each dot finds its own place there, so a line of code runs to the vanishing point.
+uniform sampler2D big;uniform float lay;uniform vec4 world;uniform vec2 grid;uniform int bCell,bItem,bName,bSign;
+const float SLIM=.6,LINE=.040;
+vec3 ray(vec2 at){vec2 q=at/full*2.-1.;return F+R*(q.x*.86)+U*(q.y*.86*aspect);}
+int word(float i){int k=int(i);return int(texelFetch(text,ivec2(k&1023,k>>10),0).r*255.+.5);}
+// The ink of a letter at f within it; gx and gy say how far the next dot is. A letter too small to read becomes the tone of its line.
+float glyph(int ch,vec2 f,vec2 gx,vec2 gy){vec2 s=vec2(16.,8.);float small=max(length(gx),length(gy));if(ch<=32)return 0.;
+ float v=textureGrad(big,(vec2(ch&15,ch>>4)+clamp(f,.02,.98))/s,gx/s,gy/s).r;return mix(v,.20,smoothstep(.30,.70,small));}
+// How much larger the letters of something `away` must be to stay readable: a whole step, and the share of the next.
+vec2 steps(float away){float k=max(log2(12.*(cell.x/6.)*away*1.72/full.x/LINE)+1.,0.);return vec2(floor(k),smoothstep(.7,1.,fract(k)));}
+vec2 wall(vec4 a,bool x,bool curved,vec3 lead,vec3 d){if(curved){vec2 m=vec2(a.x+a.y,a.z+a.w)*.5,q=eye.xy-m;float r=(a.y-a.x)*.5,g=dot(d.xy,d.xy),b=dot(q,d.xy),t=(-b-sqrt(max(b*b-g*(dot(q,q)-r*r),0.)))/g;vec3 p=eye+d*t;return vec2((atan(p.x-m.x,p.y-m.y)+3.14159265)*r,p.z);}
+ if(x){vec3 p=eye+d*(((lead.x>0.?a.x:a.y)-eye.x)/d.x);return vec2(lead.x>0.?a.w-p.y:p.y-a.z,p.z);}
+ vec3 p=eye+d*(((lead.y>0.?a.z:a.w)-eye.y)/d.y);return vec2(lead.y>0.?p.x-a.x:a.y-p.x,p.z);}
+// A page of code: its text goes on from line to line, as many letters each as the wall is wide.
+float page(vec2 u,vec2 ux,vec2 uy,float wide,float high,float from,vec4 e,float seed,out float fall){vec2 s=vec2(high*SLIM,high),q=u/s;float cols=max(floor(wide/s.x),1.);vec2 c=floor(q);fall=0.;if(c.x<0.||c.x>=cols)return 0.;
+ float h=hash(uint(int(c.x)),uint(int(seed))),f=fract(time*(.08+h*.25)+h*31.)*90.-mod(c.y,90.);if(h<.16&&f>0.&&f<7.)fall=1.-f/7.;
+ return glyph(word(e.z+mod(from+c.y*cols+c.x,e.w)),q-c,(ux-u)/s,(uy-u)/s);}
+// One name, its middle at m, along x or y, its head away from you.
+float title(vec2 p,vec2 px,vec2 py,vec2 m,bool x,float high,vec2 of){vec2 r=x?vec2(1,0):vec2(0,1),up=x?vec2(0,1):vec2(-1,0);if(dot(m-eye.xy,up)<0.){r=-r;up=-up;}vec2 s=vec2(high*SLIM,-high);
+ #define ON(v) (vec2(dot((v)-m,r),dot((v)-m,up))/s+vec2(of.y*.5,.5))
+ vec2 q=ON(p);if(q.x<0.||q.x>=of.y||q.y<0.||q.y>=1.)return 0.;return glyph(word(of.x+floor(q.x)),fract(q),ON(px)-q,ON(py)-q);}
+// Dots and strokes on the ground, in squares of the world.
+float grains(vec2 p,vec2 px,vec2 py,float high,float light){vec2 s=vec2(high*SLIM,high),q=p/s;vec2 c=floor(q);float h=hash(uint(int(c.x)),uint(int(c.y))^77u);
+ return glyph(light<.08?32:h<.34?46:h<.50&&light>.2?58:h<.58&&light>.35?43:32,q-c,(px-p)/s,(py-p)/s);}
 void main(){vec2 top=vec2(gl_FragCoord.x,full.y-gl_FragCoord.y),c=floor(top/cell),f=fract(top/cell);ivec2 m=ivec2(size)-1;vec2 k=size/full;
  ivec2 p=min(ivec2(gl_FragCoord.xy*k),m);vec4 a=texelFetch(A,p,0),g=texelFetch(B,p,0),e=uintBitsToFloat(texelFetch(C,p,0));float id=e.x,mk=g.a;vec3 col=a.rgb;
  // The outline of what stands in front, one dot wide.
@@ -41,4 +65,25 @@ void main(){vec2 top=vec2(gl_FragCoord.x,full.y-gl_FragCoord.y),c=floor(top/cell
    strong=1.9;lift=.06;back=.46;float hh=hash(cx,uint(q)),fall=fract(time*(.08+hh*.25)+hh*31.)*90.-mod(c.y,90.);if(hh<.16&&fall>0.&&fall<7.){float w=1.-fall/7.;strong+=2.2*w;lift+=.16*w;}}}
  else if(q>0&&(q-1)%4>=2){float h=hash(cx,cy^uint(q));ch=light<.10?32:h<.34?46:h<.52&&light>.2?58:h<.60&&light>.35?43:32;back=.80;strong=1.7;}
  float ink=ch==32?0.:texelFetch(sheet,ivec2((ch&15)*int(cell.x)+int(f.x*cell.x),(ch>>4)*int(cell.y)+int(f.y*cell.y)),0).r;
+ 
+ if(lay>.5&&id<20000.&&(id>0.||a.a<50000.)&&mk!=6.){vec3 d=ray(gl_FragCoord.xy),dx=ray(gl_FragCoord.xy+vec2(1,0)),dy=ray(gl_FragCoord.xy+vec2(0,1));float fall=0.,f2;
+  if(q==0){if(d.z<-1e-4){vec2 p=eye.xy-d.xy*eye.z/d.z,px=eye.xy-dx.xy*eye.z/min(dx.z,-1e-5),py=eye.xy-dy.xy*eye.z/min(dy.z,-1e-5),k2=steps(a.a);float hi=LINE*exp2(k2.x);
+    ink=mix(grains(p,px,py,hi,light),grains(p,px,py,hi*2.,light),k2.y);own=mix(own,tone(mean+bl),.25);strong=1.7;back=.88;lift=.03;
+    ivec2 g2=ivec2(floor((p-world.xy)/.8));if(g2.x>=0&&g2.y>=0&&g2.x<int(grid.x)&&g2.y<int(grid.y)){vec4 l=at(bCell+(g2.y*int(grid.x)+g2.x)*3+2);
+     for(int j=0;j<int(l.z);j++){int w=int(l.y)+j;int n2=bSign+int(at(bItem+(w>>2))[w&3])*2;vec4 s=at(n2);float v=title(p,px,py,s.xy,s.w>.5,s.z,at(n2+1).xy);if(v>0.){ink=max(ink*.4,v);strong=1.5;lift=.20;}}}}}
+  else{int side=(q-1)%4,P=bPart+(q-1)/4*9;vec4 box=at(P),b=at(P+1),c2=at(P+2),mi=at(P+7),e2=at(bCrate+int(mi.x)*2+1);float X=box.y-box.x,Y=box.w-box.z;
+   if(side<2&&e2.w>0.){bool rd=int(b.z)==5&&side==0;vec2 u=wall(box,side==0,rd,d,d),ux=wall(box,side==0,rd,d,dx),uy=wall(box,side==0,rd,d,dy);float wide=rd?3.14159265*X:side==0?Y:X;
+    vec3 near=clamp(eye,vec3(box.x,box.z,b.x),vec3(box.y,box.w,b.y));vec2 k2=steps(max(distance(near,eye),.2));float hi=LINE*exp2(k2.x),from=mod(c2.w,97.)*13.;
+    #define DOWN(v) vec2((v).x,b.y-(v).y)
+    ink=page(DOWN(u),DOWN(ux),DOWN(uy),wide,hi,from,e2,c2.w,fall);if(k2.y>0.){ink=mix(ink,page(DOWN(u),DOWN(ux),DOWN(uy),wide,hi*2.,from,e2,c2.w,f2),k2.y);fall=mix(fall,f2,k2.y);}
+    if(mk==0.){own=mix(own,tone(mean+bl),.35);strong=1.9+2.2*fall;lift=.06+.16*fall;back=.50;}else{own=tone(col+bl);strong=1.30;lift=.02;back=.84;}}
+   else if(side>=2&&d.z<0.){ink=0.;back=.92;strong=1.5;lift=.10;int fm=int(b.z);if(fm<5){bool ax=fm==0?X>=Y:fm==1||fm==3;vec2 mid=vec2(box.x+box.y,box.z+box.w)*.5;float room=ax?Y:X,z0=e.z;vec2 sl=vec2(0);
+    if(side==3&&fm>0){float kx;// Which slope: the one this side of the ridge, or the only one.
+     if(fm<3){vec2 p=eye.xy+d.xy*(a.a/length(d));float s=ax?sign(p.y-mid.y):sign(p.x-mid.x);kx=-(b.y-b.w)/(room*.5)*s;mid+=(ax?vec2(0,s):vec2(s,0))*room*.25;z0=(b.y+b.w)*.5;room*=.5;}
+     else{kx=(b.y-b.w)/room;z0=(b.y+b.w)*.5;}
+     sl=ax?vec2(0,kx):vec2(kx,0);}
+    // The plane z = z0 + sl.(p - mid).
+    #define FLOOR(v) (eye.xy+(v).xy*((z0+dot(sl,eye.xy-mid)-eye.z)/((v).z-dot(sl,(v).xy))))
+    vec2 of=at(bName+int(mi.x)).xy;float hi=min(room*.5,(ax?X:Y)*.86/(of.y*SLIM));ink=title(FLOOR(d),FLOOR(dx),FLOOR(dy),mid,ax,hi,of);}}}
+  leafy=vec3(-1.);}
  float gn=mk==6.?0.:1.;vec3 low=own*back,high=leafy.x<0.?own*strong+lift*mix(vec3(1),vec3(.35,1.,.55),gn):leafy;vec3 r=mix(low,high,ink);if(line>0.)r=mix(r,max(own*1.7+vec3(.02,.07,.035),r),line*.8);if(mk==6.)r=max(r,own);o=vec4(last(r,gl_FragCoord.xy/full),1.);}

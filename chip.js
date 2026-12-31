@@ -95,6 +95,11 @@ void main() { ivec2 at = ivec2(gl_FragCoord.x, high - gl_FragCoord.y), s = ivec2
     return texture(0, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c, soft);
   };
   const signs = sheet(32, 64, true);
+  // A wall seen along its length: letters keep their strokes.
+  const slant = gl.getExtension("EXT_texture_filter_anisotropic");
+  if (slant) { gl.bindTexture(gl.TEXTURE_2D, signs); gl.texParameteri(gl.TEXTURE_2D, slant.TEXTURE_MAX_ANISOTROPY_EXT, 8); }
+  // Whether the letters lie on walls, roofs and roads, or stand on the glass as before.
+  let lying = true;
 
   let share = 1, made = [], frame, deep, A, B, C, W, H, cell, fine, word, wide, plain, cols, rows;
   function fit() {
@@ -161,8 +166,9 @@ void main() { ivec2 at = ivec2(gl_FragCoord.x, high - gl_FragCoord.y), s = ivec2
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, B); gl.generateMipmap(gl.TEXTURE_2D);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
-    u = use(P.sharp, { A, B, C, D, text, sheet: fine }); eye(u);
-    for (const [n, k] of [["bPart", "parts"], ["bCrate", "crates"], ["bTree", "trees"], ["bLeaf", "leaf"], ["bCode", "code"]]) gl.uniform1i(u[n], head[k]);
+    u = use(P.sharp, { A, B, C, D, text, sheet: fine, big: signs }); eye(u);
+    for (const [n, k] of [["bPart", "parts"], ["bCrate", "crates"], ["bTree", "trees"], ["bLeaf", "leaf"], ["bCode", "code"], ["bCell", "cells"], ["bItem", "items"], ["bName", "names"], ["bSign", "signs"]]) gl.uniform1i(u[n], head[k]);
+    gl.uniform1f(u.lay, +lying); gl.uniform4f(u.world, head.ox, head.oy, head.hmax, head.repos); gl.uniform2f(u.grid, head.nx, head.ny);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (glyphs) {
       eye(use(P.glyph, { A, sheet: fine }));
@@ -178,5 +184,5 @@ void main() { ivec2 at = ivec2(gl_FragCoord.x, high - gl_FragCoord.y), s = ivec2
   fit(); draw(0, true);
   const wrong = gl.getError(); if (wrong) throw Error("the graphics chip says " + wrong);
   stage.append(canvas);
-  return { fit, draw, aspect, canvas, gl, pace: pacer(s => { share = s; fit(); }) };
+  return { lay: on => lying = on ?? !lying, fit, draw, aspect, canvas, gl, pace: pacer(s => { share = s; fit(); }) };
 }
