@@ -38,7 +38,7 @@ pub struct Rule {
 pub const RULES: &[Rule] = &[
     Rule {
         id: "dev-debug",
-        keeps: "dev builds keep line tables only: faster links, smaller target",
+        keeps: "dev builds carry no debug info: faster links, no object files left behind",
         change: Change::Measure,
         check: |f| (dev_debug(f.manifest.as_deref()), None),
     },
@@ -223,28 +223,20 @@ fn dev_debug(manifest: Option<&str>) -> Answer {
         };
         if in_dev && key.trim() == "debug" {
             let value = value.split('#').next().unwrap_or("").trim();
-            let low = [
-                "\"line-tables-only\"",
-                "\"line-directives-only\"",
-                "\"limited\"",
-                "\"none\"",
-                "0",
-                "1",
-                "false",
-            ];
-            return if low.contains(&value) {
+            // Any debug info at all, line tables too, makes a Mac keep every object file.
+            return if ["false", "0", "\"none\""].contains(&value) {
                 (State::Ok, format!("debug = {value}"))
             } else {
                 (
                     State::Fix,
-                    format!("debug = {value}: use \"line-tables-only\""),
+                    format!("debug = {value}: use false; a Mac keeps every object file for it"),
                 )
             };
         }
     }
     (
         State::Fix,
-        "full debug info: add debug = \"line-tables-only\" under [profile.dev]".into(),
+        "full debug info: add debug = false under [profile.dev]".into(),
     )
 }
 
@@ -465,15 +457,12 @@ mod tests {
     fn dev_debug_reads_only_the_dev_profile() {
         let m = "[profile.release]\ndebug = 0\n[profile.dev]\nopt-level = 0\n";
         assert_eq!(dev_debug(Some(m)).0, State::Fix);
-        let m = "[profile.dev]\ndebug = \"line-tables-only\" # panics keep lines\n";
-        assert_eq!(
-            dev_debug(Some(m)),
-            (State::Ok, "debug = \"line-tables-only\"".into())
-        );
-        assert_eq!(
-            dev_debug(Some("[profile.dev]\ndebug = true\n")).0,
-            State::Fix
-        );
+        let m = "[profile.dev]\ndebug = false # panics keep lines\n";
+        assert_eq!(dev_debug(Some(m)), (State::Ok, "debug = false".into()));
+        for value in ["true", "1", "\"line-tables-only\""] {
+            let m = format!("[profile.dev]\ndebug = {value}\n");
+            assert_eq!(dev_debug(Some(&m)).0, State::Fix, "{value}");
+        }
         assert_eq!(dev_debug(None).0, State::Unknown);
     }
 

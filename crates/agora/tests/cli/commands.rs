@@ -10,7 +10,7 @@ fn draft_practice_reads_the_fixture_files() {
     let want = "\
 PRACTICE  1 repository, 13 rules
 fx
-  fix      dev-debug       full debug info: add debug = \"line-tables-only\" under [profile.dev]
+  fix      dev-debug       full debug info: add debug = false under [profile.dev]
   ok       toolchain       rust-toolchain.toml
   ok       test-files      0 in all; none above 3 in one crate
   fix      empty-tests     alpha lib, beta lib, beta bin beta: no test inside, so say test = false

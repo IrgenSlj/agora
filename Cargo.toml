@@ -51,9 +51,10 @@ agora-term = { path = "crates/agora-term" }
 agora-work = { path = "crates/agora-work" }
 lexopt = "0.3"
 
-# Line tables keep panics' file and line; full debug info only costs build time and disk.
+# Panics name their file and line without it. With any of it, line tables too, a Mac keeps every object file, and each
+# compiler call reads their list. Lines in a backtrace: CARGO_PROFILE_DEV_DEBUG=line-tables-only cargo test …
 [profile.dev]
-debug = "line-tables-only"
+debug = false
 
 [profile.release]
 codegen-units = 1

@@ -12,7 +12,13 @@ rule has a reason and, where we have one, a number from our own machines. `agora
   one that never enters the context: short instruction files, bounded tool output, and a
   compaction at the end of each step.
 - **A build pays for debug info it never uses.** Full debug info made agora's clean build 4.9 s
-  and its target 480 MB; line tables only, 4.2 s and 376 MB. Panics still name the file and line.
+  and its target 480 MB; line tables only, 4.2 s and 376 MB. Panics name their file and line
+  without any of it.
+- **On a Mac, line tables too leave every object file behind.** Two and a half days of builds left
+  293,546 in one test folder, and each call of the compiler reads the whole list: 442 ms where an
+  empty folder takes 20. Building 30 crates again took 22.6 s, and 7.7 s once they were moved
+  away. With `debug = false` none are left. For lines in a backtrace, run once with
+  `CARGO_PROFILE_DEV_DEBUG=line-tables-only`.
 - **Every test binary is linked alone, and some desktop systems scan each new program the first
   time it runs.** The first test run after a change took agora 9.0 s, then 3.4 s once warm; in a
   workspace with 109 test binaries the first run took 79 s and the next 45 s.
@@ -31,7 +37,7 @@ keeps no history. See [the JSON fields](json.md#agora-sessions---json-v-1).
 
 | Rule | Ok when | Why |
 |---|---|---|
-| `dev-debug` | `[profile.dev]` sets `debug = "line-tables-only"` (or lower) | Faster links, smaller target; panics keep lines |
+| `dev-debug` | `[profile.dev]` sets `debug = false` | Faster links, no object files left behind; panics keep lines |
 | `toolchain` | `rust-toolchain.toml` pins the compiler | The same compiler on every machine and in CI |
 | `test-files` | No crate holds more than 3 integration-test files | Each file is a binary: one link and one first-run scan. Fold fast ones into `tests/<name>/main.rs` with modules; keep a slow one apart so it runs beside the others |
 | `empty-tests` | Every library and program without a test sets `test = false` | A full test otherwise builds, links and starts an empty program for each. Doc tests still run. A target the rule cannot read whole is never named |

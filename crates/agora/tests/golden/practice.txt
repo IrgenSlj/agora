@@ -1,6 +1,6 @@
 PRACTICE  1 repository, 13 rules
 fx
-  fix      dev-debug       full debug info: add debug = "line-tables-only" under [profile.dev]
+  fix      dev-debug       full debug info: add debug = false under [profile.dev]
   ok       toolchain       rust-toolchain.toml
   ok       test-files      0 in all; none above 3 in one crate
   fix      empty-tests     alpha lib, beta lib, beta bin beta: no test inside, so say test = false
@@ -14,7 +14,7 @@ fx
   unknown  ci-deploy-path  no deploy waits on a workflow
   ok       ci-pins         no actions used
 fix 2 · unknown 4 · ok 7
-  dev-debug       dev builds keep line tables only: faster links, smaller target
+  dev-debug       dev builds carry no debug info: faster links, no object files left behind
   toolchain       one pinned toolchain: the same compiler on every machine
   test-files      few test binaries: each links alone and is scanned on first run
   empty-tests     no empty test program: a target without a test says test = false

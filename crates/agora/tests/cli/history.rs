@@ -474,7 +474,7 @@ fn practice_answers_enter_the_log_and_the_brief_names_a_rule_that_moved() {
     assert!(first.contains("\"practice.dev-debug\""), "{first}");
     let manifest = app.join("Cargo.toml");
     let plain = std::fs::read_to_string(&manifest).unwrap();
-    let lean = format!("{plain}\n[profile.dev]\ndebug = \"line-tables-only\"\n");
+    let lean = format!("{plain}\n[profile.dev]\ndebug = false\n");
     std::fs::write(&manifest, lean).unwrap();
     let out = text(&run_args(&["diff"]).stdout);
     assert!(out.contains("practice.dev-debug \"ok\""), "{out}");
