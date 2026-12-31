@@ -99,7 +99,7 @@ void main() { ivec2 at = ivec2(gl_FragCoord.x, high - gl_FragCoord.y), s = ivec2
   const slant = gl.getExtension("EXT_texture_filter_anisotropic");
   if (slant) { gl.bindTexture(gl.TEXTURE_2D, signs); gl.texParameteri(gl.TEXTURE_2D, slant.TEXTURE_MAX_ANISOTROPY_EXT, 8); }
   // Whether the letters lie on walls, roofs and roads, or stand on the glass as before.
-  let lying = true;
+  let lying = 2;
 
   let share = 1, made = [], frame, deep, A, B, C, W, H, cell, fine, word, wide, plain, cols, rows;
   function fit() {
@@ -135,7 +135,7 @@ void main() { ivec2 at = ivec2(gl_FragCoord.x, high - gl_FragCoord.y), s = ivec2
   /// Draws this moment. Bits as for words(): 2 the legend, 4 played with the fingers; and whether the city is green.
   function draw(bits, green) {
     const now = city.moment(aspect()), m = read(Float32Array, now, HEAD).slice(), [people, rides, sparks, glyphs] = m.subarray(16, 20);
-    const air = people * FIGURE + rides * RIDE, live = read(Float32Array, now + HEAD * 4, air + sparks * SPARK + glyphs * GLYPH).slice();
+    const air = people * FIGURE + rides * RIDE, live = read(Float32Array, now + HEAD * 4, air + sparks * SPARK + glyphs * GLYPH + m[21] * 4).slice();
     const one = i => i < people ? live.subarray(i * FIGURE, (i + 1) * FIGURE) : live.subarray(people * FIGURE + (i - people) * RIDE, people * FIGURE + (i - people + 1) * RIDE);
     // Who stands where, nearest first: their shadow and the light of their lamps lie on the ground.
     const all = Array.from({ length: people + rides }, (_, i) => { const s = one(i); return { i, s, far: Math.hypot(s[4] - m[0], s[5] - m[1]) }; }).sort((a, b) => a.far - b.far);
@@ -168,6 +168,8 @@ void main() { ivec2 at = ivec2(gl_FragCoord.x, high - gl_FragCoord.y), s = ivec2
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
     u = use(P.sharp, { A, B, C, D, text, sheet: fine, big: signs }); eye(u);
     for (const [n, k] of [["bPart", "parts"], ["bCrate", "crates"], ["bTree", "trees"], ["bLeaf", "leaf"], ["bCode", "code"], ["bCell", "cells"], ["bItem", "items"], ["bName", "names"], ["bSign", "signs"]]) gl.uniform1i(u[n], head[k]);
+    // Where walls lost their letters: place and seconds since.
+    const holes = new Float32Array(32); holes.set(live.subarray(air + sparks * SPARK + glyphs * GLYPH)); gl.uniform4fv(u.hole, holes); gl.uniform1i(u.holes, m[21]);
     gl.uniform1f(u.lay, +lying); gl.uniform4f(u.world, head.ox, head.oy, head.hmax, head.repos); gl.uniform2f(u.grid, head.nx, head.ny);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (glyphs) {
@@ -184,5 +186,5 @@ void main() { ivec2 at = ivec2(gl_FragCoord.x, high - gl_FragCoord.y), s = ivec2
   fit(); draw(0, true);
   const wrong = gl.getError(); if (wrong) throw Error("the graphics chip says " + wrong);
   stage.append(canvas);
-  return { lay: on => lying = on ?? !lying, fit, draw, aspect, canvas, gl, pace: pacer(s => { share = s; fit(); }) };
+  return { lay: on => lying = +(on ?? (lying + 2) % 3), fit, draw, aspect, canvas, gl, pace: pacer(s => { share = s; fit(); }) };
 }

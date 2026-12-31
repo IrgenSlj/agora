@@ -50,7 +50,7 @@
   <button id="legend">Legend</button><button id="colour">Colour</button><button id="mute">Sound</button><button id="full">Full</button><button id="more" aria-label="Menu">=</button>
 </div>
 <div id="acts" class="play" hidden>
-  <button id="hop" hidden>Steal</button><button id="slow">Slow</button><button id="arm">revert</button><button id="fly">Fly</button>
+  <button id="hop" hidden>Steal</button><button id="slow">Slow</button><button id="arm">revert</button><button id="call" hidden>Call</button><button id="fly">Fly</button>
 </div>
 <div id="wait" role="status" aria-label="Loading the city"></div>
 <div id="door"><div>
@@ -60,7 +60,7 @@
   <button id="enter" disabled>Loading the city</button>
   <small>A playable draft. The text on the walls is the repositories' own open code.</small>
 </div></div>
-<script src="chip.js?v=5c80a0ff5a"></script>
+<script src="chip.js?v=8642a06618"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -222,14 +222,14 @@ addEventListener("touchmove", e => { if ($("door").hidden) e.preventDefault(); }
 const tap = (id, f) => $(id).addEventListener("click", e => { f(); e.currentTarget.blur(); });
 const mute = () => { muted = !muted; if (room) room.gain.value = +!muted; say($("mute"), muted ? "Silent" : "Sound"); };
 const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
-tap("hop", () => tell.hop()); tap("fly", () => tell.land()); tap("slow", () => tell.slow()); tap("arm", () => tell.pick(0)); tap("more", () => { $("menu").classList.toggle("open"); for (const b of $("menu").children) if (b.offsetParent) say(b); }); tap("mute", mute); tap("full", full);
+tap("hop", () => tell.hop()); tap("fly", () => tell.land()); tap("slow", () => tell.slow()); tap("call", () => tell.call()); tap("arm", () => tell.pick(0)); tap("more", () => { $("menu").classList.toggle("open"); for (const b of $("menu").children) if (b.offsetParent) say(b); }); tap("mute", mute); tap("full", full);
 tap("colour", () => green = !green); tap("legend", () => { legend = !legend; $("menu").classList.remove("open"); });
 if (!document.documentElement.requestFullscreen) $("full").hidden = true;
 addEventListener("keydown", e => {
   if (!$("door").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
   keys.add(e.code);
   if (e.repeat) return;
-  const f = { KeyR: () => tell.hop(), KeyF: () => tell.land(), KeyT: () => tell.slow(), KeyG: () => tell.pick(0), Digit1: () => tell.pick(1), Digit2: () => tell.pick(2), Digit3: () => tell.pick(3), KeyC: () => green = !green, KeyI: () => legend = !legend, KeyL: () => sharp?.lay(), KeyN: mute, KeyX: full,
+  const f = { KeyR: () => tell.hop(), KeyF: () => tell.land(), KeyT: () => tell.slow(), KeyJ: () => tell.call(), KeyG: () => tell.pick(0), Digit1: () => tell.pick(1), Digit2: () => tell.pick(2), Digit3: () => tell.pick(3), KeyC: () => green = !green, KeyI: () => legend = !legend, KeyL: () => sharp?.lay(), KeyN: mute, KeyX: full,
     KeyE: () => tell.fire(.5, .5, tall()), Enter: () => tell.fire(.5, .5, tall()) }[e.code];
   if (f) f(); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
 });
@@ -239,7 +239,7 @@ addEventListener("keyup", e => keys.delete(e.code)); addEventListener("blur", ()
 // the same city everywhere, so each worker is told what happened since its last picture, and they take turns.
 let city, seen = 0, last = 0, count = 0, newest = 0, shown = 0, load = 20, over = 0, under = 0, sent = 0, crew = [];
 const CREW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
-const NAMES = ["pass", "look", "fire", "hop", "land", "slow", "pick"], ARMS = ["revert", "branch", "stash"];
+const NAMES = ["pass", "look", "fire", "hop", "land", "slow", "pick", "call"], ARMS = ["revert", "branch", "stash"];
 const tell = Object.fromEntries(NAMES.map(n => [n, (...a) => { city[n](...a); for (const w of crew) w.log.push([n, ...a]); }]));
 const start = (code, text) => WebAssembly.instantiate(code, {}).then(({ exports: c }) => {
   const at = c.room(text.byteLength); new Uint8Array(c.memory.buffer, at, text.byteLength).set(new Uint8Array(text));
@@ -303,13 +303,14 @@ function frame(now) {
   }
 }
 async function begin() {
-  const [code, text] = await Promise.all(["visit.wasm", "world.txt"].map(async f => { const r = await fetch(f + "?v=5c80a0ff5a"); if (!r.ok) throw Error(f + ": " + r.status); return r.arrayBuffer(); }));
+  const [code, text] = await Promise.all(["visit.wasm", "world.txt"].map(async f => { const r = await fetch(f + "?v=8642a06618"); if (!r.ok) throw Error(f + ": " + r.status); return r.arrayBuffer(); }));
   const ready = await WebAssembly.compile(code);
   city = await start(ready, text);
+  if (city.joins()) { $("call").hidden = false; if (fine) $("how").textContent += " J calls a helper."; }
   const dots = city.dots(); font = new Uint8Array(city.memory.buffer, dots, 128 * 7).slice();
   const words = () => document.querySelectorAll("#door h1, #door p, #door small, button").forEach(el => el.offsetParent && say(el));
   // #old asks for the drawing without the chip.
-  const file = async f => { const r = await fetch(f + "?v=5c80a0ff5a"); if (!r.ok) throw Error(f + ": " + r.status); return r; };
+  const file = async f => { const r = await fetch(f + "?v=8642a06618"); if (!r.ok) throw Error(f + ": " + r.status); return r; };
   if (location.hash !== "#old") sharp = await chip($("stage"), city, letter, file).catch(e => { console.warn("drawn without the graphics chip: " + e.message); return null; });
   // The browser may take the chip away, on a phone for one after a while in the background: then everything is made anew.
   const mind = () => sharp.canvas.addEventListener("webglcontextlost", async () => {

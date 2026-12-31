@@ -201,6 +201,8 @@ void paint(vec3 p, vec3 dir, float what, out vec3 col, out vec3 glow, out float 
   bool agent = KIND > 0., face = KIND == 3. && length(vec3(h.x, (h.y + .07) * .8, h.z - 1.15)) < .072;
   float other = 7.; mark = 7.;
   vec3 amber = agent && KIND < 3. ? cloth(p, h, lum, other) : hsl(31., .88, .09 + .50 * lum);
+  // On your side: the same clothes in blue.
+  if (agent && bit(3)) amber = amber.zyx * vec3(.45, .95, 1.1) + vec3(0., .05 * lum, 0.);
   col = face ? vec3(.05, .012, .008) : mix(dress(p, h, lum, mark), amber, TURNED);
   if (agent) mark = face ? 8. : other;
   if (KIND == 3. && abs(p.z - .62) < .012 && abs(p.x) < .16) col *= .45;
